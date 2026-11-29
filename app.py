@@ -52,6 +52,7 @@ from db import (
     get_user_workspaces,
     can_user_access_workspace,
     save_oauth_connection,
+    get_oauth_connection,
     reset_database_data,
     get_user_profile,
     save_user_profile,
@@ -592,22 +593,28 @@ def auth_callback(provider: str = "google"):
     email = email.strip().lower()
     session["user_email"] = email
 
-    # Preserve encrypted live OAuth tokens in session so first-time users who proceed
-    # through /profile and /onboarding still attach their tokens on workspace creation
+    # Persist live OAuth tokens in database under pending:<email> (avoiding >4KB browser cookie limits)
+    # so first-time users proceeding through /profile and /onboarding attach tokens on workspace creation
     if access_token:
         scopes_str = (
             "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
             if provider == "google"
-            else "Mail.Read Calendars.ReadWrite"
+            else "User.Read Mail.Read Calendars.ReadWrite"
         )
-        session["pending_oauth"] = {
-            "provider": provider,
-            "email": email,
-            "enc_access": encrypt_token(access_token),
-            "enc_refresh": encrypt_token(refresh_token) if refresh_token else None,
-            "expiry_iso": token_expiry.isoformat() if token_expiry else None,
-            "scopes": scopes_str,
-        }
+        session["oauth_provider"] = provider
+        try:
+            save_oauth_connection(
+                workspace_id=f"pending:{email[:54]}",
+                provider=provider,
+                email=email,
+                access_token=access_token,
+                refresh_token=refresh_token,
+                token_expiry=token_expiry,
+                scopes=scopes_str,
+            )
+        except Exception as pend_err:
+            logger.warning(f"Failed saving pending OAuth connection for {email}: {pend_err}")
+
         for existing_ws in get_user_workspaces(email):
             ws_id_existing = existing_ws.get("id")
             if ws_id_existing and ws_id_existing not in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic"):
@@ -629,7 +636,13 @@ def auth_callback(provider: str = "google"):
         resolved_name = full_name or email.split("@")[0]
         session["user_name"] = resolved_name
         if full_name:
-            save_user_profile(email, full_name=full_name, company="", role="", phone="")
+            save_user_profile(
+                email=email,
+                full_name=full_name,
+                company_name="",
+                phone="",
+                role_title="",
+            )
         flash("Welcome! Please complete your profile to continue.", "info")
         return redirect(url_for("user_profile", setup="1", vertical=vertical_id))
 
@@ -706,6 +719,7 @@ def user_profile():
                 "profile.html",
                 active_nav="profile",
                 profile=profile,
+                user_email=user_email,
                 is_setup=is_setup,
                 vertical_id=vertical_id,
             )
@@ -738,6 +752,7 @@ def user_profile():
         "profile.html",
         active_nav="profile",
         profile=profile,
+        user_email=user_email,
         is_setup=is_setup,
         vertical_id=vertical_id,
     )
@@ -1091,25 +1106,30 @@ def onboarding():
         member_emails=member_emails,
     )
 
-    # Attach live OAuth tokens from session to this newly created workspace
-    pending_oauth = session.get("pending_oauth")
-    if pending_oauth and pending_oauth.get("enc_access"):
+    # Attach live OAuth tokens saved during sign-in (pending:<email>) to this newly created workspace
+    providers_to_check = []
+    if session.get("oauth_provider"):
+        providers_to_check.append(session["oauth_provider"])
+    for p in ("microsoft", "google"):
+        if p not in providers_to_check:
+            providers_to_check.append(p)
+
+    for prov in providers_to_check:
         try:
-            dec_access = decrypt_token(pending_oauth["enc_access"])
-            dec_refresh = decrypt_token(pending_oauth["enc_refresh"]) if pending_oauth.get("enc_refresh") else None
-            exp_dt = datetime.fromisoformat(pending_oauth["expiry_iso"]) if pending_oauth.get("expiry_iso") else None
-            if dec_access:
+            pend_conn = get_oauth_connection(f"pending:{user_email.strip().lower()[:54]}", prov)
+            if pend_conn and pend_conn.get("access_token"):
                 save_oauth_connection(
                     workspace_id=raw_id,
-                    provider=pending_oauth.get("provider", "google"),
-                    email=pending_oauth.get("email") or user_email,
-                    access_token=dec_access,
-                    refresh_token=dec_refresh,
-                    token_expiry=exp_dt,
-                    scopes=pending_oauth.get("scopes"),
+                    provider=prov,
+                    email=pend_conn.get("email") or user_email,
+                    access_token=pend_conn["access_token"],
+                    refresh_token=pend_conn.get("refresh_token"),
+                    token_expiry=pend_conn.get("token_expiry"),
+                    scopes=pend_conn.get("scopes"),
                 )
+                break
         except Exception as po_err:
-            logger.warning(f"Could not attach pending OAuth token to new workspace {raw_id}: {po_err}")
+            logger.warning(f"Could not attach pending {prov} OAuth token to new workspace {raw_id}: {po_err}")
 
     selected_vertical = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
     session["active_workspace_id"] = raw_id

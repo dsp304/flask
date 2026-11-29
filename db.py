@@ -1760,6 +1760,11 @@ def save_oauth_connection(
     """
     enc_access = encrypt_token(access_token)
     enc_refresh = encrypt_token(refresh_token)
+    clean_expiry = None
+    if isinstance(token_expiry, datetime):
+        clean_expiry = token_expiry.replace(tzinfo=None)
+    elif token_expiry:
+        clean_expiry = str(token_expiry)[:19].replace("T", " ")
 
     query = text("""
         INSERT INTO oauth_connections (
@@ -1780,7 +1785,7 @@ def save_oauth_connection(
             "email": email,
             "encrypted_access_token": enc_access,
             "encrypted_refresh_token": enc_refresh,
-            "token_expiry": token_expiry,
+            "token_expiry": clean_expiry,
             "scopes": scopes,
         })
         return res.lastrowid
