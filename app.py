@@ -1743,7 +1743,20 @@ def refresh_workspace_data():
     target_ws = request.args.get("workspace_id") or session.get("active_workspace_id") or "ws_apex_property_management"
     user_email = session.get("user_email") or request.args.get("email")
 
-    result = seed_sample_workspaces_and_contracts(user_email=user_email)
+    is_sample_ws = target_ws in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    if not is_sample_ws and user_email:
+        deduplicate_existing_contracts()
+        if request.is_json or request.headers.get("Accept") == "application/json":
+            scan_res = perform_24_month_mailbox_scan(workspace_id=target_ws, email_to_scan=user_email)
+            return jsonify({
+                "status": "success",
+                "message": f"Refreshed live mailbox contracts for workspace {target_ws}.",
+                "data": scan_res,
+                "target_workspace_id": target_ws,
+            }), 200
+        return redirect(url_for("dashboard", workspace_id=target_ws, trigger_scan="1", scan_email=user_email))
+
+    result = seed_sample_workspaces_and_contracts(user_email=user_email if is_sample_ws else None)
     deduplicate_existing_contracts()
 
     if request.is_json or request.headers.get("Accept") == "application/json":

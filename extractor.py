@@ -51,30 +51,49 @@ class ContractExtractionResult(BaseModel):
 
 def is_cancellation_message(subject: str = "", text: str = "") -> bool:
     """
-    Deterministic rule-based check to verify if email subject or text indicates contract cancellation / non-renewal.
+    Deterministic rule-based check to verify if email subject or text unambiguously
+    confirms or declares an actual contract cancellation / non-renewal (NOT an active
+    contract or upcoming renewal reminder explaining how to send cancellation notice).
     """
+    subj_lower = (subject or "").lower()
     combined = f"{subject or ''} {text or ''}".lower()
-    cancellation_indicators = [
-        "cancellation notice",
-        "notice of cancellation",
-        "non-renewal notice",
-        "notice of non-renewal",
-        "non renewal notice",
-        "intent not to renew",
-        "terminating agreement",
-        "termination of agreement",
-        "notice of termination",
+
+    # If subject clearly announces an upcoming renewal notice / order form, it is NOT a cancellation
+    renewal_subject_markers = [
+        "renewal notice",
+        "upcoming renewal",
+        "upcoming annual renewal",
+        "renewal schedule",
+        "order form",
+        "master agreement",
+    ]
+    if any(rm in subj_lower for rm in renewal_subject_markers) and not any(
+        cm in subj_lower for cm in ["cancellation", "termination", "non-renewal confirmation", "cancelled", "terminated"]
+    ):
+        return False
+
+    # Unambiguous confirmation / declaration phrases (not conditional auto-renewal clauses)
+    unambiguous_cancellation_phrases = [
+        "confirmation of cancellation",
+        "cancellation confirmation",
+        "termination confirmation",
+        "confirmation of non-renewal",
+        "contract has been cancelled",
         "contract cancelled",
         "contract terminated",
         "agreement cancelled",
         "agreement terminated",
-        "service termination",
         "subscription cancelled",
-        "discontinue service",
-        "service discontinuation",
-        "do not renew",
+        "subscription was successfully ended",
+        "hereby give notice of non-renewal",
+        "hereby terminate",
+        "hereby cancel",
+        "intent not to renew",
+        "elected not to renew",
+        "account closed with zero",
+        "account fully decommissioned",
     ]
-    return any(ind in combined for ind in cancellation_indicators)
+    return any(phrase in combined for phrase in unambiguous_cancellation_phrases)
 
 def extract_contract_from_text(raw_text: str, vertical_id: str = "general_b2b") -> ContractExtractionResult:
     config = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
@@ -87,7 +106,7 @@ STRICT RULES:
 2. CALCULATE DEADLINES: Subtract notice_period_days from expiration_or_renewal_date accurately.
 3. HOW TO MAKE CHANGES: Extract specific instructions on how to make changes, amend, or terminate/cancel the contract (e.g., written notice via certified mail, notice address, designated email, notice window).
 4. CONFIDENCE SCORING: Score >= 0.85 only when vendor and dates are explicit.
-5. CANCELLATION & NON-RENEWAL: If this message represents a cancellation notice, non-renewal declaration, contract termination notice, or discontinuation of service, set is_cancellation_or_termination=true and describe cancellation_reason.
+5. CANCELLATION & NON-RENEWAL: Set is_cancellation_or_termination=true ONLY when this message is an actual notice confirming, declaring, or executing the cancellation, non-renewal, or termination of an agreement (e.g. "Confirmation of Cancellation", "Notice of Termination" ending service). Set is_cancellation_or_termination=false when this is an active contract, order form, or upcoming renewal reminder that merely explains how or when to submit cancellation notice before auto-renewal.
 
 {config['llm_domain_hints']}
 ALLOWED CATEGORIES: {config['categories']}

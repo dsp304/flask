@@ -353,6 +353,38 @@ def init_db():
                 WHERE calendar_reminder_target_email IN ('admin@contractwatchdog.com', 'demo@contractwatchdog.com')
             """))
 
+            # Repair any renewal notice contracts in live workspaces falsely set to 'cancelled' by prior substring rule
+            false_canc_rows = conn.execute(text("""
+                SELECT id, workspace_id, vendor_name
+                FROM contracts
+                WHERE status = 'cancelled'
+                  AND workspace_id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                  AND LOWER(COALESCE(email_subject, '')) LIKE '%renewal%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%non-renewal%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%cancell%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%terminat%'
+                ORDER BY id ASC
+            """)).fetchall()
+            seen_ws_vendor = set()
+            for fc_id, fc_ws, fc_vendor in false_canc_rows:
+                key = (fc_ws, (fc_vendor or "").strip().lower())
+                if key in seen_ws_vendor:
+                    conn.execute(text("DELETE FROM contract_history WHERE contract_id = :cid"), {"cid": fc_id})
+                    conn.execute(text("DELETE FROM contracts WHERE id = :cid"), {"cid": fc_id})
+                else:
+                    seen_ws_vendor.add(key)
+                    conn.execute(text("""
+                        UPDATE contracts
+                        SET status = 'active',
+                            calendar_reminder_set = 0,
+                            calendar_reminder_set_at = NULL
+                        WHERE id = :cid
+                    """), {"cid": fc_id})
+                    conn.execute(text("""
+                        DELETE FROM contract_history
+                        WHERE contract_id = :cid AND event_type = 'cancellation'
+                    """), {"cid": fc_id})
+
         # 4. Clean up any duplicate contracts in the database
         try:
             deduplicate_existing_contracts()
@@ -1107,8 +1139,11 @@ def insert_contract(
     vendor = data.get("vendor_name")
     title = data.get("contract_title")
 
-    # Check for cancellation notice
-    is_canc = bool(data.get("is_cancellation_or_termination")) or is_cancellation_message(email_subject, raw_content)
+    # Check for cancellation notice (trust Gemini's semantic judgment when available)
+    if hasattr(extraction, "is_cancellation_or_termination"):
+        is_canc = bool(data.get("is_cancellation_or_termination")) or is_cancellation_message(email_subject, "")
+    else:
+        is_canc = bool(data.get("is_cancellation_or_termination")) or is_cancellation_message(email_subject, raw_content)
     
     # -------------------------------------------------------------------------
     # Scenario A: Cancellation Notice Received
@@ -3122,6 +3157,38 @@ def seed_sample_workspaces_and_contracts(user_email: Optional[str] = None) -> Di
                 SET calendar_reminder_target_email = 'admin@termpatrol.com'
                 WHERE calendar_reminder_target_email IN ('admin@contractwatchdog.com', 'demo@contractwatchdog.com')
             """))
+
+            # Repair any renewal notice contracts in live workspaces falsely set to 'cancelled' by prior substring rule
+            false_canc_rows = conn.execute(text("""
+                SELECT id, workspace_id, vendor_name
+                FROM contracts
+                WHERE status = 'cancelled'
+                  AND workspace_id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                  AND LOWER(COALESCE(email_subject, '')) LIKE '%renewal%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%non-renewal%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%cancell%'
+                  AND LOWER(COALESCE(email_subject, '')) NOT LIKE '%terminat%'
+                ORDER BY id ASC
+            """)).fetchall()
+            seen_ws_vendor = set()
+            for fc_id, fc_ws, fc_vendor in false_canc_rows:
+                key = (fc_ws, (fc_vendor or "").strip().lower())
+                if key in seen_ws_vendor:
+                    conn.execute(text("DELETE FROM contract_history WHERE contract_id = :cid"), {"cid": fc_id})
+                    conn.execute(text("DELETE FROM contracts WHERE id = :cid"), {"cid": fc_id})
+                else:
+                    seen_ws_vendor.add(key)
+                    conn.execute(text("""
+                        UPDATE contracts
+                        SET status = 'active',
+                            calendar_reminder_set = 0,
+                            calendar_reminder_set_at = NULL
+                        WHERE id = :cid
+                    """), {"cid": fc_id})
+                    conn.execute(text("""
+                        DELETE FROM contract_history
+                        WHERE contract_id = :cid AND event_type = 'cancellation'
+                    """), {"cid": fc_id})
         except Exception as mig_ex:
             logger.warning(f"Brand migration update notice: {mig_ex}")
 

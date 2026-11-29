@@ -200,9 +200,11 @@ class MicrosoftGraphConnector:
 
         if self.access_token:
             try:
+                import re
                 import urllib.parse
+                inbox_endpoint = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages"
                 url = (
-                    f"{query_params['endpoint']}?"
+                    f"{inbox_endpoint}?"
                     f"$filter={urllib.parse.quote(query_params['$filter'])}&"
                     f"$select={query_params['$select']}&"
                     f"$top=40&$orderby=receivedDateTime%20desc"
@@ -214,7 +216,7 @@ class MicrosoftGraphConnector:
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode())
                     raw_messages = data.get("value", [])
-                    logger.info(f"Retrieved {len(raw_messages)} live messages from Microsoft Graph.")
+                    logger.info(f"Retrieved {len(raw_messages)} live Inbox messages from Microsoft Graph.")
 
                     vertical = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
                     kw_list = [k.lower() for k in vertical.get("search_keywords", [])] + [
@@ -223,10 +225,19 @@ class MicrosoftGraphConnector:
                     ]
 
                     matched = []
+                    seen_signatures = set()
                     for m in raw_messages:
-                        subj = (m.get("subject") or "").lower()
-                        body_txt = ((m.get("body") or {}).get("content") or "").lower()
+                        subj = (m.get("subject") or "").strip().lower()
+                        body_txt = ((m.get("body") or {}).get("content") or "").strip().lower()
                         if any(kw in subj or kw in body_txt for kw in kw_list):
+                            # Deduplicate identical emails (e.g. duplicate copies or forwards) before LLM extraction
+                            norm_body = re.sub(r"<[^>]+>", " ", body_txt)
+                            norm_body = re.sub(r"\s+", " ", norm_body).strip()[:300]
+                            sig = hashlib.sha256(f"{subj}|{norm_body}".encode("utf-8")).hexdigest()
+                            if sig in seen_signatures:
+                                continue
+                            seen_signatures.add(sig)
+
                             # Fetch attachments if message hasAttachments is True
                             if m.get("hasAttachments") and not m.get("attachments"):
                                 msg_id = m.get("id")
@@ -470,9 +481,10 @@ class GoogleWorkspaceConnector:
 
         if self.access_token:
             try:
+                import re
                 import urllib.parse
-                # Include cancellation terms in Gmail search query
-                q_full = f"{query_params['q'][:-1]} OR cancellation OR \"non-renewal\" OR agreement)"
+                # Scope strictly to received Inbox messages (excluding Sent/Drafts/Trash)
+                q_full = f"in:inbox -in:drafts -in:trash {query_params['q'][:-1]} OR cancellation OR \"non-renewal\" OR agreement)"
                 url = f"{query_params['endpoint']}?q={urllib.parse.quote_plus(q_full)}&maxResults=15"
                 req = urllib.request.Request(
                     url,
@@ -481,8 +493,9 @@ class GoogleWorkspaceConnector:
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode())
                     msg_refs = data.get("messages", [])
-                    logger.info(f"Found {len(msg_refs)} live Gmail message references matching 24-month query.")
+                    logger.info(f"Found {len(msg_refs)} live Gmail Inbox message references matching 24-month query.")
                     messages = []
+                    seen_signatures = set()
                     for ref in msg_refs[:10]:
                         msg_id = ref.get("id")
                         detail_req = urllib.request.Request(
@@ -492,6 +505,15 @@ class GoogleWorkspaceConnector:
                         with urllib.request.urlopen(detail_req, timeout=10) as detail_resp:
                             full_msg = json.loads(detail_resp.read().decode())
                             norm_msg = self.normalize_gmail_message(full_msg)
+                            subj = (norm_msg.get("Subject") or "").strip().lower()
+                            raw_b = (norm_msg.get("TextBody") or norm_msg.get("HtmlBody") or "").lower()
+                            norm_b = re.sub(r"<[^>]+>", " ", raw_b)
+                            norm_b = re.sub(r"\s+", " ", norm_b).strip()[:300]
+                            sig = hashlib.sha256(f"{subj}|{norm_b}".encode("utf-8")).hexdigest()
+                            if sig in seen_signatures:
+                                continue
+                            seen_signatures.add(sig)
+
                             # Hydrate any PDF/DOCX attachments referenced by AttachmentId
                             for att in norm_msg.get("Attachments", []):
                                 att_id = att.get("AttachmentId")
@@ -582,11 +604,12 @@ def ingest_normalized_message(workspace_id: str, normalized_payload: Dict[str, A
         logger.exception(f"Gemini contract extraction failed for workspace {workspace_id}")
         return {"status": "error", "message": f"LLM extraction error: {str(e)}"}
 
-    # 4. Compute deterministic fingerprint_hash: (workspace_id, vendor_key, title_key)
+    # 4. Compute deterministic fingerprint_hash: (workspace_id, vendor_key, exp_date_or_title)
     vendor_key = (extraction.vendor_name or parsed["sender_email"] or "unknown_vendor").strip().lower()
     title_key = (extraction.contract_title or parsed["subject"] or "untitled_contract").strip().lower()
+    exp_key = (extraction.expiration_or_renewal_date or "").strip()
 
-    fingerprint_raw = f"{workspace_id}|{vendor_key}|{title_key}"
+    fingerprint_raw = f"{workspace_id}|{vendor_key}|{exp_key or title_key}"
     fingerprint_hash = hashlib.sha256(fingerprint_raw.encode("utf-8")).hexdigest()
 
     # 5. Deduplication check against uq_workspace_fingerprint
