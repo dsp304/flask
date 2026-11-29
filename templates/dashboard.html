@@ -423,7 +423,7 @@
               </div>
               <p class="text-[12px] text-emerald-800 dark:text-emerald-300 leading-snug">
                 Reminder setup on <strong>{{ c.calendar_reminder_set_at_display }}</strong> using primary login email (<strong>{{ c.calendar_reminder_target_email }}</strong>).
-                Scheduled in calendar for cancellation deadline: <strong>{{ c.calculated_cancellation_deadline }}</strong> (9:00 AM).
+                Scheduled in calendar for <strong>{{ c.calendar_reminder_date_display }} at 9:00 AM</strong> (cancellation deadline: <strong>{{ c.calculated_cancellation_deadline }}</strong>).
               </p>
             </div>
           </div>
@@ -435,8 +435,13 @@
               <span>.ICS File</span>
             </a>
             {% if c.google_calendar_url %}
-            <a href="{{ c.google_calendar_url }}" target="_blank" class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm" title="Add directly to Google Calendar">
+            <a href="{{ c.google_calendar_url }}" target="_blank" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm" title="Add directly to Google Calendar">
               <span>Google Cal &nearr;</span>
+            </a>
+            {% endif %}
+            {% if c.outlook_calendar_url %}
+            <a href="{{ c.outlook_calendar_url }}" target="_blank" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition shadow-sm" title="Add directly to Outlook / Microsoft Calendar">
+              <span>Outlook &nearr;</span>
             </a>
             {% endif %}
           </div>
@@ -542,9 +547,9 @@
               </span>
               {% if c.calendar_reminder_set %}
                 <div class="mt-1">
-                  <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800" title="Reminder setup on {{ c.calendar_reminder_set_at_display }} for {{ c.calendar_reminder_target_email }}">
+                  <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800" title="Reminder setup on {{ c.calendar_reminder_set_at_display }} for {{ c.calendar_reminder_date_display }} at 9:00 AM ({{ c.calendar_reminder_target_email }})">
                     <span>📅</span>
-                    <span>Reminder set: {{ c.calendar_reminder_set_at_short or c.calendar_reminder_set_at_display }}</span>
+                    <span>Reminder: {{ c.calendar_reminder_date_display }} · 9:00 AM</span>
                   </span>
                 </div>
               {% endif %}
@@ -1803,7 +1808,7 @@
     const calLink = document.getElementById('modal-calendar-link');
     if (calBox && calText) {
       if (item.calendar_reminder_set) {
-        calText.textContent = `Setup on ${item.calendar_reminder_set_at_display || 'recently'} for ${item.calendar_reminder_target_email || 'primary user'}. Cutoff: ${item.calculated_cancellation_deadline || ''}`;
+        calText.textContent = `Scheduled for ${item.calendar_reminder_date_display || 'next business day'} at 9:00 AM (${item.calendar_reminder_target_email || 'primary user'}) · Cutoff: ${item.calculated_cancellation_deadline || ''}`;
         if (calLink) calLink.href = `/contracts/${item.id}/calendar.ics`;
         calBox.classList.remove('hidden');
       } else {

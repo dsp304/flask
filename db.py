@@ -385,6 +385,38 @@ def init_db():
                         WHERE contract_id = :cid AND event_type = 'cancellation'
                     """), {"cid": fc_id})
 
+            # Enforce next-business-day reminder eligibility on existing database rows
+            try:
+                from calendar_service import get_local_now, get_next_business_day
+                boot_next_bday = get_next_business_day(get_local_now().date()).isoformat()
+                conn.execute(text("""
+                    UPDATE contracts
+                    SET calendar_reminder_set = 0,
+                        calendar_reminder_set_at = NULL,
+                        calendar_reminder_date = NULL,
+                        calendar_reminder_status = 'none'
+                    WHERE calendar_reminder_set = 1
+                      AND (
+                          status = 'cancelled'
+                          OR calculated_cancellation_deadline IS NULL
+                          OR (
+                              calculated_cancellation_deadline <= :next_bday
+                              AND (calendar_reminder_date IS NULL OR calendar_reminder_date >= calculated_cancellation_deadline)
+                          )
+                      )
+                """), {"next_bday": boot_next_bday})
+                conn.execute(text("""
+                    UPDATE contracts
+                    SET calendar_reminder_date = :next_bday
+                    WHERE calendar_reminder_set = 1
+                      AND status = 'active'
+                      AND calculated_cancellation_deadline > :next_bday
+                      AND (calendar_reminder_date IS NULL OR calendar_reminder_date >= calculated_cancellation_deadline)
+                      AND workspace_id IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                """), {"next_bday": boot_next_bday})
+            except Exception as rem_mig_ex:
+                logger.warning(f"Calendar reminder startup migration notice: {rem_mig_ex}")
+
         # 4. Clean up any duplicate contracts in the database
         try:
             deduplicate_existing_contracts()
@@ -1015,6 +1047,9 @@ def cancel_contract(
             conn.execute(text("""
                 UPDATE contracts SET
                     status = 'cancelled',
+                    calendar_reminder_set = 0,
+                    calendar_reminder_set_at = NULL,
+                    calendar_reminder_date = NULL,
                     calendar_reminder_status = 'cancelled',
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = :id
@@ -1422,8 +1457,12 @@ def _hydrate_contract_record(record: Dict[str, Any]) -> Dict[str, Any]:
     else:
         item["key_risk_flags"] = []
 
-    # Calculate deadline countdown and urgency level
-    today = date.today()
+    # Calculate deadline countdown and urgency level using user's local timezone
+    try:
+        from calendar_service import get_local_now
+        today = get_local_now().date()
+    except Exception:
+        today = date.today()
     deadline = item.get("calculated_cancellation_deadline")
     
     # Handle string or date objects
@@ -1490,13 +1529,27 @@ def _hydrate_contract_record(record: Dict[str, Any]) -> Dict[str, Any]:
         item["calendar_reminder_set_at_display"] = None
         item["calendar_reminder_set_at_short"] = None
 
+    rem_dt = None
     if rem_date:
-        if isinstance(rem_date, (datetime, date)):
-            item["calendar_reminder_date_display"] = rem_date.strftime("%b %d, %Y")
-        else:
-            item["calendar_reminder_date_display"] = str(rem_date)[:10]
+        if isinstance(rem_date, datetime):
+            rem_dt = rem_date.date()
+        elif isinstance(rem_date, date):
+            rem_dt = rem_date
+        elif isinstance(rem_date, str) and len(rem_date) >= 10:
+            try:
+                rem_dt = datetime.strptime(rem_date[:10], "%Y-%m-%d").date()
+            except ValueError:
+                rem_dt = None
+
+    if rem_dt:
+        item["calendar_reminder_date_display"] = rem_dt.strftime("%a, %b %d, %Y")
+        item["calendar_reminder_date_short"] = rem_dt.strftime("%b %d, %Y")
+    elif rem_date:
+        item["calendar_reminder_date_display"] = str(rem_date)[:10]
+        item["calendar_reminder_date_short"] = str(rem_date)[:10]
     else:
-        item["calendar_reminder_date_display"] = str(item.get("calculated_cancellation_deadline") or "")
+        item["calendar_reminder_date_display"] = None
+        item["calendar_reminder_date_short"] = None
 
     # Web calendar and .ics URLs
     try:
@@ -1634,6 +1687,30 @@ def update_contract_calendar_reminder(
         return False
 
 
+def clear_contract_calendar_reminder(contract_id: int) -> bool:
+    """
+    Clear calendar reminder flags when a contract is ineligible
+    (e.g. cancellation deadline has already passed, is today, or is the next business day).
+    """
+    if not contract_id:
+        return False
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE contracts SET
+                    calendar_reminder_set = 0,
+                    calendar_reminder_set_at = NULL,
+                    calendar_reminder_date = NULL,
+                    calendar_reminder_status = 'none',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {"id": contract_id})
+        return True
+    except Exception as e:
+        logger.error(f"Error clearing calendar reminder for contract {contract_id}: {e}")
+        return False
+
+
 def approve_and_update_contract(contract_id: int, updates: Dict[str, Any]) -> bool:
     """
     Update human-reviewed fields and promote contract to status = 'active'.
@@ -1747,6 +1824,16 @@ def approve_and_update_contract(contract_id: int, updates: Dict[str, Any]) -> bo
     try:
         with engine.begin() as conn:
             result = conn.execute(update_sql, params)
+            deadline_changed = str(cancellation_deadline or "")[:10] != str(existing.get("calculated_cancellation_deadline") or "")[:10]
+            if deadline_changed:
+                conn.execute(text("""
+                    UPDATE contracts SET
+                        calendar_reminder_set = 0,
+                        calendar_reminder_set_at = NULL,
+                        calendar_reminder_date = NULL,
+                        calendar_reminder_status = 'none'
+                    WHERE id = :contract_id
+                """), {"contract_id": contract_id})
             if result.rowcount > 0:
                 # Record terms update in contract_history if critical terms changed
                 exp_changed = str(exp_date or "") != str(existing.get("expiration_or_renewal_date") or "")
@@ -2188,7 +2275,15 @@ def seed_sample_workspaces_and_contracts(user_email: Optional[str] = None) -> Di
     Associates user_email, standard test accounts, and existing members with all sample workspaces.
     """
     import hashlib
-    today = date.today()
+    try:
+        from calendar_service import get_local_now, get_next_business_day
+        local_now = get_local_now()
+        today = local_now.date()
+        next_bday = get_next_business_day(today)
+    except Exception:
+        local_now = datetime.now()
+        today = date.today()
+        next_bday = today + timedelta(days=3 if today.weekday() == 4 else (2 if today.weekday() == 5 else 1))
 
     workspaces_to_seed = [
         {
@@ -2918,14 +3013,20 @@ def seed_sample_workspaces_and_contracts(user_email: Optional[str] = None) -> Di
 
                 deadline_val = c.get("calculated_cancellation_deadline")
                 days_left = (deadline_val - today).days if deadline_val else None
-                is_crit = bool(days_left is not None and days_left <= 45)
+                is_crit = bool(
+                    c.get("status") == "active"
+                    and deadline_val is not None
+                    and deadline_val > next_bday
+                    and days_left is not None
+                    and days_left <= 45
+                )
                 target_login_email = (user_email or "").strip().lower() or "admin@termpatrol.com"
 
                 if is_crit:
                     cal_set = 1
-                    cal_set_at = datetime.now() - timedelta(hours=2)
+                    cal_set_at = local_now - timedelta(hours=1)
                     cal_target = target_login_email
-                    cal_date = deadline_val.isoformat() if hasattr(deadline_val, "isoformat") else str(deadline_val)
+                    cal_date = next_bday.isoformat()
                     cal_status = "scheduled"
                 else:
                     cal_set = 0

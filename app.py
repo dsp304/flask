@@ -1327,6 +1327,13 @@ def download_contract_calendar_ics(contract_id: int):
     if not contract:
         abort(404)
 
+    if not contract.get("calendar_reminder_set"):
+        from calendar_service import evaluate_reminder_eligibility
+        eligible, _, _, reason = evaluate_reminder_eligibility(contract)
+        if not eligible:
+            flash(f"No calendar reminder available for {contract.get('vendor_name')}: {reason}.", "info")
+            return redirect(url_for("dashboard", workspace_id=contract.get("workspace_id")))
+
     target_email = session.get("user_email") or contract.get("calendar_reminder_target_email") or "alerts@termpatrol.com"
     ics_body = generate_calendar_ics(contract, target_email=target_email)
 
@@ -1355,7 +1362,15 @@ def setup_contract_calendar_reminder_action(contract_id: int):
 
     res = setup_calendar_reminder_for_contract(contract_id, target_email=target_email, workspace_id=ws_id)
     if res.get("success"):
-        flash(f"📅 Calendar reminder successfully scheduled for {contract.get('vendor_name')} ({target_email})!", "success")
+        flash(
+            f"📅 Calendar reminder scheduled for {res.get('reminder_date')} at 9:00 AM ({target_email})!",
+            "success",
+        )
+    elif res.get("skipped"):
+        flash(
+            f"No calendar reminder set up for {contract.get('vendor_name')}: {res.get('error')}.",
+            "info",
+        )
     else:
         flash(f"Could not set up calendar reminder: {res.get('error', 'Unknown error')}", "error")
 
