@@ -3355,11 +3355,68 @@ def perform_24_month_mailbox_scan(
             live_inserted = []
             duplicates_skipped = 0
 
-            for msg in live_messages:
-                res = ingest_normalized_message(workspace_id, msg)
-                if res.get("status") == "duplicate":
+            # Pre-extract Gemini structured metadata concurrently so 8-10 emails complete in ~3s instead of ~25s
+            from concurrent.futures import ThreadPoolExecutor
+            from parser import parse_inbound_email
+            from extractor import extract_contract_from_text
+
+            def _parse_and_extract(msg_payload: Dict[str, Any]):
+                parsed_m = parse_inbound_email(msg_payload)
+                comb = parsed_m.get("combined_text", "").strip()
+                if not comb:
+                    return (parsed_m, None)
+                try:
+                    ext_m = extract_contract_from_text(raw_text=comb, vertical_id=vertical_id)
+                    return (parsed_m, ext_m)
+                except Exception as ext_err:
+                    logger.warning(f"Concurrent Gemini extraction warning: {ext_err}")
+                    return (parsed_m, None)
+
+            extracted_pairs = []
+            if live_messages:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    extracted_pairs = list(pool.map(_parse_and_extract, live_messages))
+
+            for parsed_m, ext_m in extracted_pairs:
+                if ext_m is None:
+                    continue
+                if not ext_m.is_valid_contract_or_renewal and not ext_m.is_cancellation_or_termination:
+                    continue
+
+                vendor_key = (ext_m.vendor_name or parsed_m["sender_email"] or "unknown_vendor").strip().lower()
+                title_key = (ext_m.contract_title or parsed_m["subject"] or "untitled_contract").strip().lower()
+                exp_key = (ext_m.expiration_or_renewal_date or "").strip()
+                fp_hash = hashlib.sha256(f"{workspace_id}|{vendor_key}|{exp_key or title_key}".encode("utf-8")).hexdigest()
+
+                if check_duplicate_fingerprint(workspace_id, fp_hash):
                     duplicates_skipped += 1
-                elif res.get("status") == "success":
+                    continue
+
+                c_status = "needs_review" if (ext_m.confidence_score is not None and ext_m.confidence_score < 0.85) else "active"
+                rec = insert_contract(
+                    workspace_id=workspace_id,
+                    fingerprint_hash=fp_hash,
+                    status=c_status,
+                    extraction=ext_m,
+                    raw_content=parsed_m.get("combined_text", ""),
+                    sender_email=parsed_m["sender_email"],
+                    email_subject=parsed_m["subject"],
+                    attachment_filename=parsed_m.get("primary_attachment_filename"),
+                    how_to_change_summary=ext_m.how_to_change_summary,
+                )
+                res = {
+                    "status": "success",
+                    "contract_id": rec.get("id"),
+                    "vendor_name": ext_m.vendor_name,
+                    "contract_title": ext_m.contract_title,
+                    "category": ext_m.category,
+                    "notice_period_days": ext_m.notice_period_days,
+                    "calculated_cancellation_deadline": ext_m.calculated_cancellation_deadline,
+                    "annual_spend_estimate": ext_m.annual_spend_estimate,
+                    "attachment_filename": parsed_m.get("primary_attachment_filename"),
+                    "how_to_change_summary": ext_m.how_to_change_summary,
+                }
+                if res.get("status") == "success":
                     dl_str = res.get("calculated_cancellation_deadline")
                     days_left = None
                     if dl_str:

@@ -7,6 +7,8 @@ and RFC 5545 iCalendar (.ics) generation for contracts in critical stages.
 import json
 import logging
 import urllib.parse
+import urllib.request
+import urllib.error
 from datetime import date, datetime, timedelta
 from typing import Optional, Dict, Any, List
 
@@ -244,7 +246,6 @@ def setup_calendar_reminder_for_contract(
         try:
             google_conn = get_oauth_connection(ws_id, "google")
             if google_conn and google_conn.get("access_token"):
-                import urllib.request
                 access_token = google_conn["access_token"]
                 logger.info(f"Attempting live Google Calendar API event creation for contract #{contract_id}...")
                 
@@ -375,11 +376,22 @@ def auto_setup_critical_contract_calendar_reminders(
     if not workspace_id:
         return []
 
-    from db import get_dashboard_contracts
+    from db import get_dashboard_contracts, get_oauth_connection
 
     clean_email = (primary_login_email or "").strip().lower()
     if not clean_email or "@" not in clean_email or clean_email.startswith("demo@"):
         clean_email = primary_login_email or "admin@termpatrol.com"
+
+    is_sample_ws = workspace_id in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    has_live_oauth = False
+    if not is_sample_ws:
+        try:
+            has_live_oauth = bool(
+                (get_oauth_connection(workspace_id, "google") or {}).get("access_token")
+                or (get_oauth_connection(workspace_id, "microsoft") or {}).get("access_token")
+            )
+        except Exception:
+            has_live_oauth = False
 
     try:
         active_contracts, _ = get_dashboard_contracts(workspace_id)
@@ -399,10 +411,14 @@ def auto_setup_critical_contract_calendar_reminders(
         already_set = bool(c.get("calendar_reminder_set"))
         has_set_at = bool(c.get("calendar_reminder_set_at"))
         current_target = (c.get("calendar_reminder_target_email") or "").strip().lower()
+        current_status = (c.get("calendar_reminder_status") or "").strip().lower()
 
-        # Needs setup if not set yet, or if user is logged in with a real email that differs from generic test account
+        # Needs setup if not set yet, if live OAuth is available and status was still 'simulated',
+        # or if user is logged in with a real email that differs from generic test account
         needs_setup = False
         if not already_set or not has_set_at:
+            needs_setup = True
+        elif has_live_oauth and current_status == "simulated":
             needs_setup = True
         elif clean_email and "@" in clean_email and not clean_email.startswith("demo@") and current_target in ("demo@termpatrol.com", "demo@contractwatchdog.com", "admin@contractwatchdog.com", "user@workspace.com", ""):
             # Sync target email to the newly logged-in user!
