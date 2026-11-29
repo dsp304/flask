@@ -2089,6 +2089,84 @@ def reset_database_data(preserve_demo_seed: bool = False) -> Dict[str, Any]:
     return counts
 
 
+def delete_user_account_data(email: str) -> Dict[str, Any]:
+    """
+    Completely delete all database records (profile, OAuth tokens, custom workspaces,
+    contracts, contract_history, alert_logs, ingestion_jobs, and workspace_members)
+    associated with a specific email address so testing can start from a 100% clean slate.
+    """
+    clean_email = (email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        return {"error": "Valid email address required"}
+
+    sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    summary: Dict[str, Any] = {
+        "email": clean_email,
+        "deleted_workspaces": [],
+        "deleted_counts": {
+            "alert_logs": 0,
+            "contract_history": 0,
+            "contracts": 0,
+            "ingestion_jobs": 0,
+            "oauth_connections": 0,
+            "workspace_members": 0,
+            "workspaces": 0,
+            "user_profiles": 0,
+        },
+    }
+
+    with engine.begin() as conn:
+        ws_rows = conn.execute(text("""
+            SELECT DISTINCT workspace_id
+            FROM workspace_members
+            WHERE LOWER(TRIM(email)) = :email
+        """), {"email": clean_email}).fetchall()
+
+        user_ws_ids = [
+            r[0] for r in ws_rows
+            if r[0] and r[0] not in sample_ws_ids
+        ]
+
+        for ws_id in user_ws_ids:
+            r_alerts = conn.execute(text("DELETE FROM alert_logs WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["alert_logs"] += int(r_alerts.rowcount or 0)
+
+            r_hist = conn.execute(text("DELETE FROM contract_history WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["contract_history"] += int(r_hist.rowcount or 0)
+
+            r_cont = conn.execute(text("DELETE FROM contracts WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["contracts"] += int(r_cont.rowcount or 0)
+
+            r_jobs = conn.execute(text("DELETE FROM ingestion_jobs WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["ingestion_jobs"] += int(r_jobs.rowcount or 0)
+
+            r_oauth_ws = conn.execute(text("DELETE FROM oauth_connections WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["oauth_connections"] += int(r_oauth_ws.rowcount or 0)
+
+            r_wm_ws = conn.execute(text("DELETE FROM workspace_members WHERE workspace_id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["workspace_members"] += int(r_wm_ws.rowcount or 0)
+
+            r_ws = conn.execute(text("DELETE FROM workspaces WHERE id = :ws"), {"ws": ws_id})
+            summary["deleted_counts"]["workspaces"] += int(r_ws.rowcount or 0)
+            summary["deleted_workspaces"].append(ws_id)
+
+        r_oauth_em = conn.execute(text("""
+            DELETE FROM oauth_connections
+            WHERE LOWER(TRIM(email)) = :email
+               OR LOWER(TRIM(workspace_id)) = :pending_ws
+        """), {"email": clean_email, "pending_ws": f"pending:{clean_email[:54]}"})
+        summary["deleted_counts"]["oauth_connections"] += int(r_oauth_em.rowcount or 0)
+
+        r_wm_em = conn.execute(text("DELETE FROM workspace_members WHERE LOWER(TRIM(email)) = :email"), {"email": clean_email})
+        summary["deleted_counts"]["workspace_members"] += int(r_wm_em.rowcount or 0)
+
+        r_prof = conn.execute(text("DELETE FROM user_profiles WHERE LOWER(TRIM(email)) = :email"), {"email": clean_email})
+        summary["deleted_counts"]["user_profiles"] += int(r_prof.rowcount or 0)
+
+    logger.info(f"Deleted all account data for {clean_email}: {summary}")
+    return summary
+
+
 def seed_apex_property_management_contracts(user_email: Optional[str] = None) -> Dict[str, Any]:
     """Backward compatibility alias for seed_sample_workspaces_and_contracts."""
     return seed_sample_workspaces_and_contracts(user_email=user_email)

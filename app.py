@@ -54,6 +54,7 @@ from db import (
     save_oauth_connection,
     get_oauth_connection,
     reset_database_data,
+    delete_user_account_data,
     get_user_profile,
     save_user_profile,
     update_workspace,
@@ -1728,6 +1729,36 @@ def admin_reset_data():
         "status": "success",
         "message": "All data in contract and workspace tables deleted successfully.",
         "deleted_records": deleted,
+    }), 200
+
+
+@app.route("/api/admin/reset-user", methods=["GET", "POST"])
+def admin_reset_user():
+    """
+    Delete all records (profile, workspaces, contracts, history, OAuth tokens, jobs)
+    for a single email address so that account can be tested from scratch.
+    Pass ?email=user@domain.com&confirm=true.
+    """
+    data = request.get_json(silent=True) or request.form.to_dict() or request.args.to_dict()
+    email = (data.get("email") or "").strip().lower()
+    confirm = str(data.get("confirm", "")).lower() in ("true", "1", "yes")
+
+    if not email or "@" not in email:
+        return jsonify({"error": "Valid 'email' parameter is required."}), 400
+    if not confirm:
+        return jsonify({
+            "error": "Confirmation required. Pass ?confirm=true to delete all records for this email.",
+            "email": email,
+        }), 400
+
+    result = delete_user_account_data(email)
+    if session.get("user_email", "").strip().lower() == email:
+        session.clear()
+
+    return jsonify({
+        "status": "success",
+        "message": f"All database records for {email} removed successfully.",
+        "details": result,
     }), 200
 
 
