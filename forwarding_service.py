@@ -319,6 +319,22 @@ def _verify_via_microsoft_graph(
                             f"but the rule is currently turned OFF. Please enable it in Outlook Settings → Mail → Rules and click Verify again."
                         ),
                     }
+                conds = rule.get("conditions") or {}
+                kw_lists = (
+                    (conds.get("bodyOrSubjectContains") or [])
+                    + (conds.get("subjectContains") or [])
+                    + (conds.get("bodyContains") or [])
+                )
+                bad_or_chip = next((kw for kw in kw_lists if isinstance(kw, str) and " or " in kw.lower()), None)
+                if bad_or_chip:
+                    return {
+                        "verified": False,
+                        "provider": "microsoft",
+                        "message": (
+                            f"Outlook rule '{rule_name}' has 'OR' inside a single keyword tag ('{bad_or_chip[:50]}...'). "
+                            f"Unlike Gmail, Outlook requires each keyword (contract, renewal, agreement, invoice) to be entered as a separate tag (press Enter after each word)."
+                        ),
+                    }
                 return {
                     "verified": True,
                     "provider": "microsoft",
