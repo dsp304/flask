@@ -2154,21 +2154,32 @@ def refresh_workspace_data():
     Refresh contracts for sample workspaces and current workspace.
     After refresh, returns to the same workspace as before.
     """
-    target_ws = request.args.get("workspace_id") or session.get("active_workspace_id") or "ws_apex_property_management"
+    explicit_ws = (request.args.get("workspace_id") or "").strip()
+    target_ws = explicit_ws or session.get("active_workspace_id") or "ws_apex_property_management"
     user_email = session.get("user_email") or request.args.get("email")
 
-    is_sample_ws = target_ws in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
-    if not is_sample_ws and user_email:
+    sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    is_seed_endpoint = request.path != "/workspaces/refresh" or not explicit_ws
+    is_sample_ws = is_seed_endpoint or (target_ws in sample_ws_ids)
+
+    if not is_sample_ws:
         deduplicate_existing_contracts()
+        if user_email:
+            try:
+                auto_setup_critical_contract_calendar_reminders(target_ws, primary_login_email=user_email)
+            except Exception as cal_err:
+                logger.warning(f"Calendar reminder refresh notice for {target_ws}: {cal_err}")
+        active_c, review_c = get_dashboard_contracts(target_ws)
         if request.is_json or request.headers.get("Accept") == "application/json":
-            scan_res = perform_24_month_mailbox_scan(workspace_id=target_ws, email_to_scan=user_email)
             return jsonify({
                 "status": "success",
-                "message": f"Refreshed live mailbox contracts for workspace {target_ws}.",
-                "data": scan_res,
+                "message": f"Refreshed dashboard records for {target_ws} ({len(active_c)} active, {len(review_c)} needs review).",
+                "active_count": len(active_c),
+                "review_count": len(review_c),
                 "target_workspace_id": target_ws,
             }), 200
-        return redirect(url_for("dashboard", workspace_id=target_ws, trigger_scan="1", scan_email=user_email))
+        flash("Dashboard contracts refreshed.", "success")
+        return redirect(url_for("dashboard", workspace_id=target_ws))
 
     result = seed_sample_workspaces_and_contracts(user_email=user_email if is_sample_ws else None)
     deduplicate_existing_contracts()
