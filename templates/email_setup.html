@@ -478,6 +478,20 @@
     const reauthBox = document.getElementById(`member-reauth-${idx}`);
     const reauthLink = document.getElementById(`member-reauth-link-${idx}`);
 
+    if (res.gmail_confirmation_code || res.gmail_confirmation_url) {
+      const gBox = document.getElementById(`member-gmail-confirm-${idx}`);
+      const gCodeEl = document.getElementById(`member-gmail-code-text-${idx}`);
+      const gUrlBtn = document.getElementById(`member-gmail-url-btn-${idx}`);
+      if (gBox) gBox.classList.remove('hidden');
+      if (gCodeEl && res.gmail_confirmation_code) {
+        gCodeEl.innerHTML = `Confirmation Code: <strong class="font-mono text-sm">${res.gmail_confirmation_code}</strong>`;
+      }
+      if (gUrlBtn && res.gmail_confirmation_url) {
+        gUrlBtn.href = res.gmail_confirmation_url;
+        gUrlBtn.classList.remove('hidden');
+      }
+    }
+
     if (res.verified) {
       if (card) {
         card.className = 'rounded-2xl border-2 p-5 transition space-y-4 border-emerald-300 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20';

@@ -490,6 +490,70 @@ def verify_workspace_member_forwarding(
     }
 
 
+def _extract_gmail_confirmation_url(text_body: str, html_body: str) -> Optional[str]:
+    """
+    Extract the unbroken Gmail forwarding confirmation URL across any *.google.com subdomain
+    (including isolated.mail.google.com, mail-settings.google.com, and mail.google.com),
+    unwrapping RFC 5322 76-character line wraps in plain-text bodies and ignoring /uf- cancel links.
+    """
+    import html as _html
+
+    # 1. Check HTML anchor hrefs first (never line-wrapped)
+    if html_body:
+        for m in re.finditer(r'href=["\'](https://[a-zA-Z0-9.\-]*google\.com/[^"\'\s<>]+)["\']', html_body, re.IGNORECASE):
+            candidate = _html.unescape(m.group(1).strip())
+            low = candidate.lower()
+            if "/vf-" in low:
+                return candidate
+        for m in re.finditer(r'href=["\'](https://[a-zA-Z0-9.\-]*google\.com/[^"\'\s<>]+)["\']', html_body, re.IGNORECASE):
+            candidate = _html.unescape(m.group(1).strip())
+            low = candidate.lower()
+            if "/uf-" not in low and "support.google.com" not in low and "accounts.google.com/TOS" not in candidate:
+                return candidate
+
+    # 2. Unwrap multi-line URLs in plain-text body (stop before cancellation section)
+    if text_body:
+        cutoff_idx = len(text_body)
+        for cancel_marker in ("accidentally clicked", "cancel this verification", "/mail/uf-"):
+            pos = text_body.lower().find(cancel_marker.lower())
+            if pos != -1 and pos < cutoff_idx:
+                cutoff_idx = pos
+        confirm_section = text_body[:cutoff_idx]
+        lines = confirm_section.splitlines()
+
+        for i, line in enumerate(lines):
+            stripped = line.strip().lstrip("<")
+            url_start = stripped.find("https://")
+            if url_start == -1:
+                continue
+            first_chunk = stripped[url_start:].rstrip(">")
+            if "google.com/" not in first_chunk.lower():
+                continue
+            if "support.google.com" in first_chunk.lower() or "/uf-" in first_chunk.lower():
+                continue
+
+            parts = [first_chunk.split()[0].rstrip(">")]
+            j = i + 1
+            while j < len(lines):
+                nxt = lines[j].strip().rstrip(">")
+                if not nxt or " " in nxt or "\t" in nxt or nxt.lower().startswith("http") or nxt.endswith(":"):
+                    break
+                parts.append(nxt)
+                j += 1
+
+            full_url = "".join(parts).rstrip(".,;>")
+            if "/vf-" in full_url.lower() or "isolated.mail.google.com" in full_url.lower() or "mail-settings.google.com" in full_url.lower():
+                return full_url
+
+        # Broad fallback within confirmation section
+        for m in re.finditer(r"(https://[a-zA-Z0-9.\-]*google\.com/[^\s\"'<>]+)", confirm_section, re.IGNORECASE):
+            cand = m.group(1).rstrip(".,;>")
+            if "support.google.com" not in cand.lower() and "/uf-" not in cand.lower():
+                return cand
+
+    return None
+
+
 def process_inbound_forwarding_verification_or_confirmation(
     workspace_id: str,
     payload: Dict[str, Any],
@@ -514,33 +578,37 @@ def process_inbound_forwarding_verification_or_confirmation(
 
     sender = (parsed.get("sender_email") or "").strip().lower()
     subject = parsed.get("subject") or ""
-    raw_text = f"{subject}\n{payload.get('TextBody') or ''}\n{payload.get('HtmlBody') or ''}"
+    text_body = payload.get("TextBody") or ""
+    html_body = payload.get("HtmlBody") or ""
+    raw_text = f"{subject}\n{text_body}\n{html_body}"
 
     # 1. Detect Gmail Forwarding Confirmation system email
     if "forwarding-noreply@google.com" in sender or "gmail forwarding confirmation" in subject.lower():
-        code_match = re.search(r"(?:Confirmation code|code)\s*[:#]?\s*(\d{6,12})", raw_text, re.IGNORECASE)
+        code_match = re.search(r"Confirmation\s+code\s*[:#]?\s*(\d{6,12})", raw_text, re.IGNORECASE)
         conf_code = code_match.group(1) if code_match else None
-
-        url_match = re.search(r"(https://mail(?:-settings)?\.google\.com/mail/vf-[^\s\"'<>]+)", raw_text)
-        conf_url = url_match.group(1) if url_match else None
+        conf_url = _extract_gmail_confirmation_url(text_body, html_body)
 
         em_match = re.search(r"Receive Mail from\s+([a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+)", subject, re.IGNORECASE)
         if not em_match:
-            em_match = re.search(r"([a-zA-Z0-9_.+\-]+@(?:gmail\.com|googlemail\.com|[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+))\s+has requested to automatically forward", raw_text, re.IGNORECASE)
+            em_match = re.search(r"([a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+)\s+has requested to automatically forward", raw_text, re.IGNORECASE)
         target_gmail = em_match.group(1).strip().lower() if em_match else None
 
-        save_gmail_forwarding_confirmation(
+        saved = save_gmail_forwarding_confirmation(
             workspace_id=clean_ws,
             target_email=target_gmail,
             confirmation_code=conf_code,
             confirmation_url=conf_url,
         )
-        logger.info(f"Captured Gmail forwarding confirmation for workspace {clean_ws} (email={target_gmail}, code={conf_code})")
+        logger.info(
+            f"Captured Gmail forwarding confirmation for workspace {clean_ws} "
+            f"(email={target_gmail}, code={conf_code}, url_prefix={(conf_url or '')[:65]}, saved={saved})"
+        )
         return {
             "status": "gmail_confirmation_captured",
             "workspace_id": clean_ws,
             "target_email": target_gmail,
             "confirmation_code_captured": bool(conf_code),
+            "confirmation_url_captured": bool(conf_url),
         }
 
     # 2. Check against workspace member verification tokens & addresses

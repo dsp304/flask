@@ -1086,6 +1086,10 @@ def api_verify_workspace_email_forwarding(workspace_id: str):
 
     result = verify_workspace_member_forwarding(clean_ws, target_email, force_live_check=force_live)
     updated_records = get_workspace_member_forwarding_records(clean_ws)
+    matched_rec = next((r for r in updated_records if r.get("email") == target_email), None)
+    if matched_rec:
+        result["gmail_confirmation_code"] = matched_rec.get("gmail_confirmation_code")
+        result["gmail_confirmation_url"] = matched_rec.get("gmail_confirmation_url")
     verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
     total_count = len(updated_records)
     result["verified_count"] = verified_count
