@@ -928,6 +928,56 @@ def mark_workspace_member_forwarding_verified(
         return False
 
 
+def mark_workspace_member_forwarding_unverified(
+    workspace_id: str,
+    email: str,
+    detail: Optional[str] = None,
+    clear_gmail_confirmation: bool = False,
+) -> bool:
+    """
+    Mark a specific workspace member email as unverified when background login checks
+    detect that its Gmail filter / forwarding address or Microsoft Inbox rule was removed or disabled.
+    """
+    if not workspace_id or not email:
+        return False
+    clean_ws = workspace_id.strip().lower()
+    clean_email = email.strip().lower()
+    try:
+        with engine.begin() as conn:
+            if clear_gmail_confirmation:
+                res = conn.execute(text("""
+                    UPDATE workspace_members
+                    SET forwarding_verified = 0,
+                        forwarding_verified_at = NULL,
+                        forwarding_verification_method = 'revoked_missing_rule',
+                        forwarding_verification_detail = :detail,
+                        gmail_confirmation_code = NULL,
+                        gmail_confirmation_url = NULL
+                    WHERE workspace_id = :ws_id AND LOWER(TRIM(email)) = :email
+                """), {
+                    "ws_id": clean_ws,
+                    "email": clean_email,
+                    "detail": (detail or "Forwarding setup was removed. Please configure forwarding again.")[:512],
+                })
+            else:
+                res = conn.execute(text("""
+                    UPDATE workspace_members
+                    SET forwarding_verified = 0,
+                        forwarding_verified_at = NULL,
+                        forwarding_verification_method = 'revoked_missing_rule',
+                        forwarding_verification_detail = :detail
+                    WHERE workspace_id = :ws_id AND LOWER(TRIM(email)) = :email
+                """), {
+                    "ws_id": clean_ws,
+                    "email": clean_email,
+                    "detail": (detail or "Forwarding setup was removed. Please configure forwarding again.")[:512],
+                })
+            return int(res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error marking forwarding unverified for {clean_email} in {clean_ws}: {e}")
+        return False
+
+
 def save_gmail_forwarding_confirmation(
     workspace_id: str,
     target_email: Optional[str],

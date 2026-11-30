@@ -44,22 +44,32 @@
   </div>
 
   <!-- Header Banner -->
-  <div class="bg-white dark:bg-slate-900 border-2 {% if all_verified %}border-emerald-400 dark:border-emerald-700{% else %}border-amber-300 dark:border-amber-700{% endif %} rounded-2xl p-6 sm:p-8 shadow-sm space-y-3" id="top-requirement-banner">
+  <div class="bg-white dark:bg-slate-900 border-2 {% if all_verified %}border-emerald-400 dark:border-emerald-700{% elif revoked_emails %}border-rose-400 dark:border-rose-700{% else %}border-amber-300 dark:border-amber-700{% endif %} rounded-2xl p-6 sm:p-8 shadow-sm space-y-4" id="top-requirement-banner">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div class="flex items-start space-x-3.5">
-        <div class="w-11 h-11 rounded-2xl {% if all_verified %}bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300{% endif %} flex items-center justify-center text-xl shrink-0">
-          {% if all_verified %}✅{% else %}📬{% endif %}
+        <div class="w-11 h-11 rounded-2xl {% if all_verified %}bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300{% elif revoked_emails %}bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300{% endif %} flex items-center justify-center text-xl shrink-0">
+          {% if all_verified %}✅{% elif revoked_emails %}⚠️{% else %}📬{% endif %}
         </div>
         <div>
-          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider {% if all_verified %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %} mb-1">
-            {% if all_verified %}All Workspace Emails Verified{% else %}Action Required Before Opening Dashboard{% endif %}
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider {% if all_verified %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif revoked_emails %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %} mb-1">
+            {% if all_verified %}All Workspace Emails Verified{% elif revoked_emails %}Forwarding Rule Removed · Re-Setup Required{% else %}Action Required Before Opening Dashboard{% endif %}
           </span>
           <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-            Setup & Verify Ongoing Contract Email Forwarding
+            {% if revoked_emails %}
+              Restore Removed Email Forwarding Setup
+            {% else %}
+              Setup &amp; Verify Ongoing Contract Email Forwarding
+            {% endif %}
           </h1>
           <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-            Your 2-year historical scan pulled existing contracts, which is a one-time import.
-            To automatically capture <strong>new vendor agreements and renewal notices going forward</strong>, setup contract forwarding below and verify <strong>each</strong> email listed for <strong>{{ current_workspace.name }}</strong>.
+            {% if revoked_emails %}
+              During sign-in we verified your workspace forwarding rules in the background and detected that forwarding was removed or turned off for
+              <strong class="font-mono text-rose-700 dark:text-rose-300">{{ revoked_emails|join(', ') }}</strong>.
+              Any other workspace emails with active rules remain verified &mdash; you only need to redo setup for the unverified email{{ '' if revoked_emails|length == 1 else 's' }} below.
+            {% else %}
+              Your 2-year historical scan pulled existing contracts, which is a one-time import.
+              To automatically capture <strong>new vendor agreements and renewal notices going forward</strong>, setup contract forwarding below and verify <strong>each</strong> email listed for <strong>{{ current_workspace.name }}</strong>.
+            {% endif %}
           </p>
         </div>
       </div>
@@ -224,60 +234,161 @@
     <!-- =================================================================== -->
     <!-- TAB 2: GMAIL / GOOGLE WORKSPACE                                     -->
     <!-- =================================================================== -->
-    <div id="provider-panel-gmail" class="{% if default_setup_tab == 'outlook' %}hidden {% endif %}space-y-5">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- 1. Workspace Forwarding Address -->
-        <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
-          <div class="space-y-1">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              1. Your Workspace Forwarding Address
-            </span>
-            <p class="text-[11px] text-slate-500">
-              Add and confirm this forwarding address in Gmail:
-            </p>
+    <div id="provider-panel-gmail" class="{% if default_setup_tab == 'outlook' %}hidden {% endif %}space-y-6">
+
+      <!-- Gmail Overview + Direct Settings Links Banner -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-indigo-950/40 border-2 border-emerald-200 dark:border-emerald-800 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white">
+            <span>📬 2-Part Setup · Takes ~60 Seconds</span>
           </div>
-          <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs sm:text-sm text-slate-900 dark:text-white mt-2 gap-2">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            Forward Only Contract Emails in Gmail (Never Your Personal Inbox)
+          </h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Gmail requires two quick parts: <strong>Steps 1–2</strong> register &amp; approve your TermPatrol address, and <strong>Steps 3–4</strong> create a keyword filter so <strong>only vendor contracts &amp; renewals</strong> are forwarded.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center space-x-1 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <span>1. Open Forwarding Settings</span>
+            <span>&nearr;</span>
+          </a>
+          <a
+            href="https://mail.google.com/mail/u/0/#settings/filters"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center space-x-1 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            <span>2. Open Filters Settings</span>
+            <span>&nearr;</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- 4-Step Visual Step-by-Step Guide for Gmail -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+
+        <!-- Step 1: Add Forwarding Address -->
+        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+          <div class="flex items-center space-x-2">
+            <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
+            <span class="font-bold text-slate-900 dark:text-white text-sm">Add Your Forwarding Address in Gmail</span>
+          </div>
+          <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+            Click <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener noreferrer" class="text-emerald-700 dark:text-emerald-400 font-bold underline">Open Forwarding Settings &nearr;</a> (or in Gmail go to <strong>Settings ⚙️ &rarr; See all settings &rarr; Forwarding and POP/IMAP</strong>).
+            Click <strong>"Add a forwarding address"</strong>, paste this address, and click <strong>Next &rarr; Proceed &rarr; OK</strong>:
+          </p>
+          <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs text-slate-900 dark:text-white gap-2">
             <span id="ws-forwarding-address" class="truncate font-semibold">{{ forwarding_address }}</span>
             <button
               type="button"
               onclick="copyToClip('ws-forwarding-address', this)"
-              class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
+              class="shrink-0 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-sans font-bold text-[11px] transition">
               Copy Address
             </button>
           </div>
         </div>
 
-        <!-- 2. Gmail-Specific Filter Query -->
-        <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              2. Gmail Search Filter Query ({{ vertical_info.display_name }})
-            </span>
-            <button
-              type="button"
-              onclick="copyToClip('ws-filter-keywords', this)"
-              class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
-              Copy Gmail Query
-            </button>
+        <!-- Step 2: Live Confirmation Link + Keep Global Forwarding OFF -->
+        {% set init_g_url = first_unverified_gmail.gmail_confirmation_url if first_unverified_gmail else None %}
+        {% set init_g_code = first_unverified_gmail.gmail_confirmation_code if first_unverified_gmail else None %}
+        <div class="p-4 rounded-xl border-2 border-amber-300 dark:border-amber-700/80 bg-amber-50/40 dark:bg-amber-950/20 space-y-2.5">
+          <div class="flex items-center space-x-2">
+            <span class="w-5 h-5 rounded-full bg-amber-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
+            <span class="font-bold text-slate-900 dark:text-white text-sm">Approve Right Here &amp; Keep Global Setting OFF</span>
           </div>
-          <textarea id="ws-filter-keywords" readonly class="w-full h-16 text-xs font-mono bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
-        </div>
-      </div>
+          <p class="text-slate-700 dark:text-slate-300 leading-relaxed">
+            <strong>You do NOT need access to <code>@termpatrol.com</code>!</strong> TermPatrol automatically catches Google's confirmation email within ~5 seconds and shows an Approve button right here:
+          </p>
 
-      <!-- 4-Step Gmail Visual Guide -->
-      <div class="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-3 text-xs">
-        <div class="flex items-center justify-between">
-          <span class="font-bold text-sm text-slate-900 dark:text-white">📬 Gmail Setup (4 Quick Steps)</span>
-          <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
-            Open Gmail Forwarding Settings &nearr;
-          </a>
+          <!-- Live Step-2 Gmail Confirmation Detector -->
+          <div
+            id="gmail-step2-live-box"
+            class="p-2.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 {% if init_g_url or init_g_code %}bg-emerald-100/90 dark:bg-emerald-950/70 border-emerald-400 dark:border-emerald-700{% else %}bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700{% endif %}">
+            <div id="gmail-step2-live-text" class="text-[11px] {% if init_g_url or init_g_code %}text-emerald-900 dark:text-emerald-200 font-bold{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+              {% if init_g_url or init_g_code %}
+                🔑 Gmail confirmation received!{% if init_g_code %} (Code: <code class="font-mono">{{ init_g_code }}</code>){% endif %} Click Approve &rarr; Confirm:
+              {% else %}
+                ⏳ Waiting for Step 1... Once you click "Proceed" in Gmail, your <strong>Approve</strong> button appears here automatically (~5s).
+              {% endif %}
+            </div>
+            <a
+              id="gmail-step2-live-btn"
+              href="{{ init_g_url or '#' }}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="{% if not init_g_url %}hidden {% endif %}shrink-0 inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-sm transition">
+              🔑 Approve Gmail Forwarding &nearr;
+            </a>
+          </div>
+
+          <!-- Visual Mockup Preventing Inbox-Wide Forwarding -->
+          <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 space-y-1 text-[11px]">
+            <div class="font-bold text-slate-800 dark:text-slate-200">After clicking Confirm, keep Gmail's global setting on:</div>
+            <div class="flex items-center space-x-1.5 text-emerald-700 dark:text-emerald-400 font-bold">
+              <span>◉ Disable forwarding</span>
+              <span class="text-[10px] font-normal text-slate-500">&larr; Keep selected! (So only your Step 3 filter forwards contracts)</span>
+            </div>
+            <div class="flex items-center space-x-1.5 text-slate-400 line-through">
+              <span>○ Forward a copy of incoming mail to...</span>
+              <span class="no-underline text-rose-600 dark:text-rose-400 font-semibold text-[10px]">&larr; Do NOT select (forwards personal mail)</span>
+            </div>
+          </div>
         </div>
-        <ol class="list-decimal list-inside space-y-2 text-slate-600 dark:text-slate-400 leading-relaxed">
-          <li>Click <strong>Open Gmail Forwarding Settings &nearr;</strong> above, click <strong>Add a forwarding address</strong>, paste <code class="px-1.5 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 font-mono text-[11px]">{{ forwarding_address }}</code>, and click <strong>Next &rarr; Proceed</strong>.</li>
-          <li>Stay on this TermPatrol page for ~5 seconds — a green <strong>🔑 Approve Gmail Forwarding &nearr;</strong> button will appear automatically on your email card below! Click it and click <strong>Confirm</strong> on Google's page <em>(keep Gmail's global setting on "Disable forwarding" so only your filter forwards contracts)</em>.</li>
-          <li>In Gmail's top search bar, click the <strong>Search options (sliders icon)</strong>, paste the <strong>Gmail Search Filter Query</strong> above into <strong>"Has the words"</strong>, and click <strong>Create filter</strong>.</li>
-          <li>Check <strong>"Forward it to"</strong>, select <code class="font-mono text-[11px]">{{ forwarding_address }}</code>, click <strong>Create filter</strong>, and click <strong>Verify Forwarding Setup</strong> below!</li>
-        </ol>
+
+        <!-- Step 3: Create Filter ("Has the words" + Create filter) -->
+        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+          <div class="flex items-center space-x-2">
+            <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
+            <span class="font-bold text-slate-900 dark:text-white text-sm">Paste Query into "Has the words"</span>
+          </div>
+          <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+            In Gmail's top search bar, click the <strong>Search options (sliders icon)</strong> on the right &mdash; or open <a href="https://mail.google.com/mail/u/0/#settings/filters" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 font-bold underline">Filters Settings &nearr;</a> &rarr; <strong>Create a new filter</strong>.
+            Paste this query into <strong>"Has the words"</strong> <em>(leave From &amp; Subject blank)</em>:
+          </p>
+          <div class="space-y-1.5">
+            <textarea id="ws-filter-keywords" readonly class="w-full h-14 text-[11px] font-mono bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                ⚠️ Click <strong>"Create filter"</strong> (next to blue Search &mdash; do not click Search!)
+              </span>
+              <button
+                type="button"
+                onclick="copyToClip('ws-filter-keywords', this)"
+                class="shrink-0 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-bold text-[11px] transition shadow-sm">
+                Copy Gmail Query
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Forward It To + Refresh Tip -->
+        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+          <div class="flex items-center space-x-2">
+            <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">4</span>
+            <span class="font-bold text-slate-900 dark:text-white text-sm">Check "Forward it to" &amp; Verify Below</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 space-y-1.5 text-[11px]">
+            <div class="flex items-center space-x-2 font-bold text-slate-900 dark:text-white">
+              <span class="text-indigo-600">☑</span>
+              <span>Forward it to:</span>
+              <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-mono text-[10px] truncate">{{ forwarding_address }} &blacktriangledown;</span>
+            </div>
+            <div class="flex items-center space-x-2 text-slate-600 dark:text-slate-400">
+              <span class="text-indigo-600">☑</span>
+              <span>Never send it to Spam <em class="text-[10px] text-slate-400">(recommended)</em></span>
+            </div>
+          </div>
+          <ul class="space-y-1 text-slate-600 dark:text-slate-400 leading-relaxed list-disc list-inside">
+            <li>Click the blue <strong>Create filter</strong> button in Gmail, then click <strong>Verify Forwarding Setup</strong> in Step B below.</li>
+            <li><strong>Address missing or greyed out in dropdown?</strong> Refresh your Gmail browser tab once (<kbd class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 font-mono text-[10px]">F5</kbd> / <kbd class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 font-mono text-[10px]">⌘R</kbd>) after completing Step 2, then create the filter!</li>
+          </ul>
+        </div>
+
       </div>
     </div>
   </div>
@@ -313,10 +424,11 @@
       {% set idx = loop.index %}
       {% set is_primary = (rec.email == session.get('user_email', '')|lower) %}
       {% set is_ms_email = (rec.oauth_provider == 'microsoft' or '@hotmail.' in rec.email or '@outlook.' in rec.email or '@live.' in rec.email or '@msn.' in rec.email) %}
+      {% set is_revoked = ((not rec.forwarding_verified) and rec.forwarding_verification_method == 'revoked_missing_rule') %}
       <div
         id="member-card-{{ idx }}"
         data-email="{{ rec.email }}"
-        class="rounded-2xl border-2 p-5 transition space-y-4 {% if rec.forwarding_verified %}border-emerald-300 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20{% else %}border-amber-300/90 bg-amber-50/20 dark:border-amber-800/70 dark:bg-slate-800/40{% endif %}">
+        class="rounded-2xl border-2 p-5 transition space-y-4 {% if rec.forwarding_verified %}border-emerald-300 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20{% elif is_revoked %}border-rose-300 bg-rose-50/30 dark:border-rose-800/70 dark:bg-rose-950/20{% else %}border-amber-300/90 bg-amber-50/20 dark:border-amber-800/70 dark:bg-slate-800/40{% endif %}">
 
         <!-- Top Row: Email Identity + Status Badge + Actions -->
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -348,9 +460,11 @@
               <!-- Verification Badge -->
               <span
                 id="member-badge-{{ idx }}"
-                class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border {% if rec.forwarding_verified %}bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800{% else %}bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800{% endif %}">
+                class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border {% if rec.forwarding_verified %}bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800{% elif is_revoked %}bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800{% else %}bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800{% endif %}">
                 {% if rec.forwarding_verified %}
                   <span>&check; Forwarding Verified</span>
+                {% elif is_revoked %}
+                  <span>⚠️ Forwarding Removed &middot; Re-Setup Required</span>
                 {% else %}
                   <span>⏳ Pending Verification</span>
                 {% endif %}
@@ -358,16 +472,18 @@
             </div>
 
             <!-- Status / Proof Detail -->
-            <p id="member-detail-{{ idx }}" class="text-xs {% if rec.forwarding_verified %}text-emerald-800 dark:text-emerald-300{% else %}text-slate-600 dark:text-slate-400{% endif %}">
+            <p id="member-detail-{{ idx }}" class="text-xs {% if rec.forwarding_verified %}text-emerald-800 dark:text-emerald-300{% elif is_revoked %}text-rose-800 dark:text-rose-300 font-medium{% else %}text-slate-600 dark:text-slate-400{% endif %}">
               {% if rec.forwarding_verified %}
                 {{ rec.forwarding_verification_detail or ('Forwarding verified to ' ~ forwarding_address ~ '.') }}
                 {% if rec.forwarding_verified_at_display %}
                   <span class="text-slate-400">· Verified {{ rec.forwarding_verified_at_display }}</span>
                 {% endif %}
+              {% elif is_revoked and rec.forwarding_verification_detail %}
+                {{ rec.forwarding_verification_detail }}
               {% elif is_ms_email %}
                 Click <strong>⚡ Auto-Create Rule</strong> to configure Hotmail/Outlook in 1 click, or set up manually above and click <strong>Verify Forwarding Setup</strong>.
               {% else %}
-                Configure your forwarding rule to <strong>{{ forwarding_address }}</strong>, then click <strong>Verify Forwarding Setup</strong>.
+                Follow the 4-step Gmail guide above for <strong>{{ forwarding_address }}</strong>, then click <strong>Verify Forwarding Setup</strong>.
               {% endif %}
             </p>
           </div>
@@ -641,6 +757,26 @@
     }
   }
 
+  function syncStep2GmailLiveBanner(codeVal, urlVal) {
+    if (!codeVal && !urlVal) return;
+    const stepBox = document.getElementById('gmail-step2-live-box');
+    const stepTxt = document.getElementById('gmail-step2-live-text');
+    const stepBtn = document.getElementById('gmail-step2-live-btn');
+    if (stepBox) {
+      stepBox.className = 'p-2.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-emerald-100/90 dark:bg-emerald-950/70 border-emerald-400 dark:border-emerald-700';
+    }
+    if (stepTxt) {
+      stepTxt.className = 'text-[11px] text-emerald-900 dark:text-emerald-200 font-bold';
+      stepTxt.innerHTML = codeVal
+        ? `🔑 Gmail confirmation received! (Code: <code class="font-mono">${codeVal}</code>) Click Approve &rarr; Confirm:`
+        : '🔑 Gmail confirmation received! Click Approve &rarr; Confirm:';
+    }
+    if (stepBtn && urlVal) {
+      stepBtn.href = urlVal;
+      stepBtn.classList.remove('hidden');
+    }
+  }
+
   function applyCardResult(idx, res) {
     const card = document.getElementById(`member-card-${idx}`);
     const badge = document.getElementById(`member-badge-${idx}`);
@@ -650,6 +786,7 @@
     const reauthLink = document.getElementById(`member-reauth-link-${idx}`);
 
     if (res.gmail_confirmation_code || res.gmail_confirmation_url) {
+      syncStep2GmailLiveBanner(res.gmail_confirmation_code, res.gmail_confirmation_url);
       const gBox = document.getElementById(`member-gmail-confirm-${idx}`);
       const gCodeEl = document.getElementById(`member-gmail-code-text-${idx}`);
       const gUrlBtn = document.getElementById(`member-gmail-url-btn-${idx}`);
@@ -826,6 +963,9 @@
             applyCardResult(idx, m);
           }
           if (m.gmail_confirmation_code || m.gmail_confirmation_url) {
+            if (!m.verified) {
+              syncStep2GmailLiveBanner(m.gmail_confirmation_code, m.gmail_confirmation_url);
+            }
             const box = document.getElementById(`member-gmail-confirm-${idx}`);
             const codeEl = document.getElementById(`member-gmail-code-text-${idx}`);
             const urlBtn = document.getElementById(`member-gmail-url-btn-${idx}`);

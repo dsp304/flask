@@ -11,7 +11,9 @@ ongoing contract email forwarding to `contracts+<workspace_id>@termpatrol.com`:
 import os
 import re
 import json
+import time
 import logging
+import threading
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -19,6 +21,26 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("termpatrol.forwarding")
+
+_WS_RECHECK_GUARD = threading.Lock()
+_WS_RECHECK_LOCKS: Dict[str, threading.Lock] = {}
+_WS_RECENT_RECHECK: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+
+
+def _get_ws_recheck_lock(workspace_id: str) -> threading.Lock:
+    clean_ws = (workspace_id or "").strip().lower()
+    with _WS_RECHECK_GUARD:
+        lock = _WS_RECHECK_LOCKS.get(clean_ws)
+        if lock is None:
+            lock = threading.Lock()
+            _WS_RECHECK_LOCKS[clean_ws] = lock
+        return lock
+
+
+def invalidate_workspace_forwarding_cache(workspace_id: str) -> None:
+    clean_ws = (workspace_id or "").strip().lower()
+    with _WS_RECHECK_GUARD:
+        _WS_RECENT_RECHECK.pop(clean_ws, None)
 
 
 def get_expected_forwarding_address(workspace_id: str) -> str:
@@ -174,12 +196,13 @@ def _verify_via_gmail_api(
     email: str,
     verification_token: str,
     conn: Dict[str, Any],
+    previous_method: str = "",
 ) -> Dict[str, Any]:
     """Inspect Gmail Filters, Forwarding Addresses, Auto-Forwarding, and Sent Probes."""
     expected_addr = get_expected_forwarding_address(workspace_id)
     diagnostics: List[str] = []
 
-    # Optional pre-check of forwardingAddresses status (pending vs accepted)
+    # Pre-check of forwardingAddresses status (pending vs accepted vs removed)
     fwd_status_map: Dict[str, str] = {}
     st_code, fwd_data, _ = _authorized_json_get(
         "https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses",
@@ -206,15 +229,30 @@ def _verify_via_gmail_api(
             action = flt.get("action") or {}
             forward_to = (action.get("forward") or "").strip().lower()
             if forward_to == expected_addr:
-                if fwd_status_map.get(expected_addr) == "pending":
-                    return {
-                        "verified": False,
-                        "provider": "google",
-                        "message": (
-                            f"Found your Gmail filter for {expected_addr}, but Gmail still lists that forwarding "
-                            f"address as 'pending' confirmation. Please enter the Gmail confirmation code in Gmail Settings."
-                        ),
-                    }
+                if st_code == 200:
+                    addr_state = fwd_status_map.get(expected_addr)
+                    if addr_state == "pending":
+                        return {
+                            "verified": False,
+                            "provider": "google",
+                            "authoritative_rule_missing": True,
+                            "clear_gmail_confirmation": False,
+                            "message": (
+                                f"Found your Gmail filter for {expected_addr}, but Gmail still lists that forwarding "
+                                f"address as awaiting confirmation. Click 'Approve Gmail Forwarding' in Step 2 and confirm on Google's page."
+                            ),
+                        }
+                    if addr_state != "accepted":
+                        return {
+                            "verified": False,
+                            "provider": "google",
+                            "authoritative_rule_missing": True,
+                            "clear_gmail_confirmation": True,
+                            "message": (
+                                f"Found a Gmail filter for {expected_addr}, but '{expected_addr}' was removed from Gmail Forwarding Settings. "
+                                f"Please re-add and confirm '{expected_addr}' in Step 1 & Step 2."
+                            ),
+                        }
                 criteria = flt.get("criteria") or {}
                 crit_desc = criteria.get("query") or criteria.get("subject") or "contract filter"
                 return {
@@ -230,24 +268,13 @@ def _verify_via_gmail_api(
             return {
                 "verified": False,
                 "provider": "google",
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": False,
                 "message": (
                     f"Found a Gmail filter forwarding to 'contracts@termpatrol.com' without your workspace tag. "
                     f"Please update the forwarding address to '{expected_addr}'."
                 ),
             }
-        if fwd_status_map.get(expected_addr) == "pending":
-            diagnostics.append(
-                f"Forwarding address '{expected_addr}' was added in Gmail but is still awaiting confirmation."
-            )
-        elif fwd_status_map.get(expected_addr) == "accepted":
-            diagnostics.append(
-                f"Forwarding address '{expected_addr}' is confirmed in Gmail, but no filter is forwarding to it yet. "
-                f"Create the filter with the contract keywords and check 'Forward it to: {expected_addr}'."
-            )
-        else:
-            diagnostics.append(
-                f"Checked {len(filters_list)} Gmail filter(s) in {email}; none forward to {expected_addr} yet."
-            )
     elif f_status in (401, 403):
         diagnostics.append("Google authorization needs to be refreshed to inspect Gmail filters.")
 
@@ -259,14 +286,50 @@ def _verify_via_gmail_api(
     )
     if af_status == 200 and isinstance(af_payload, dict):
         if af_payload.get("enabled") and (af_payload.get("emailAddress") or "").strip().lower() == expected_addr:
-            return {
-                "verified": True,
-                "provider": "google",
-                "method": "gmail_autoforward_verified",
-                "detail": f"Verified active Gmail auto-forwarding to {expected_addr}.",
-            }
+            if st_code != 200 or fwd_status_map.get(expected_addr) == "accepted":
+                return {
+                    "verified": True,
+                    "provider": "google",
+                    "method": "gmail_autoforward_verified",
+                    "detail": f"Verified active Gmail auto-forwarding to {expected_addr}.",
+                }
 
-    # 3. Check Sent / Forwarded Verification Probe (`TP-VERIFY-...`)
+    # If Gmail Settings API responded 200 OK, we know authoritatively whether a filter or auto-forwarding exists
+    if f_status == 200:
+        is_gmail_consumer = email.endswith("@gmail.com") or email.endswith("@googlemail.com")
+        was_rule_verified = previous_method in ("gmail_filter_verified", "gmail_autoforward_verified", "revoked_missing_rule")
+        if is_gmail_consumer or was_rule_verified:
+            addr_state = fwd_status_map.get(expected_addr) if st_code == 200 else None
+            if addr_state == "accepted":
+                msg = (
+                    f"Forwarding address '{expected_addr}' is already confirmed in Gmail, "
+                    f"but no Gmail filter is forwarding contracts to it. Complete Step 3 & Step 4 above to create the filter, then click Verify."
+                )
+                clear_conf = False
+            elif addr_state == "pending":
+                msg = (
+                    f"Forwarding address '{expected_addr}' was added in Gmail and is awaiting confirmation. "
+                    f"Click 'Approve Gmail Forwarding' in Step 2, then create your filter in Step 3 & Step 4."
+                )
+                clear_conf = False
+            else:
+                msg = (
+                    f"No active Gmail forwarding setup to '{expected_addr}' was found in {email}. "
+                    f"Follow Steps 1–4 above to add & confirm '{expected_addr}' and create your contract filter."
+                )
+                clear_conf = (st_code == 200 and expected_addr not in fwd_status_map)
+            return {
+                "verified": False,
+                "provider": "google",
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": clear_conf,
+                "message": msg,
+            }
+        diagnostics.append(
+            f"Checked Gmail filters in {email}; none forward to {expected_addr} yet."
+        )
+
+    # 3. Check Sent / Forwarded Verification Probe (`TP-VERIFY-...`) for custom Workspace domains / server-level routing
     q_str = urllib.parse.quote(f'to:{expected_addr} "{verification_token}"')
     m_status, msg_payload, _ = _authorized_json_get(
         f"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5&q={q_str}",
@@ -298,6 +361,7 @@ def _verify_via_microsoft_graph(
     email: str,
     verification_token: str,
     conn: Dict[str, Any],
+    previous_method: str = "",
 ) -> Dict[str, Any]:
     """Inspect Outlook / Hotmail / Microsoft 365 Inbox Rules (`messageRules`) and `sentitems` probe."""
     expected_addr = get_expected_forwarding_address(workspace_id)
@@ -331,9 +395,10 @@ def _verify_via_microsoft_graph(
                     return {
                         "verified": False,
                         "provider": "microsoft",
+                        "authoritative_rule_missing": True,
                         "message": (
-                            f"Found Outlook rule '{rule_name}' pointing to {expected_addr}, "
-                            f"but the rule is currently turned OFF. Please enable it in Outlook Settings → Mail → Rules and click Verify again."
+                            f"Found Outlook/Hotmail rule '{rule_name}' pointing to {expected_addr}, "
+                            f"but the rule is currently turned OFF. Click '⚡ Auto-Create Rule' to re-enable it in 1 click, or turn it ON in Settings → Mail → Rules."
                         ),
                     }
                 conds = rule.get("conditions") or {}
@@ -347,9 +412,10 @@ def _verify_via_microsoft_graph(
                     return {
                         "verified": False,
                         "provider": "microsoft",
+                        "authoritative_rule_missing": True,
                         "message": (
                             f"Outlook rule '{rule_name}' has 'OR' inside a single keyword tag ('{bad_or_chip[:50]}...'). "
-                            f"Unlike Gmail, Outlook requires each keyword (contract, renewal, agreement, invoice) to be entered as a separate tag (press Enter after each word)."
+                            f"Click '⚡ Auto-Create Rule' to fix it automatically, or enter each keyword as a separate tag."
                         ),
                     }
                 return {
@@ -365,11 +431,26 @@ def _verify_via_microsoft_graph(
             return {
                 "verified": False,
                 "provider": "microsoft",
+                "authoritative_rule_missing": True,
                 "message": (
                     f"Found an Outlook rule forwarding to 'contracts@termpatrol.com' without your workspace tag. "
                     f"Please update the rule's forward address to '{expected_addr}'."
                 ),
             }
+
+        is_ms_consumer = any(d in email for d in ("@hotmail.", "@outlook.", "@live.", "@msn."))
+        was_rule_verified = previous_method in ("microsoft_rule_verified", "microsoft_rule_auto_created", "revoked_missing_rule")
+        if is_ms_consumer or was_rule_verified:
+            return {
+                "verified": False,
+                "provider": "microsoft",
+                "authoritative_rule_missing": True,
+                "message": (
+                    f"No active Hotmail/Outlook forwarding rule to '{expected_addr}' was found in {email}. "
+                    f"Click '⚡ Auto-Create Rule' to set it up in 1 click, or follow the 4-step guide above."
+                ),
+            }
+
         diagnostics.append(
             f"Checked {len(rules_list)} inbox rule(s) in {email}; none forward to {expected_addr} yet. "
             f"Add the rule in Outlook Settings → Mail → Rules → Forward to {expected_addr}, then click Verify."
@@ -424,11 +505,14 @@ def verify_workspace_member_forwarding(
     """
     Verify whether a specific workspace member email has configured email forwarding
     to `contracts+<workspace_id>@termpatrol.com`.
+    When `force_live_check=True` (such as background login checks or manual re-checks),
+    authoritative missing-rule responses unmark `forwarding_verified` for that specific email.
     """
     from db import (
         get_workspace_member_forwarding_records,
         get_oauth_connections_for_email,
         mark_workspace_member_forwarding_verified,
+        mark_workspace_member_forwarding_unverified,
         is_workspace_forwarding_fully_verified,
         generate_forwarding_verification_token,
     )
@@ -446,10 +530,12 @@ def verify_workspace_member_forwarding(
             "error": f"Email '{clean_email}' is not registered in this workspace.",
         }
 
+    was_verified = bool(target_rec.get("forwarding_verified"))
+    prev_method = (target_rec.get("forwarding_verification_method") or "").strip().lower()
     tok = target_rec.get("forwarding_verification_token") or generate_forwarding_verification_token(clean_ws, clean_email)
 
-    # If already verified via inbound webhook and not forcing a re-check, return verified state
-    if target_rec.get("forwarding_verified") and not force_live_check:
+    # If already verified and not forcing a live re-check, return verified state
+    if was_verified and not force_live_check:
         all_done = is_workspace_forwarding_fully_verified(clean_ws)
         return {
             "verified": True,
@@ -462,13 +548,15 @@ def verify_workspace_member_forwarding(
     oauth_conns = get_oauth_connections_for_email(clean_ws, clean_email)
     messages: List[str] = []
     needs_reauth_provider: Optional[str] = None
+    authoritative_missing = False
+    clear_gmail_conf = False
 
     for conn in oauth_conns:
         prov = (conn.get("provider") or "").lower()
         if prov == "google":
-            res = _verify_via_gmail_api(clean_ws, clean_email, tok, conn)
+            res = _verify_via_gmail_api(clean_ws, clean_email, tok, conn, previous_method=prev_method)
         elif prov == "microsoft":
-            res = _verify_via_microsoft_graph(clean_ws, clean_email, tok, conn)
+            res = _verify_via_microsoft_graph(clean_ws, clean_email, tok, conn, previous_method=prev_method)
         else:
             continue
 
@@ -479,6 +567,7 @@ def verify_workspace_member_forwarding(
                 method=res.get("method") or f"{prov}_verified",
                 detail=res.get("detail") or f"Forwarding verified via {prov.title()}.",
             )
+            invalidate_workspace_forwarding_cache(clean_ws)
             all_done = is_workspace_forwarding_fully_verified(clean_ws)
             return {
                 "verified": True,
@@ -489,10 +578,44 @@ def verify_workspace_member_forwarding(
                 "all_workspace_emails_verified": all_done,
             }
 
+        if res.get("authoritative_rule_missing"):
+            authoritative_missing = True
+            if res.get("clear_gmail_confirmation"):
+                clear_gmail_conf = True
         if res.get("needs_reauth"):
             needs_reauth_provider = prov
         if res.get("message"):
             messages.append(res["message"])
+
+    # If live API confirmed the forwarding rule was removed or turned off, revoke verification for THIS email
+    if force_live_check and authoritative_missing:
+        reason_msg = " ".join(messages) or f"Forwarding setup to {expected_addr} was removed or disabled for {clean_email}."
+        if was_verified or prev_method != "revoked_missing_rule":
+            mark_workspace_member_forwarding_unverified(
+                workspace_id=clean_ws,
+                email=clean_email,
+                detail=reason_msg,
+                clear_gmail_confirmation=clear_gmail_conf,
+            )
+        return {
+            "verified": False,
+            "revoked": was_verified,
+            "email": clean_email,
+            "needs_reauth_provider": needs_reauth_provider,
+            "message": reason_msg,
+            "all_workspace_emails_verified": False,
+        }
+
+    # If OAuth check was inconclusive (e.g. token expired or non-OAuth corporate mailbox) and email was already verified, preserve verified state
+    if was_verified:
+        all_done = is_workspace_forwarding_fully_verified(clean_ws)
+        return {
+            "verified": True,
+            "email": clean_email,
+            "method": target_rec.get("forwarding_verification_method") or "verified",
+            "detail": target_rec.get("forwarding_verification_detail") or f"Forwarding verified to {expected_addr}.",
+            "all_workspace_emails_verified": all_done,
+        }
 
     # Re-read DB record in case an inbound webhook probe arrived concurrently
     refreshed_records = get_workspace_member_forwarding_records(clean_ws)
@@ -521,6 +644,89 @@ def verify_workspace_member_forwarding(
         "message": " ".join(messages),
         "all_workspace_emails_verified": False,
     }
+
+
+def recheck_workspace_forwarding_rules(workspace_id: str, max_cache_age_sec: float = 15.0) -> Dict[str, Any]:
+    """
+    Live-verify forwarding rules across ALL member emails of a workspace (used in the background at login).
+    If a user removed or turned off forwarding for any email, ONLY that email is unmarked so the user
+    only has to re-complete setup for the removed email.
+    """
+    from db import (
+        get_workspace_member_forwarding_records,
+        is_workspace_forwarding_fully_verified,
+    )
+
+    clean_ws = (workspace_id or "").strip().lower()
+    sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    if not clean_ws or clean_ws in sample_ws_ids:
+        return {
+            "workspace_id": clean_ws,
+            "all_verified": True,
+            "revoked_emails": [],
+            "unverified_emails": [],
+        }
+
+    lock = _get_ws_recheck_lock(clean_ws)
+    with lock:
+        now_ts = time.time()
+        with _WS_RECHECK_GUARD:
+            cached = _WS_RECENT_RECHECK.get(clean_ws)
+            if cached and (now_ts - cached[0]) < max_cache_age_sec:
+                return dict(cached[1])
+
+        records = get_workspace_member_forwarding_records(clean_ws)
+        revoked_emails: List[str] = []
+        unverified_emails: List[str] = []
+
+        for rec in records:
+            em = (rec.get("email") or "").strip().lower()
+            if not em:
+                continue
+            was_ver = bool(rec.get("forwarding_verified"))
+            res = verify_workspace_member_forwarding(clean_ws, em, force_live_check=True)
+            if not res.get("verified"):
+                unverified_emails.append(em)
+                if was_ver or res.get("revoked"):
+                    revoked_emails.append(em)
+
+        all_ok = is_workspace_forwarding_fully_verified(clean_ws)
+        summary = {
+            "workspace_id": clean_ws,
+            "all_verified": all_ok,
+            "revoked_emails": revoked_emails,
+            "unverified_emails": unverified_emails,
+        }
+        with _WS_RECHECK_GUARD:
+            _WS_RECENT_RECHECK[clean_ws] = (time.time(), dict(summary))
+        return summary
+
+
+def start_background_login_forwarding_check(user_email: str) -> None:
+    """
+    Launch a non-blocking daemon thread at sign-in to verify that forwarding rules are still
+    in place for ALL emails across the user's workspaces.
+    """
+    clean_user = (user_email or "").strip().lower()
+    if not clean_user or "@" not in clean_user:
+        return
+
+    def _worker() -> None:
+        try:
+            from db import get_user_workspaces
+            sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+            for ws in get_user_workspaces(clean_user):
+                ws_id = (ws.get("id") or "").strip().lower()
+                if ws_id and ws_id not in sample_ws_ids:
+                    try:
+                        recheck_workspace_forwarding_rules(ws_id)
+                    except Exception as ws_err:
+                        logger.warning(f"Background login forwarding check error for {ws_id}: {ws_err}")
+        except Exception as err:
+            logger.warning(f"Background login forwarding worker error for {clean_user}: {err}")
+
+    t = threading.Thread(target=_worker, name=f"login-fwd-check-{clean_user[:20]}", daemon=True)
+    t.start()
 
 
 def auto_create_microsoft_forwarding_rule(
@@ -610,6 +816,7 @@ def auto_create_microsoft_forwarding_rule(
                         method="microsoft_rule_verified",
                         detail=detail_msg,
                     )
+                    invalidate_workspace_forwarding_cache(clean_ws)
                     return {
                         "success": True,
                         "verified": True,
@@ -672,6 +879,7 @@ def auto_create_microsoft_forwarding_rule(
             method="microsoft_rule_auto_created",
             detail=detail_msg,
         )
+        invalidate_workspace_forwarding_cache(clean_ws)
         return {
             "success": True,
             "verified": True,

@@ -78,6 +78,8 @@ from forwarding_service import (
     get_expected_forwarding_address,
     verify_workspace_member_forwarding,
     auto_create_microsoft_forwarding_rule,
+    recheck_workspace_forwarding_rules,
+    start_background_login_forwarding_check,
     process_inbound_forwarding_verification_or_confirmation,
 )
 from parser import parse_inbound_email, convert_raw_mime_to_payload
@@ -202,6 +204,15 @@ def render_dashboard_view(workspace_id: str, is_demo: bool = False, user_workspa
                 c_copy["annual_spend_estimate"] = str(c_copy["annual_spend_estimate"])
         combined_contracts.append(c_copy)
 
+    sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    checked_ws_list = session.get("forwarding_checked_workspaces") or []
+    run_bg_forwarding_check = (
+        (not is_demo)
+        and (workspace_id not in sample_ws_ids)
+        and (request.args.get("trigger_scan") != "1")
+        and (workspace_id not in checked_ws_list)
+    )
+
     return render_template(
         "dashboard.html",
         active_nav="dashboard",
@@ -210,6 +221,7 @@ def render_dashboard_view(workspace_id: str, is_demo: bool = False, user_workspa
         workspace_emails=workspace_emails,
         forwarding_records=forwarding_records,
         is_forwarding_verified=is_forwarding_verified,
+        run_bg_forwarding_check=run_bg_forwarding_check,
         vertical_info=vertical_info,
         search_query_string=search_query_string,
         active_contracts=active_contracts,
@@ -739,6 +751,8 @@ def auth_callback(provider: str = "google"):
         return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
 
     session["user_email"] = email
+    session["login_forwarding_check_pending"] = True
+    session["forwarding_checked_workspaces"] = []
 
     # Persist live OAuth tokens in database under pending:<email> (avoiding >4KB browser cookie limits)
     # so first-time users proceeding through /profile and /onboarding attach tokens on workspace creation
@@ -801,11 +815,6 @@ def auth_callback(provider: str = "google"):
     # If real tokens were obtained, persist into oauth_connections for the workspace
     if access_token:
         try:
-            scopes = (
-                "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
-                if provider == "google"
-                else "Mail.Read Calendars.ReadWrite"
-            )
             save_oauth_connection(
                 workspace_id=primary_workspace_id,
                 provider=provider,
@@ -813,10 +822,13 @@ def auth_callback(provider: str = "google"):
                 access_token=access_token,
                 refresh_token=refresh_token,
                 token_expiry=token_expiry,
-                scopes=scopes
+                scopes=scopes_str,
             )
         except Exception as conn_err:
             logger.warning(f"Failed to persist OAuth connection: {conn_err}")
+
+    # At every login, verify in the background whether forwarding rules are still in place for all workspace emails
+    start_background_login_forwarding_check(email)
 
     flash(f"Signed in as {email}.", "success")
     return redirect(url_for("dashboard", workspace_id=primary_workspace_id))
@@ -1033,14 +1045,27 @@ def workspace_email_setup(workspace_id: str):
     total_count = len(member_records)
     all_verified = total_count > 0 and verified_count == total_count
 
-    # Detect default active provider tab ('outlook' if primary/unverified email is Microsoft/Hotmail/Outlook/Live)
-    default_setup_tab = "gmail"
-    for r in member_records:
-        em_l = (r.get("email") or "").lower()
-        prov_l = (r.get("oauth_provider") or "").lower()
-        if prov_l == "microsoft" or any(d in em_l for d in ("@hotmail.", "@outlook.", "@live.", "@msn.")):
-            default_setup_tab = "outlook"
-            break
+    # Prioritize unverified emails first when choosing the default provider tab ('outlook' vs 'gmail')
+    def _is_ms_record(rec_obj: dict) -> bool:
+        em_l = (rec_obj.get("email") or "").lower()
+        prov_l = (rec_obj.get("oauth_provider") or "").lower()
+        return prov_l == "microsoft" or any(d in em_l for d in ("@hotmail.", "@outlook.", "@live.", "@msn."))
+
+    unverified_records = [r for r in member_records if not r.get("forwarding_verified")]
+    candidate_records = unverified_records if unverified_records else member_records
+    default_setup_tab = "outlook" if any(_is_ms_record(r) for r in candidate_records[:1]) else (
+        "outlook" if (not any(not _is_ms_record(r) for r in candidate_records) and any(_is_ms_record(r) for r in candidate_records)) else "gmail"
+    )
+
+    revoked_emails = [
+        r["email"]
+        for r in member_records
+        if (not r.get("forwarding_verified")) and r.get("forwarding_verification_method") == "revoked_missing_rule"
+    ]
+    first_unverified_gmail = next(
+        (r for r in unverified_records if not _is_ms_record(r)),
+        next((r for r in member_records if not _is_ms_record(r)), None),
+    )
 
     active_contracts, review_contracts = get_dashboard_contracts(clean_ws)
     scanned_contracts_count = len(active_contracts) + len(review_contracts)
@@ -1055,6 +1080,8 @@ def workspace_email_setup(workspace_id: str):
         search_query_string=search_query_string,
         outlook_keywords_list=outlook_keywords_list,
         default_setup_tab=default_setup_tab,
+        revoked_emails=revoked_emails,
+        first_unverified_gmail=first_unverified_gmail,
         forwarding_address=get_expected_forwarding_address(clean_ws),
         member_records=member_records,
         verified_count=verified_count,
@@ -1063,6 +1090,44 @@ def workspace_email_setup(workspace_id: str):
         scanned_contracts_count=scanned_contracts_count,
         plan_tier=plan_tier,
     )
+
+
+@app.route("/api/workspaces/<workspace_id>/background-forwarding-check", methods=["POST"])
+def api_background_forwarding_check(workspace_id: str):
+    """
+    Non-blocking background check invoked after login to confirm every workspace email
+    still has its Gmail or Microsoft forwarding rule active. If any email's forwarding rule
+    was removed or disabled, only that email is unmarked and the client is redirected to setup.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"error": "Access denied"}), 403
+
+    res = recheck_workspace_forwarding_rules(clean_ws)
+
+    checked_list = list(session.get("forwarding_checked_workspaces") or [])
+    if clean_ws not in checked_list:
+        checked_list.append(clean_ws)
+    session["forwarding_checked_workspaces"] = checked_list
+    session["login_forwarding_check_pending"] = False
+    session.modified = True
+
+    if not res.get("all_verified"):
+        missing_list = res.get("revoked_emails") or res.get("unverified_emails") or []
+        if missing_list:
+            joined = ", ".join(missing_list)
+            noun = "that email" if len(missing_list) == 1 else "those emails"
+            flash(
+                f"⚠️ Forwarding rule missing or disabled for {joined}. Please complete forwarding setup for {noun} again below.",
+                "warning",
+            )
+        res["redirect_url"] = url_for("workspace_email_setup", workspace_id=clean_ws, reverify="1")
+
+    return jsonify(res), 200
 
 
 @app.route("/api/workspaces/<workspace_id>/auto-create-outlook-rule", methods=["POST"])
@@ -1121,7 +1186,7 @@ def api_verify_workspace_email_forwarding(workspace_id: str):
             res = verify_workspace_member_forwarding(
                 clean_ws,
                 rec["email"],
-                force_live_check=not rec.get("forwarding_verified"),
+                force_live_check=True,
             )
             results.append(res)
         updated_records = get_workspace_member_forwarding_records(clean_ws)
