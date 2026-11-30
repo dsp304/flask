@@ -1277,19 +1277,15 @@
         </div>
       </div>
 
-      <!-- Filter Keywords Box -->
-      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-          Filter Keywords
-        </span>
-        <div class="relative bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-300 dark:border-slate-700">
-          <textarea id="setup-keywords" readonly class="w-full h-16 text-xs font-mono bg-transparent text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
-          <div class="flex justify-end pt-1">
-            <button onclick="copyElementText('setup-keywords', 'Keywords copied to clipboard!')" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-semibold text-xs transition shadow-sm">
-              Copy Keywords
-            </button>
-          </div>
+      <!-- 1-Click Interactive Setup Banner -->
+      <div class="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="text-xs text-emerald-900 dark:text-emerald-200">
+          <span class="font-bold">⚡ Using Hotmail, Outlook, or M365?</span>
+          <span class="block text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5">Use our Interactive Setup Wizard to auto-create your Hotmail forwarding rule in 1 click and verify live status.</span>
         </div>
+        <a href="/workspaces/{{ current_workspace.id }}/email-setup" class="shrink-0 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold text-xs transition shadow-sm text-center">
+          Open Guided Setup &rarr;
+        </a>
       </div>
 
       <!-- Step-by-step instructions -->
@@ -1297,30 +1293,50 @@
         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">How to Setup in Your Email Account</h4>
         
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <!-- Hotmail / Outlook -->
+          <div class="p-4 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-slate-850 space-y-2">
+            <div class="font-bold text-slate-900 dark:text-white flex items-center space-x-1.5">
+              <span>📧 Hotmail / Outlook / M365</span>
+            </div>
+            <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+              <li>Open <a href="https://outlook.live.com/mail/0/options/mail/rules" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 underline font-semibold">Settings &rarr; Mail &rarr; Rules</a> &rarr; <strong>Add new rule</strong>.</li>
+              <li>Condition: <strong>Subject or body includes</strong> &mdash; type <code>contract</code>, press <strong>Enter</strong>, then <code>renewal</code> + <strong>Enter</strong>, <code>agreement</code> + <strong>Enter</strong>, <code>invoice</code> + <strong>Enter</strong> (<strong class="text-amber-700 dark:text-amber-400">never paste "OR"</strong>).</li>
+              <li>Action: <strong>Forward to</strong> &mdash; paste your forwarding address above and press <strong>Enter</strong> so it turns into a pill, then click <strong>Save</strong>.</li>
+            </ol>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+              <em>Note:</em> Hotmail disables "Run rule now" for forwarding rules; it runs automatically on new Inbox emails (not Junk).
+            </p>
+          </div>
+
           <!-- Gmail -->
           <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-850 space-y-2">
             <div class="font-bold text-slate-900 dark:text-white flex items-center space-x-1.5">
-              <span>📬 Gmail / Google</span>
+              <span>📬 Gmail / Google (uses OR query below)</span>
             </div>
             <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
+              <li>Open <strong>Settings &rarr; Forwarding</strong>, add your forwarding address above, and confirm it.</li>
               <li>Click the filter icon in the Gmail search bar.</li>
-              <li>Paste the keywords into <strong>"Has the words"</strong>.</li>
-              <li>Click <strong>"Create filter"</strong>.</li>
-              <li>Select <strong>"Forward it to"</strong> and enter your forwarding address above.</li>
+              <li>Paste the <strong>Gmail Filter Query</strong> below into <strong>"Has the words"</strong>.</li>
+              <li>Click <strong>"Create filter"</strong> &rarr; check <strong>"Forward it to"</strong>.</li>
             </ol>
           </div>
+        </div>
+      </div>
 
-          <!-- Outlook -->
-          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-850 space-y-2">
-            <div class="font-bold text-slate-900 dark:text-white flex items-center space-x-1.5">
-              <span>📧 Outlook / Microsoft</span>
-            </div>
-            <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400">
-              <li>Open <strong>Settings &rarr; Mail &rarr; Rules</strong>.</li>
-              <li>Click <strong>Add new rule</strong>.</li>
-              <li>Condition: <em>Subject or body includes any of these words</em> (paste keywords).</li>
-              <li>Action: <em>Forward to</em> your forwarding address above.</li>
-            </ol>
+      <!-- Gmail Filter Keywords Box -->
+      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            Gmail Filter Query (For Gmail "Has the words" Only)
+          </span>
+          <span class="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Do not paste into Hotmail</span>
+        </div>
+        <div class="relative bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-300 dark:border-slate-700">
+          <textarea id="setup-keywords" readonly class="w-full h-14 text-xs font-mono bg-transparent text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
+          <div class="flex justify-end pt-1">
+            <button onclick="copyElementText('setup-keywords', 'Gmail filter query copied!')" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-semibold text-xs transition shadow-sm">
+              Copy Gmail Query
+            </button>
           </div>
         </div>
       </div>

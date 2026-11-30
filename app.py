@@ -77,6 +77,7 @@ from calendar_service import (
 from forwarding_service import (
     get_expected_forwarding_address,
     verify_workspace_member_forwarding,
+    auto_create_microsoft_forwarding_rule,
     process_inbound_forwarding_verification_or_confirmation,
 )
 from parser import parse_inbound_email, convert_raw_mime_to_payload
@@ -470,7 +471,7 @@ def auth_microsoft():
 
     if ms_client_id:
         redirect_uri = url_for("auth_callback", provider="microsoft", _external=True)
-        scope = "openid email profile User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite offline_access"
+        scope = "openid email profile User.Read Mail.Read MailboxSettings.ReadWrite Calendars.ReadWrite offline_access"
         login_hint = (request.args.get("login_hint") or "").strip()
         hint_param = f"&login_hint={urllib.parse.quote(login_hint)}" if login_hint else ""
         auth_url = (
@@ -521,12 +522,13 @@ def auth_connect_member(provider: str):
     prov = (provider or "").strip().lower()
     ws_id = (request.args.get("workspace_id") or session.get("active_workspace_id") or "").strip().lower()
     target_email = (request.args.get("email") or "").strip().lower()
+    auto_create = "1" if request.args.get("auto_create") == "1" else "0"
 
     if not ws_id or not can_user_access_workspace(user_email, ws_id):
         flash("Access denied to workspace.", "error")
         return redirect(url_for("dashboard"))
 
-    state_token = f"verify_member|{ws_id}|{target_email}"
+    state_token = f"verify_member|{ws_id}|{target_email}|{auto_create}"
     redirect_uri = url_for("auth_callback", provider=prov, _external=True)
 
     if prov == "google":
@@ -552,7 +554,7 @@ def auth_connect_member(provider: str):
         if not ms_client_id:
             flash("Microsoft OAuth is not configured on this server.", "error")
             return redirect(url_for("workspace_email_setup", workspace_id=ws_id))
-        scope = "openid email profile User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite offline_access"
+        scope = "openid email profile User.Read Mail.Read MailboxSettings.ReadWrite Calendars.ReadWrite offline_access"
         auth_url = (
             f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?"
             f"client_id={ms_client_id}&"
@@ -675,14 +677,15 @@ def auth_callback(provider: str = "google"):
     scopes_str = (
         "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
         if provider == "google"
-        else "User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite"
+        else "User.Read Mail.Read MailboxSettings.ReadWrite Calendars.ReadWrite"
     )
 
     # Dedicated callback branch when connecting/verifying a specific workspace member email from /email-setup
     if is_member_verify_flow:
-        parts = raw_state.split("|", 2)
+        parts = raw_state.split("|")
         target_ws_id = parts[1].strip().lower() if len(parts) > 1 else ""
         expected_member_email = parts[2].strip().lower() if len(parts) > 2 else ""
+        should_auto_create = (parts[3].strip() == "1") if len(parts) > 3 else False
 
         if not access_token:
             flash("Authorization was cancelled or could not be completed.", "warning")
@@ -716,6 +719,14 @@ def auth_callback(provider: str = "google"):
                 )
             except Exception as scan_err:
                 logger.warning(f"Member mailbox 24-month scan notice for {email}: {scan_err}")
+
+        if provider == "microsoft" and should_auto_create:
+            ws_vert = get_workspace_vertical(target_ws_id)
+            vert_kws = VERTICAL_CONFIGS.get(ws_vert, VERTICAL_CONFIGS["general_b2b"]).get("search_keywords", [])
+            auto_res = auto_create_microsoft_forwarding_rule(target_ws_id, email, keywords=vert_kws)
+            if auto_res.get("verified"):
+                flash(f"⚡ {auto_res.get('detail')}", "success")
+                return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
 
         ver_res = verify_workspace_member_forwarding(target_ws_id, email, force_live_check=True)
         if ver_res.get("verified"):
@@ -1013,12 +1024,23 @@ def workspace_email_setup(workspace_id: str):
     user_workspaces = get_user_workspaces(user_email)
     vertical_id = current_workspace.get("vertical_id") or "general_b2b"
     vertical_info = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
-    search_query_string = format_search_query_string(vertical_info.get("search_keywords", []))
+    raw_kws = vertical_info.get("search_keywords", [])
+    search_query_string = format_search_query_string(raw_kws)
+    outlook_keywords_list = [kw.strip().strip('"') for kw in raw_kws if kw.strip()]
 
     member_records = get_workspace_member_forwarding_records(clean_ws)
     verified_count = sum(1 for r in member_records if r.get("forwarding_verified"))
     total_count = len(member_records)
     all_verified = total_count > 0 and verified_count == total_count
+
+    # Detect default active provider tab ('outlook' if primary/unverified email is Microsoft/Hotmail/Outlook/Live)
+    default_setup_tab = "gmail"
+    for r in member_records:
+        em_l = (r.get("email") or "").lower()
+        prov_l = (r.get("oauth_provider") or "").lower()
+        if prov_l == "microsoft" or any(d in em_l for d in ("@hotmail.", "@outlook.", "@live.", "@msn.")):
+            default_setup_tab = "outlook"
+            break
 
     active_contracts, review_contracts = get_dashboard_contracts(clean_ws)
     scanned_contracts_count = len(active_contracts) + len(review_contracts)
@@ -1031,6 +1053,8 @@ def workspace_email_setup(workspace_id: str):
         all_workspaces=user_workspaces,
         vertical_info=vertical_info,
         search_query_string=search_query_string,
+        outlook_keywords_list=outlook_keywords_list,
+        default_setup_tab=default_setup_tab,
         forwarding_address=get_expected_forwarding_address(clean_ws),
         member_records=member_records,
         verified_count=verified_count,
@@ -1039,6 +1063,36 @@ def workspace_email_setup(workspace_id: str):
         scanned_contracts_count=scanned_contracts_count,
         plan_tier=plan_tier,
     )
+
+
+@app.route("/api/workspaces/<workspace_id>/auto-create-outlook-rule", methods=["POST"])
+def api_auto_create_outlook_rule(workspace_id: str):
+    """
+    1-Click API to automatically create (or repair) the 'TermPatrol Contract Forwarding'
+    Inbox Rule inside a Microsoft / Hotmail / Outlook mailbox and verify it immediately.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"error": "Access denied"}), 403
+
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    target_email = (data.get("email") or user_email).strip().lower()
+
+    ws_vert = get_workspace_vertical(clean_ws)
+    vert_kws = VERTICAL_CONFIGS.get(ws_vert, VERTICAL_CONFIGS["general_b2b"]).get("search_keywords", [])
+    res = auto_create_microsoft_forwarding_rule(clean_ws, target_email, keywords=vert_kws)
+
+    updated_records = get_workspace_member_forwarding_records(clean_ws)
+    verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
+    total_count = len(updated_records)
+    res["verified_count"] = verified_count
+    res["total_count"] = total_count
+    res["all_workspace_emails_verified"] = total_count > 0 and verified_count == total_count
+    return jsonify(res), 200
 
 
 @app.route("/api/workspaces/<workspace_id>/verify-email-forwarding", methods=["POST"])

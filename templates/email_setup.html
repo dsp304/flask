@@ -58,8 +58,8 @@
             Setup & Verify Ongoing Contract Email Forwarding
           </h1>
           <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-            Your 2-year historical mailbox scan pulled existing contracts, which is a one-time import.
-            To automatically capture <strong>new vendor agreements, amendments, and renewal notices going forward</strong>, setup an auto-forwarding rule to your workspace address below and verify <strong>each</strong> email listed for <strong>{{ current_workspace.name }}</strong>.
+            Your 2-year historical scan pulled existing contracts, which is a one-time import.
+            To automatically capture <strong>new vendor agreements and renewal notices going forward</strong>, setup contract forwarding below and verify <strong>each</strong> email listed for <strong>{{ current_workspace.name }}</strong>.
           </p>
         </div>
       </div>
@@ -67,88 +67,216 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- SECTION 1: FORWARDING ADDRESS, FILTER KEYWORDS & CLIENT INSTRUCTIONS -->
+  <!-- SECTION 1: PROVIDER-SPECIFIC SETUP GUIDE (TABS: OUTLOOK VS GMAIL)     -->
   <!-- ===================================================================== -->
   <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-    <div>
-      <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-        Step A: Configure Your Auto-Forwarding Rule
-      </h2>
-      <p class="text-xs text-slate-500 mt-0.5">
-        Add this forwarding rule inside each email account listed below so incoming contract & renewal emails forward automatically.
-      </p>
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+          Step A: Choose Your Email Provider to Setup Forwarding
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Gmail and Hotmail/Outlook use completely different filter formats — follow the tab matching your email account.
+        </p>
+      </div>
+
+      <!-- Provider Switcher Tabs -->
+      <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+        <button
+          type="button"
+          id="tab-btn-outlook"
+          onclick="switchProviderTab('outlook')"
+          class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 {% if default_setup_tab == 'outlook' %}bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900{% endif %}">
+          <span>📧 Hotmail / Outlook / M365</span>
+        </button>
+        <button
+          type="button"
+          id="tab-btn-gmail"
+          onclick="switchProviderTab('gmail')"
+          class="px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 {% if default_setup_tab != 'outlook' %}bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900{% endif %}">
+          <span>📬 Gmail / Google Workspace</span>
+        </button>
+      </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <!-- 1. Workspace Forwarding Address -->
-      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+    <!-- =================================================================== -->
+    <!-- TAB 1: HOTMAIL / OUTLOOK / MICROSOFT 365                            -->
+    <!-- =================================================================== -->
+    <div id="provider-panel-outlook" class="{% if default_setup_tab != 'outlook' %}hidden {% endif %}space-y-6">
+
+      <!-- 1-Click Automatic Setup Banner for Hotmail / Outlook -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-indigo-50 via-sky-50 to-emerald-50 dark:from-indigo-950/60 dark:via-slate-900 dark:to-emerald-950/40 border-2 border-indigo-200 dark:border-indigo-800 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div class="space-y-1">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            1. Your Workspace Forwarding Address
-          </span>
-          <p class="text-[11px] text-slate-500">
-            Forward matching vendor contract & renewal emails to this exact address:
+          <div class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">
+            <span>⚡ Easiest Option · Recommended</span>
+          </div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            1-Click Automatic Rule Setup for Hotmail & Outlook
+          </h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Skip manual settings completely! Click once and TermPatrol will create the exact <strong>TermPatrol Contract Forwarding</strong> rule inside your Hotmail/Outlook Inbox with separate keyword tags and verify it automatically.
           </p>
         </div>
-        <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs sm:text-sm text-slate-900 dark:text-white mt-2 gap-2">
-          <span id="ws-forwarding-address" class="truncate font-semibold">{{ forwarding_address }}</span>
-          <button
-            type="button"
-            onclick="copyToClip('ws-forwarding-address', this)"
-            class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
-            Copy Address
-          </button>
-        </div>
+        <button
+          type="button"
+          id="top-auto-outlook-btn"
+          onclick="autoCreateOutlookRule('{{ session.get('user_email', '') }}', 1, this)"
+          class="shrink-0 inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 transition">
+          <span>⚡ Auto-Create Rule in Hotmail / Outlook</span>
+        </button>
       </div>
 
-      <!-- 2. Filter Keywords -->
-      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+      <!-- Visual Manual Step-by-Step Guide for Hotmail / Outlook -->
+      <div class="space-y-4">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            2. Contract Filter Keywords ({{ vertical_info.display_name }})
-          </span>
-          <button
-            type="button"
-            onclick="copyToClip('ws-filter-keywords', this)"
-            class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg font-semibold text-xs transition">
-            Copy Keywords
-          </button>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            Or Set Up Manually in Hotmail / Outlook (4 Exact Steps)
+          </h3>
+          <a
+            href="https://outlook.live.com/mail/0/options/mail/rules"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition">
+            <span>Open Hotmail / Outlook Rules</span>
+            <span>&nearr;</span>
+          </a>
         </div>
-        <textarea id="ws-filter-keywords" readonly class="w-full h-16 text-xs font-mono bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <!-- Step 1 & 2 -->
+          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
+              <span class="font-bold text-slate-900 dark:text-white text-sm">Open Rules & Name Your Rule</span>
+            </div>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Click <strong>Open Hotmail / Outlook Rules &nearr;</strong> above (or go to <strong>Settings ⚙️ &rarr; Mail &rarr; Rules</strong>), click <strong>+ Add new rule</strong>, and name it:
+            </p>
+            <div class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+              TermPatrol Contract Forwarding
+            </div>
+          </div>
+
+          <!-- Step 2: Condition (CRITICAL SEPARATE PILLS) -->
+          <div class="p-4 rounded-xl border-2 border-amber-300 dark:border-amber-700/80 bg-amber-50/40 dark:bg-amber-950/20 space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <span class="w-5 h-5 rounded-full bg-amber-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
+              <span class="font-bold text-slate-900 dark:text-white text-sm">Add Condition: Separate Keyword Pills</span>
+            </div>
+            <p class="text-slate-700 dark:text-slate-300 leading-relaxed">
+              In <strong>Add a condition</strong>, select <strong>"Subject or body includes"</strong>.
+              Then type <strong>ONE word at a time</strong> and press <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-mono text-[10px] font-bold">Enter ↵</kbd> after each word so they look like separate pills:
+            </p>
+            <!-- Visual Mockup of Separate Outlook Keyword Pills -->
+            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex flex-wrap gap-1.5 items-center">
+              {% for kw in (outlook_keywords_list[:6] if outlook_keywords_list else ['contract', 'renewal', 'agreement', 'auto-renew', 'cancellation', 'invoice']) %}
+              <button
+                type="button"
+                onclick="copyLiteral('{{ kw }}', this)"
+                title="Click to copy '{{ kw }}'"
+                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-indigo-950 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-mono text-[11px] font-semibold transition">
+                <span>{{ kw }}</span>
+                <span class="text-slate-400 text-[10px]">&times;</span>
+              </button>
+              {% endfor %}
+            </div>
+            <p class="text-[11px] font-bold text-amber-900 dark:text-amber-300">
+              ⚠️ Press Enter after EVERY word! Never type "OR" or put multiple keywords inside a single pill.
+            </p>
+          </div>
+
+          <!-- Step 3: Action (Forward To + Press Enter!) -->
+          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
+              <span class="font-bold text-slate-900 dark:text-white text-sm">Add Action: Forward To &amp; Press Enter</span>
+            </div>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+              In <strong>Add an action</strong>, select <strong>"Forward to"</strong>, paste your workspace address below, and <strong>press <kbd class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 font-mono text-[10px]">Enter ↵</kbd></strong> (or click <em>"Use this address"</em>) so it turns into an email pill:
+            </p>
+            <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs text-slate-900 dark:text-white gap-2">
+              <span id="outlook-fwd-addr" class="truncate font-semibold">{{ forwarding_address }}</span>
+              <button
+                type="button"
+                onclick="copyToClip('outlook-fwd-addr', this)"
+                class="shrink-0 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-sans font-bold text-[11px] transition">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 4: Save & Helpful Hotmail Notes -->
+          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">4</span>
+              <span class="font-bold text-slate-900 dark:text-white text-sm">Click Save &amp; Verify Below</span>
+            </div>
+            <ul class="space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed list-disc list-inside">
+              <li>Make sure the rule toggle is <strong>ON</strong>, click <strong>Save</strong> in Hotmail, then click <strong>Verify Forwarding Setup</strong> in Step B below.</li>
+              <li><strong>"Run rule now" greyed out?</strong> That is normal in Hotmail/Outlook for all forwarding rules — your rule runs automatically on every new email arriving in <strong>Inbox</strong>.</li>
+              <li><strong>Junk folder tip:</strong> Rules only run on <strong>Inbox</strong> (not <em>Junk Email</em>). Mark any vendor email in Junk as <strong>Not junk</strong> so future renewals land in Inbox.</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Side-by-Side Client Instructions -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-      <!-- Gmail / Google Workspace -->
-      <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-2">
-        <div class="font-bold text-slate-900 dark:text-white flex items-center justify-between">
-          <span>📬 Gmail / Google Workspace</span>
-          <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-            Open Gmail Settings &nearr;
-          </a>
+    <!-- =================================================================== -->
+    <!-- TAB 2: GMAIL / GOOGLE WORKSPACE                                     -->
+    <!-- =================================================================== -->
+    <div id="provider-panel-gmail" class="{% if default_setup_tab == 'outlook' %}hidden {% endif %}space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- 1. Workspace Forwarding Address -->
+        <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+          <div class="space-y-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              1. Your Workspace Forwarding Address
+            </span>
+            <p class="text-[11px] text-slate-500">
+              Add and confirm this forwarding address in Gmail:
+            </p>
+          </div>
+          <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs sm:text-sm text-slate-900 dark:text-white mt-2 gap-2">
+            <span id="ws-forwarding-address" class="truncate font-semibold">{{ forwarding_address }}</span>
+            <button
+              type="button"
+              onclick="copyToClip('ws-forwarding-address', this)"
+              class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
+              Copy Address
+            </button>
+          </div>
         </div>
-        <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed">
-          <li>In Gmail, open <strong>Settings (⚙️) &rarr; See all settings &rarr; Forwarding and POP/IMAP</strong>, click <strong>Add a forwarding address</strong>, and enter <code class="px-1 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 text-[11px]">{{ forwarding_address }}</code>.</li>
-          <li>Confirm the forwarding address when prompted by Gmail.</li>
-          <li>Click the filter icon in the Gmail search bar, paste the <strong>Filter Keywords</strong> into <strong>"Has the words"</strong>, and click <strong>Create filter</strong>.</li>
-          <li>Check <strong>"Forward it to"</strong>, select <code class="text-[11px]">{{ forwarding_address }}</code>, and click <strong>Create filter</strong>.</li>
-        </ol>
+
+        <!-- 2. Gmail-Specific Filter Query -->
+        <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              2. Gmail Search Filter Query ({{ vertical_info.display_name }})
+            </span>
+            <button
+              type="button"
+              onclick="copyToClip('ws-filter-keywords', this)"
+              class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
+              Copy Gmail Query
+            </button>
+          </div>
+          <textarea id="ws-filter-keywords" readonly class="w-full h-16 text-xs font-mono bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
+        </div>
       </div>
 
-      <!-- Outlook / Hotmail / Microsoft 365 -->
-      <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-2">
-        <div class="font-bold text-slate-900 dark:text-white flex items-center justify-between">
-          <span>📧 Outlook / Hotmail / Microsoft 365</span>
-          <a href="https://outlook.live.com/mail/0/options/mail/rules" target="_blank" rel="noopener" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-            Open Outlook Rules &nearr;
+      <!-- 4-Step Gmail Visual Guide -->
+      <div class="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-sm text-slate-900 dark:text-white">📬 Gmail Setup (4 Quick Steps)</span>
+          <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
+            Open Gmail Forwarding Settings &nearr;
           </a>
         </div>
-        <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed">
-          <li>In Outlook / Hotmail, open <strong>Settings (⚙️) &rarr; Mail &rarr; Rules</strong> and click <strong>Add new rule</strong>.</li>
-          <li>Name the rule <strong>TermPatrol</strong> and choose condition <strong>"Subject or body includes"</strong> — type each word separately and press <strong>Enter</strong> after each one (<code class="text-[11px]">contract</code>, <code class="text-[11px]">renewal</code>, <code class="text-[11px]">agreement</code>, <code class="text-[11px]">invoice</code> — <em>do not paste the Gmail <code>OR</code> string</em>).</li>
-          <li>Under <strong>Add an action</strong>, select <strong>"Forward to"</strong> and enter <code class="px-1 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 text-[11px]">{{ forwarding_address }}</code>.</li>
-          <li>Ensure the rule toggle is <strong>ON</strong> and click <strong>Save</strong>.</li>
+        <ol class="list-decimal list-inside space-y-2 text-slate-600 dark:text-slate-400 leading-relaxed">
+          <li>Click <strong>Open Gmail Forwarding Settings &nearr;</strong> above, click <strong>Add a forwarding address</strong>, paste <code class="px-1.5 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 font-mono text-[11px]">{{ forwarding_address }}</code>, and click <strong>Next &rarr; Proceed</strong>.</li>
+          <li>Stay on this TermPatrol page for ~5 seconds — a green <strong>🔑 Approve Gmail Forwarding &nearr;</strong> button will appear automatically on your email card below! Click it and click <strong>Confirm</strong> on Google's page <em>(keep Gmail's global setting on "Disable forwarding" so only your filter forwards contracts)</em>.</li>
+          <li>In Gmail's top search bar, click the <strong>Search options (sliders icon)</strong>, paste the <strong>Gmail Search Filter Query</strong> above into <strong>"Has the words"</strong>, and click <strong>Create filter</strong>.</li>
+          <li>Check <strong>"Forward it to"</strong>, select <code class="font-mono text-[11px]">{{ forwarding_address }}</code>, click <strong>Create filter</strong>, and click <strong>Verify Forwarding Setup</strong> below!</li>
         </ol>
       </div>
     </div>
@@ -184,6 +312,7 @@
       {% for rec in member_records %}
       {% set idx = loop.index %}
       {% set is_primary = (rec.email == session.get('user_email', '')|lower) %}
+      {% set is_ms_email = (rec.oauth_provider == 'microsoft' or '@hotmail.' in rec.email or '@outlook.' in rec.email or '@live.' in rec.email or '@msn.' in rec.email) %}
       <div
         id="member-card-{{ idx }}"
         data-email="{{ rec.email }}"
@@ -235,6 +364,8 @@
                 {% if rec.forwarding_verified_at_display %}
                   <span class="text-slate-400">· Verified {{ rec.forwarding_verified_at_display }}</span>
                 {% endif %}
+              {% elif is_ms_email %}
+                Click <strong>⚡ Auto-Create Rule</strong> to configure Hotmail/Outlook in 1 click, or set up manually above and click <strong>Verify Forwarding Setup</strong>.
               {% else %}
                 Configure your forwarding rule to <strong>{{ forwarding_address }}</strong>, then click <strong>Verify Forwarding Setup</strong>.
               {% endif %}
@@ -243,6 +374,15 @@
 
           <!-- Action Buttons -->
           <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if is_ms_email and not rec.forwarding_verified %}
+              <button
+                type="button"
+                onclick="autoCreateOutlookRule('{{ rec.email }}', {{ idx }}, this)"
+                class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                <span>⚡ Auto-Create Rule</span>
+              </button>
+            {% endif %}
+
             {% if rec.oauth_provider %}
               <button
                 type="button"
@@ -259,10 +399,10 @@
                 <span>Connect Google & Verify</span>
               </a>
               <a
-                href="/auth/connect-member/microsoft?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}"
+                href="/auth/connect-member/microsoft?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}&auto_create=1"
                 class="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 shadow-sm transition"
-                title="Connect Microsoft to inspect Outlook/Hotmail rule automatically">
-                <span>Connect Microsoft & Verify</span>
+                title="Connect Microsoft to auto-create and verify Outlook/Hotmail rule">
+                <span>Connect Microsoft & Auto-Setup</span>
               </a>
               <button
                 type="button"
@@ -284,20 +424,20 @@
           </div>
         </div>
 
-        <!-- Optional Re-Auth Prompt Box (shown dynamically if Microsoft token predates MailboxSettings.Read) -->
+        <!-- Optional Re-Auth Prompt Box -->
         <div id="member-reauth-{{ idx }}" class="hidden p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
           <span class="text-indigo-900 dark:text-indigo-200 font-medium" id="member-reauth-text-{{ idx }}">
-            Grant rule-read permission so TermPatrol can inspect your inbox forwarding rule automatically.
+            Grant rule permission so TermPatrol can configure or inspect your inbox forwarding rule automatically.
           </span>
           <a
             id="member-reauth-link-{{ idx }}"
-            href="/auth/connect-member/{{ rec.oauth_provider or 'microsoft' }}?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}"
+            href="/auth/connect-member/{{ rec.oauth_provider or 'microsoft' }}?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}&auto_create=1"
             class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition">
-            Authorize Rule Check &rarr;
+            Authorize &amp; Setup Rule &rarr;
           </a>
         </div>
 
-        <!-- Captured Gmail Forwarding Confirmation Code / Link (rendered on load or dynamically via polling) -->
+        <!-- Captured Gmail Forwarding Confirmation Code / Link -->
         <div
           id="member-gmail-confirm-{{ idx }}"
           class="{% if not rec.gmail_confirmation_code and not rec.gmail_confirmation_url %}hidden {% endif %}p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
@@ -309,7 +449,7 @@
               {% if rec.gmail_confirmation_code %}
                 Confirmation Code: <strong class="font-mono text-sm">{{ rec.gmail_confirmation_code }}</strong>
               {% else %}
-                Click the confirmation button to approve forwarding in Gmail, then create your filter and click Verify.
+                Click the button on the right to confirm forwarding in Gmail, then create your filter and click Verify.
               {% endif %}
             </div>
           </div>
@@ -323,14 +463,14 @@
           </a>
         </div>
 
-        <!-- Universal Alternative: Verify via Test Email Probe (works for custom domains & any email server) -->
+        <!-- Universal Alternative: Verify via Test Email Probe -->
         <details class="group text-xs pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
           <summary class="cursor-pointer font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 select-none flex items-center space-x-1.5 pt-2">
-            <span>▸ Alternative: Verify {{ rec.email }} by forwarding a test email (Code: <code class="font-mono text-indigo-600 dark:text-indigo-400">{{ rec.forwarding_verification_token }}</code>)</span>
+            <span>▸ Using a custom corporate domain? Verify {{ rec.email }} by forwarding a test email (Code: <code class="font-mono text-indigo-600 dark:text-indigo-400">{{ rec.forwarding_verification_token }}</code>)</span>
           </summary>
           <div class="mt-3 p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5 text-slate-600 dark:text-slate-400">
             <p class="leading-relaxed">
-              Using a custom corporate mail server (or prefer testing with a live message)? From <strong>{{ rec.email }}</strong>, forward or send a test email to <strong>{{ forwarding_address }}</strong> with this verification code in the subject line:
+              From <strong>{{ rec.email }}</strong>, forward or send a test email to <strong>{{ forwarding_address }}</strong> with this verification code in the subject line:
             </p>
             <div class="flex flex-col sm:flex-row sm:items-center gap-2">
               <div class="flex-1 flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-900 dark:text-white">
@@ -409,6 +549,27 @@
   window.__allVerified = {{ 'true' if all_verified else 'false' }};
   const WORKSPACE_ID = "{{ current_workspace.id }}";
 
+  function switchProviderTab(provider) {
+    const outPanel = document.getElementById('provider-panel-outlook');
+    const gmPanel = document.getElementById('provider-panel-gmail');
+    const outBtn = document.getElementById('tab-btn-outlook');
+    const gmBtn = document.getElementById('tab-btn-gmail');
+    const activeCls = 'px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-sm';
+    const inactiveCls = 'px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900';
+
+    if (provider === 'outlook') {
+      if (outPanel) outPanel.classList.remove('hidden');
+      if (gmPanel) gmPanel.classList.add('hidden');
+      if (outBtn) outBtn.className = activeCls;
+      if (gmBtn) gmBtn.className = inactiveCls;
+    } else {
+      if (gmPanel) gmPanel.classList.remove('hidden');
+      if (outPanel) outPanel.classList.add('hidden');
+      if (gmBtn) gmBtn.className = activeCls;
+      if (outBtn) outBtn.className = inactiveCls;
+    }
+  }
+
   function copyToClip(elementId, btnEl) {
     const el = document.getElementById(elementId);
     if (!el) return;
@@ -417,7 +578,17 @@
       if (btnEl) {
         const orig = btnEl.textContent;
         btnEl.textContent = '✓ Copied!';
-        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+        setTimeout(() => { btnEl.textContent = orig; }, 1600);
+      }
+    });
+  }
+
+  function copyLiteral(textVal, btnEl) {
+    navigator.clipboard.writeText(textVal).then(() => {
+      if (btnEl) {
+        const origHtml = btnEl.innerHTML;
+        btnEl.innerHTML = '<span>✓ copied</span>';
+        setTimeout(() => { btnEl.innerHTML = origHtml; }, 1200);
       }
     });
   }
@@ -516,8 +687,51 @@
       }
       if (res.needs_reauth_provider && reauthBox && reauthLink) {
         const em = card ? card.getAttribute('data-email') : '';
-        reauthLink.href = `/auth/connect-member/${encodeURIComponent(res.needs_reauth_provider)}?workspace_id=${encodeURIComponent(WORKSPACE_ID)}&email=${encodeURIComponent(em)}`;
+        reauthLink.href = `/auth/connect-member/${encodeURIComponent(res.needs_reauth_provider)}?workspace_id=${encodeURIComponent(WORKSPACE_ID)}&email=${encodeURIComponent(em)}&auto_create=1`;
         reauthBox.classList.remove('hidden');
+      }
+    }
+  }
+
+  async function autoCreateOutlookRule(email, idx, btnEl) {
+    const targetEmail = (email || '').trim().toLowerCase();
+    const origText = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Creating Rule in Outlook...';
+    }
+    try {
+      const resp = await fetch(`/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/auto-create-outlook-rule`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail })
+      });
+      const data = await resp.json();
+      if (data.needs_oauth && data.auth_url) {
+        window.location.href = data.auth_url;
+        return;
+      }
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = data.verified ? '<span>✓ Rule Active & Verified</span>' : origText;
+      }
+      // Find matching card index if called from top banner
+      let resolvedIdx = idx;
+      const cards = document.querySelectorAll('[id^="member-card-"]');
+      cards.forEach((cEl) => {
+        if ((cEl.getAttribute('data-email') || '').toLowerCase() === targetEmail) {
+          const parts = cEl.id.split('-');
+          resolvedIdx = parts[parts.length - 1];
+        }
+      });
+      applyCardResult(resolvedIdx, data);
+      if (typeof data.verified_count === 'number') {
+        updateGlobalGateState(data.verified_count, data.total_count, data.all_workspace_emails_verified);
+      }
+    } catch (err) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = origText;
       }
     }
   }

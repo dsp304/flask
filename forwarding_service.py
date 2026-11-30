@@ -112,29 +112,37 @@ def _ensure_valid_access_token(conn: Dict[str, Any], workspace_id: str) -> Optio
     return access_token
 
 
-def _authorized_json_get(
+def _authorized_json_request(
+    method: str,
     url: str,
     conn: Dict[str, Any],
     workspace_id: str,
+    body_obj: Optional[Dict[str, Any]] = None,
 ) -> Tuple[int, Optional[Dict[str, Any]], str]:
-    """Perform GET with Bearer token, retrying once with token refresh on 401."""
+    """Perform authenticated JSON HTTP request with automatic token refresh on 401."""
     token = _ensure_valid_access_token(conn, workspace_id)
     if not token:
         return 401, None, "Missing or expired OAuth access token"
 
+    encoded_body = json.dumps(body_obj).encode("utf-8") if body_obj is not None else None
     for attempt in (1, 2):
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        }
+        if encoded_body is not None:
+            headers["Content-Type"] = "application/json"
+
         req = urllib.request.Request(
             url,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/json",
-            },
-            method="GET",
+            data=encoded_body,
+            headers=headers,
+            method=method.upper(),
         )
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
-                body = resp.read().decode("utf-8")
-                return resp.status, json.loads(body) if body else {}, ""
+                raw_resp = resp.read().decode("utf-8")
+                return resp.status, json.loads(raw_resp) if raw_resp else {}, ""
         except urllib.error.HTTPError as http_err:
             err_body = ""
             try:
@@ -150,6 +158,15 @@ def _authorized_json_get(
         except Exception as ex:
             return 0, None, str(ex)
     return 401, None, "Authentication failed"
+
+
+def _authorized_json_get(
+    url: str,
+    conn: Dict[str, Any],
+    workspace_id: str,
+) -> Tuple[int, Optional[Dict[str, Any]], str]:
+    """Perform GET with Bearer token, retrying once with token refresh on 401."""
+    return _authorized_json_request("GET", url, conn, workspace_id)
 
 
 def _verify_via_gmail_api(
@@ -503,6 +520,180 @@ def verify_workspace_member_forwarding(
         "needs_reauth_provider": needs_reauth_provider,
         "message": " ".join(messages),
         "all_workspace_emails_verified": False,
+    }
+
+
+def auto_create_microsoft_forwarding_rule(
+    workspace_id: str,
+    email: str,
+    keywords: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    1-Click Microsoft Graph Inbox Rule Provisioner (`MailboxSettings.ReadWrite`):
+    Creates (or repairs & enables) a clean 'TermPatrol Contract Forwarding' rule on the user's
+    Hotmail / Outlook / Microsoft 365 Inbox with separate keyword tags (never 'OR' syntax)
+    forwarding to `contracts+<workspace_id>@termpatrol.com`, then immediately marks the email verified.
+    """
+    from db import (
+        get_oauth_connections_for_email,
+        mark_workspace_member_forwarding_verified,
+        is_workspace_forwarding_fully_verified,
+    )
+
+    clean_ws = (workspace_id or "").strip().lower()
+    clean_email = (email or "").strip().lower()
+    expected_addr = get_expected_forwarding_address(clean_ws)
+    reauth_url = f"/auth/connect-member/microsoft?workspace_id={urllib.parse.quote(clean_ws)}&email={urllib.parse.quote(clean_email)}&auto_create=1"
+
+    oauth_conns = get_oauth_connections_for_email(clean_ws, clean_email)
+    ms_conn = next((c for c in oauth_conns if (c.get("provider") or "").lower() == "microsoft"), None)
+    if not ms_conn:
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": f"Connect {clean_email} with Microsoft to create the forwarding rule automatically.",
+        }
+
+    # Build clean individual keyword tags (strip quotes, exclude boolean OR)
+    base_terms = ["contract", "renewal", "auto-renew", "service agreement", "notice period", "cancellation", "invoice"]
+    if keywords:
+        for kw in keywords:
+            cleaned = str(kw or "").strip().strip('"').strip("'").lower()
+            if cleaned and " or " not in cleaned and cleaned not in base_terms:
+                base_terms.append(cleaned)
+    clean_keywords = base_terms[:10]
+
+    # 1. Inspect existing rules first so we never create duplicates and can repair broken rules
+    r_status, rules_payload, _ = _authorized_json_get(
+        "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
+        ms_conn,
+        clean_ws,
+    )
+    if r_status in (401, 403):
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": "Microsoft permission needed to create your Inbox rule automatically.",
+        }
+
+    existing_rule_id = None
+    if r_status == 200 and isinstance(rules_payload, dict):
+        for rule in rules_payload.get("value") or []:
+            actions = rule.get("actions") or {}
+            recipient_objs = (
+                (actions.get("forwardTo") or [])
+                + (actions.get("redirectTo") or [])
+                + (actions.get("forwardAsAttachmentTo") or [])
+            )
+            target_addrs = [
+                (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                for rec in recipient_objs
+                if isinstance(rec, dict)
+            ]
+            if expected_addr in target_addrs:
+                conds = rule.get("conditions") or {}
+                kw_lists = (
+                    (conds.get("bodyOrSubjectContains") or [])
+                    + (conds.get("subjectContains") or [])
+                    + (conds.get("bodyContains") or [])
+                )
+                has_bad_or = any(isinstance(k, str) and " or " in k.lower() for k in kw_lists)
+                if rule.get("isEnabled") is not False and not has_bad_or and len(kw_lists) > 0:
+                    detail_msg = f"Verified active Outlook/Hotmail rule '{rule.get('displayName', 'TermPatrol')}' forwarding to {expected_addr}."
+                    mark_workspace_member_forwarding_verified(
+                        workspace_id=clean_ws,
+                        email=clean_email,
+                        method="microsoft_rule_verified",
+                        detail=detail_msg,
+                    )
+                    return {
+                        "success": True,
+                        "verified": True,
+                        "email": clean_email,
+                        "detail": detail_msg,
+                        "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
+                    }
+                existing_rule_id = rule.get("id")
+                break
+
+    rule_body = {
+        "displayName": "TermPatrol Contract Forwarding",
+        "sequence": 1,
+        "isEnabled": True,
+        "conditions": {
+            "bodyOrSubjectContains": clean_keywords,
+        },
+        "actions": {
+            "forwardTo": [
+                {
+                    "emailAddress": {
+                        "name": "TermPatrol",
+                        "address": expected_addr,
+                    }
+                }
+            ],
+            "stopProcessingRules": False,
+        },
+    }
+
+    if existing_rule_id:
+        w_status, _, w_err = _authorized_json_request(
+            "PATCH",
+            f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{existing_rule_id}",
+            ms_conn,
+            clean_ws,
+            body_obj={
+                "isEnabled": True,
+                "conditions": {"bodyOrSubjectContains": clean_keywords},
+                "actions": rule_body["actions"],
+            },
+        )
+    else:
+        w_status, _, w_err = _authorized_json_request(
+            "POST",
+            "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
+            ms_conn,
+            clean_ws,
+            body_obj=rule_body,
+        )
+
+    if w_status in (200, 201):
+        detail_msg = (
+            f"Automatically configured & verified Outlook/Hotmail rule 'TermPatrol Contract Forwarding' "
+            f"({len(clean_keywords)} separate keyword tags → {expected_addr})."
+        )
+        mark_workspace_member_forwarding_verified(
+            workspace_id=clean_ws,
+            email=clean_email,
+            method="microsoft_rule_auto_created",
+            detail=detail_msg,
+        )
+        return {
+            "success": True,
+            "verified": True,
+            "email": clean_email,
+            "detail": detail_msg,
+            "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
+        }
+
+    if w_status in (401, 403):
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": "Please approve Microsoft rule-creation permission to set up the forwarding rule automatically.",
+        }
+
+    logger.warning(f"Auto-create Microsoft rule returned {w_status}: {w_err}")
+    return {
+        "success": False,
+        "verified": False,
+        "message": f"Could not auto-create rule (HTTP {w_status}). Please follow the 4-step visual guide above and click Verify.",
     }
 
 
