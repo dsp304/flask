@@ -1,0 +1,579 @@
+{% extends "base.html" %}
+
+{% block title %}Email Forwarding Setup & Verification · {{ current_workspace.name }} · TermPatrol{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+
+  <!-- 3-Step Onboarding & Activation Stepper -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+      <!-- Step 1 -->
+      <div class="flex items-center space-x-3 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70">
+        <span class="w-6 h-6 rounded-full bg-emerald-500 text-white font-bold flex items-center justify-center shrink-0">&check;</span>
+        <div>
+          <div class="font-bold text-emerald-900 dark:text-emerald-200">1. Workspace Created</div>
+          <div class="text-[11px] text-emerald-700 dark:text-emerald-400 truncate">{{ current_workspace.name }}</div>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="flex items-center space-x-3 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70">
+        <span class="w-6 h-6 rounded-full bg-emerald-500 text-white font-bold flex items-center justify-center shrink-0">&check;</span>
+        <div>
+          <div class="font-bold text-emerald-900 dark:text-emerald-200">2. Past 2 Years Scanned</div>
+          <div class="text-[11px] text-emerald-700 dark:text-emerald-400">{{ scanned_contracts_count }} historical contract{{ '' if scanned_contracts_count == 1 else 's' }} found</div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div id="stepper-step-3" class="flex items-center space-x-3 p-2.5 rounded-xl border {% if all_verified %}bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70{% else %}bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500/20{% endif %}">
+        <span id="stepper-step-3-badge" class="w-6 h-6 rounded-full font-bold flex items-center justify-center shrink-0 {% if all_verified %}bg-emerald-500 text-white{% else %}bg-indigo-600 text-white{% endif %}">
+          {% if all_verified %}&check;{% else %}3{% endif %}
+        </span>
+        <div>
+          <div id="stepper-step-3-title" class="font-bold {% if all_verified %}text-emerald-900 dark:text-emerald-200{% else %}text-indigo-950 dark:text-indigo-200{% endif %}">
+            3. Verify Email Forwarding
+          </div>
+          <div id="stepper-step-3-sub" class="text-[11px] {% if all_verified %}text-emerald-700 dark:text-emerald-400{% else %}text-indigo-700 dark:text-indigo-300 font-semibold{% endif %}">
+            {{ verified_count }} of {{ total_count }} email{{ '' if total_count == 1 else 's' }} verified
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header Banner -->
+  <div class="bg-white dark:bg-slate-900 border-2 {% if all_verified %}border-emerald-400 dark:border-emerald-700{% else %}border-amber-300 dark:border-amber-700{% endif %} rounded-2xl p-6 sm:p-8 shadow-sm space-y-3" id="top-requirement-banner">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-start space-x-3.5">
+        <div class="w-11 h-11 rounded-2xl {% if all_verified %}bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300{% endif %} flex items-center justify-center text-xl shrink-0">
+          {% if all_verified %}✅{% else %}📬{% endif %}
+        </div>
+        <div>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider {% if all_verified %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %} mb-1">
+            {% if all_verified %}All Workspace Emails Verified{% else %}Action Required Before Opening Dashboard{% endif %}
+          </span>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+            Setup & Verify Ongoing Contract Email Forwarding
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+            Your 2-year historical mailbox scan pulled existing contracts, which is a one-time import.
+            To automatically capture <strong>new vendor agreements, amendments, and renewal notices going forward</strong>, setup an auto-forwarding rule to your workspace address below and verify <strong>each</strong> email listed for <strong>{{ current_workspace.name }}</strong>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 1: FORWARDING ADDRESS, FILTER KEYWORDS & CLIENT INSTRUCTIONS -->
+  <!-- ===================================================================== -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+    <div>
+      <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+        Step A: Configure Your Auto-Forwarding Rule
+      </h2>
+      <p class="text-xs text-slate-500 mt-0.5">
+        Add this forwarding rule inside each email account listed below so incoming contract & renewal emails forward automatically.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- 1. Workspace Forwarding Address -->
+      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+        <div class="space-y-1">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            1. Your Workspace Forwarding Address
+          </span>
+          <p class="text-[11px] text-slate-500">
+            Forward matching vendor contract & renewal emails to this exact address:
+          </p>
+        </div>
+        <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-mono text-xs sm:text-sm text-slate-900 dark:text-white mt-2 gap-2">
+          <span id="ws-forwarding-address" class="truncate font-semibold">{{ forwarding_address }}</span>
+          <button
+            type="button"
+            onclick="copyToClip('ws-forwarding-address', this)"
+            class="shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition shadow-sm">
+            Copy Address
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Filter Keywords -->
+      <div class="space-y-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            2. Contract Filter Keywords ({{ vertical_info.display_name }})
+          </span>
+          <button
+            type="button"
+            onclick="copyToClip('ws-filter-keywords', this)"
+            class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg font-semibold text-xs transition">
+            Copy Keywords
+          </button>
+        </div>
+        <textarea id="ws-filter-keywords" readonly class="w-full h-16 text-xs font-mono bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Client Instructions -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+      <!-- Gmail / Google Workspace -->
+      <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-2">
+        <div class="font-bold text-slate-900 dark:text-white flex items-center justify-between">
+          <span>📬 Gmail / Google Workspace</span>
+          <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+            Open Gmail Settings &nearr;
+          </a>
+        </div>
+        <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed">
+          <li>In Gmail, open <strong>Settings (⚙️) &rarr; See all settings &rarr; Forwarding and POP/IMAP</strong>, click <strong>Add a forwarding address</strong>, and enter <code class="px-1 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 text-[11px]">{{ forwarding_address }}</code>.</li>
+          <li>Confirm the forwarding address when prompted by Gmail.</li>
+          <li>Click the filter icon in the Gmail search bar, paste the <strong>Filter Keywords</strong> into <strong>"Has the words"</strong>, and click <strong>Create filter</strong>.</li>
+          <li>Check <strong>"Forward it to"</strong>, select <code class="text-[11px]">{{ forwarding_address }}</code>, and click <strong>Create filter</strong>.</li>
+        </ol>
+      </div>
+
+      <!-- Outlook / Hotmail / Microsoft 365 -->
+      <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 space-y-2">
+        <div class="font-bold text-slate-900 dark:text-white flex items-center justify-between">
+          <span>📧 Outlook / Hotmail / Microsoft 365</span>
+          <a href="https://outlook.live.com/mail/0/options/mail/rules" target="_blank" rel="noopener" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+            Open Outlook Rules &nearr;
+          </a>
+        </div>
+        <ol class="list-decimal list-inside space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed">
+          <li>In Outlook / Hotmail, open <strong>Settings (⚙️) &rarr; Mail &rarr; Rules</strong> and click <strong>Add new rule</strong>.</li>
+          <li>Name the rule <strong>TermPatrol</strong> and choose condition <strong>"Subject or body includes"</strong> (add keywords such as <code class="text-[11px]">contract</code>, <code class="text-[11px]">renewal</code>, <code class="text-[11px]">agreement</code>, <code class="text-[11px]">invoice</code>).</li>
+          <li>Under <strong>Add an action</strong>, select <strong>"Forward to"</strong> and enter <code class="px-1 py-0.5 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 text-[11px]">{{ forwarding_address }}</code>.</li>
+          <li>Ensure the rule toggle is <strong>ON</strong> and click <strong>Save</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 2: PER-EMAIL VERIFICATION CHECKLIST -->
+  <!-- ===================================================================== -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+          Step B: Verify Each Workspace Email (<span id="checklist-verified-count">{{ verified_count }}</span> of <span id="checklist-total-count">{{ total_count }}</span> Verified)
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Every email address listed during workspace setup must be verified to confirm contract forwarding is active.
+        </p>
+      </div>
+      <button
+        type="button"
+        id="verify-all-btn"
+        onclick="verifyAllWorkspaceEmails()"
+        class="shrink-0 inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Verify All Emails</span>
+      </button>
+    </div>
+
+    <!-- Per-Email Cards -->
+    <div class="space-y-4">
+      {% for rec in member_records %}
+      {% set idx = loop.index %}
+      {% set is_primary = (rec.email == session.get('user_email', '')|lower) %}
+      <div
+        id="member-card-{{ idx }}"
+        data-email="{{ rec.email }}"
+        class="rounded-2xl border-2 p-5 transition space-y-4 {% if rec.forwarding_verified %}border-emerald-300 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20{% else %}border-amber-300/90 bg-amber-50/20 dark:border-amber-800/70 dark:bg-slate-800/40{% endif %}">
+
+        <!-- Top Row: Email Identity + Status Badge + Actions -->
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                {{ rec.email }}
+              </span>
+              {% if is_primary %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                Primary Login
+              </span>
+              {% else %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                Additional Workspace Email
+              </span>
+              {% endif %}
+
+              {% if rec.oauth_provider == 'google' %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                Google Connected
+              </span>
+              {% elif rec.oauth_provider == 'microsoft' %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                Microsoft Connected
+              </span>
+              {% endif %}
+
+              <!-- Verification Badge -->
+              <span
+                id="member-badge-{{ idx }}"
+                class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border {% if rec.forwarding_verified %}bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800{% else %}bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800{% endif %}">
+                {% if rec.forwarding_verified %}
+                  <span>&check; Forwarding Verified</span>
+                {% else %}
+                  <span>⏳ Pending Verification</span>
+                {% endif %}
+              </span>
+            </div>
+
+            <!-- Status / Proof Detail -->
+            <p id="member-detail-{{ idx }}" class="text-xs {% if rec.forwarding_verified %}text-emerald-800 dark:text-emerald-300{% else %}text-slate-600 dark:text-slate-400{% endif %}">
+              {% if rec.forwarding_verified %}
+                {{ rec.forwarding_verification_detail or ('Forwarding verified to ' ~ forwarding_address ~ '.') }}
+                {% if rec.forwarding_verified_at_display %}
+                  <span class="text-slate-400">· Verified {{ rec.forwarding_verified_at_display }}</span>
+                {% endif %}
+              {% else %}
+                Configure your forwarding rule to <strong>{{ forwarding_address }}</strong>, then click <strong>Verify Forwarding Setup</strong>.
+              {% endif %}
+            </p>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if rec.oauth_provider %}
+              <button
+                type="button"
+                id="verify-btn-{{ idx }}"
+                onclick="verifySingleEmail('{{ rec.email }}', {{ idx }})"
+                class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold {% if rec.forwarding_verified %}bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50{% else %}bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm{% endif %} transition">
+                <span>{% if rec.forwarding_verified %}Re-Check Rule{% else %}Verify Forwarding Setup{% endif %}</span>
+              </button>
+            {% else %}
+              <a
+                href="/auth/connect-member/google?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}"
+                class="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 shadow-sm transition"
+                title="Connect Google to inspect Gmail filter automatically">
+                <span>Connect Google & Verify</span>
+              </a>
+              <a
+                href="/auth/connect-member/microsoft?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}"
+                class="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 shadow-sm transition"
+                title="Connect Microsoft to inspect Outlook/Hotmail rule automatically">
+                <span>Connect Microsoft & Verify</span>
+              </a>
+              <button
+                type="button"
+                id="verify-btn-{{ idx }}"
+                onclick="verifySingleEmail('{{ rec.email }}', {{ idx }})"
+                class="inline-flex items-center space-x-1 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+                <span>Check Status</span>
+              </button>
+            {% endif %}
+
+            {% if not is_primary %}
+            <form method="POST" action="/workspaces/{{ current_workspace.id }}/email-setup/remove-email" class="inline" onsubmit="return confirm('Remove {{ rec.email }} from this workspace?');">
+              <input type="hidden" name="email" value="{{ rec.email }}">
+              <button type="submit" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="Remove this secondary email">
+                Remove
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Optional Re-Auth Prompt Box (shown dynamically if Microsoft token predates MailboxSettings.Read) -->
+        <div id="member-reauth-{{ idx }}" class="hidden p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <span class="text-indigo-900 dark:text-indigo-200 font-medium" id="member-reauth-text-{{ idx }}">
+            Grant rule-read permission so TermPatrol can inspect your inbox forwarding rule automatically.
+          </span>
+          <a
+            id="member-reauth-link-{{ idx }}"
+            href="/auth/connect-member/{{ rec.oauth_provider or 'microsoft' }}?workspace_id={{ current_workspace.id }}&email={{ rec.email|urlencode }}"
+            class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition">
+            Authorize Rule Check &rarr;
+          </a>
+        </div>
+
+        <!-- Captured Gmail Forwarding Confirmation Code / Link (if received via Inbound Webhook) -->
+        {% if rec.gmail_confirmation_code or rec.gmail_confirmation_url %}
+        <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+          <div class="space-y-0.5">
+            <div class="font-bold text-emerald-900 dark:text-emerald-200">
+              🔑 Gmail Forwarding Confirmation Received!
+            </div>
+            <div class="text-emerald-800 dark:text-emerald-300">
+              {% if rec.gmail_confirmation_code %}
+                Confirmation Code: <strong class="font-mono text-sm">{{ rec.gmail_confirmation_code }}</strong>
+              {% else %}
+                Click the confirmation link to approve forwarding in Gmail, then create your filter and click Verify.
+              {% endif %}
+            </div>
+          </div>
+          {% if rec.gmail_confirmation_url %}
+          <a href="{{ rec.gmail_confirmation_url }}" target="_blank" rel="noopener" class="shrink-0 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
+            Approve Gmail Forwarding &nearr;
+          </a>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Universal Alternative: Verify via Test Email Probe (works for custom domains & any email server) -->
+        <details class="group text-xs pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+          <summary class="cursor-pointer font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 select-none flex items-center space-x-1.5 pt-2">
+            <span>▸ Alternative: Verify {{ rec.email }} by forwarding a test email (Code: <code class="font-mono text-indigo-600 dark:text-indigo-400">{{ rec.forwarding_verification_token }}</code>)</span>
+          </summary>
+          <div class="mt-3 p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5 text-slate-600 dark:text-slate-400">
+            <p class="leading-relaxed">
+              Using a custom corporate mail server (or prefer testing with a live message)? From <strong>{{ rec.email }}</strong>, forward or send a test email to <strong>{{ forwarding_address }}</strong> with this verification code in the subject line:
+            </p>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div class="flex-1 flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-900 dark:text-white">
+                <span id="probe-subj-{{ idx }}">Contract Renewal Verification [{{ rec.forwarding_verification_token }}]</span>
+                <button type="button" onclick="copyToClip('probe-subj-{{ idx }}', this)" class="ml-2 text-indigo-600 dark:text-indigo-400 font-sans font-bold hover:underline">
+                  Copy
+                </button>
+              </div>
+              <a
+                href="mailto:{{ forwarding_address }}?subject={{ ('Contract Renewal Verification [' ~ rec.forwarding_verification_token ~ ']')|urlencode }}&body={{ ('Verifying contract email forwarding for ' ~ rec.email ~ ' [' ~ rec.forwarding_verification_token ~ ']')|urlencode }}"
+                class="shrink-0 inline-flex items-center justify-center px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs transition">
+                Compose Test Email &nearr;
+              </a>
+            </div>
+          </div>
+        </details>
+
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Add Another Forwarding Email Inline Form -->
+    <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+      <form method="POST" action="/workspaces/{{ current_workspace.id }}/email-setup/add-email" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <input
+          type="email"
+          name="new_email"
+          required
+          placeholder="Add another team or department email (e.g. billing@company.com)"
+          class="flex-1 text-xs sm:text-sm px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        <button
+          type="submit"
+          class="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition shrink-0">
+          + Add Forwarding Email
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 3: MANDATORY GATE COMPLETION BAR -->
+  <!-- ===================================================================== -->
+  <div id="gate-footer-bar" class="rounded-2xl p-5 sm:p-6 border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm transition {% if all_verified %}bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700{% else %}bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800{% endif %}">
+    <div class="space-y-0.5">
+      <div id="gate-footer-title" class="font-bold text-sm sm:text-base {% if all_verified %}text-emerald-900 dark:text-emerald-200{% else %}text-slate-800 dark:text-slate-200{% endif %}">
+        {% if all_verified %}
+          🎉 All {{ total_count }} Workspace Email{{ '' if total_count == 1 else 's' }} Verified!
+        {% else %}
+          🔒 Dashboard Locked Until All Workspace Emails Are Verified ({{ verified_count }} of {{ total_count }} Verified)
+        {% endif %}
+      </div>
+      <p id="gate-footer-sub" class="text-xs {% if all_verified %}text-emerald-700 dark:text-emerald-300{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+        {% if all_verified %}
+          Ongoing contract forwarding is active for every workspace email. You can now open your dashboard.
+        {% else %}
+          Verify each email address above (or remove any mistyped secondary email) to unlock {{ current_workspace.name }}.
+        {% endif %}
+      </p>
+    </div>
+
+    <a
+      id="unlock-dashboard-btn"
+      href="{% if all_verified %}/dashboard?workspace_id={{ current_workspace.id }}{% else %}#{% endif %}"
+      {% if not all_verified %}onclick="if(!window.__allVerified){alert('Please verify forwarding setup for all listed workspace emails first.'); return false;}"{% endif %}
+      class="shrink-0 inline-flex items-center space-x-2 px-6 py-3 rounded-xl text-sm font-bold transition shadow-md {% if all_verified %}bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer{% else %}bg-slate-300 dark:bg-slate-800 text-slate-500 dark:text-slate-500 cursor-not-allowed{% endif %}">
+      <span id="unlock-dashboard-btn-label">
+        {% if all_verified %}Open Workspace Dashboard{% else %}Verify All Emails to Continue{% endif %}
+      </span>
+      <span>&rarr;</span>
+    </a>
+  </div>
+
+</div>
+
+<script>
+  window.__allVerified = {{ 'true' if all_verified else 'false' }};
+  const WORKSPACE_ID = "{{ current_workspace.id }}";
+
+  function copyToClip(elementId, btnEl) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const text = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') ? el.value : el.textContent;
+    navigator.clipboard.writeText(text.trim()).then(() => {
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = '✓ Copied!';
+        setTimeout(() => { btnEl.textContent = orig; }, 1800);
+      }
+    });
+  }
+
+  function updateGlobalGateState(verifiedCount, totalCount, allVerified) {
+    window.__allVerified = Boolean(allVerified);
+    const cVer = document.getElementById('checklist-verified-count');
+    const cTot = document.getElementById('checklist-total-count');
+    if (cVer) cVer.textContent = verifiedCount;
+    if (cTot) cTot.textContent = totalCount;
+
+    const stepSub = document.getElementById('stepper-step-3-sub');
+    if (stepSub) stepSub.textContent = `${verifiedCount} of ${totalCount} email${totalCount === 1 ? '' : 's'} verified`;
+
+    const footerBar = document.getElementById('gate-footer-bar');
+    const footerTitle = document.getElementById('gate-footer-title');
+    const footerSub = document.getElementById('gate-footer-sub');
+    const unlockBtn = document.getElementById('unlock-dashboard-btn');
+    const unlockLbl = document.getElementById('unlock-dashboard-btn-label');
+
+    if (allVerified) {
+      if (footerBar) {
+        footerBar.className = 'rounded-2xl p-5 sm:p-6 border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm transition bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700';
+      }
+      if (footerTitle) {
+        footerTitle.className = 'font-bold text-sm sm:text-base text-emerald-900 dark:text-emerald-200';
+        footerTitle.textContent = `🎉 All ${totalCount} Workspace Email${totalCount === 1 ? '' : 's'} Verified!`;
+      }
+      if (footerSub) {
+        footerSub.className = 'text-xs text-emerald-700 dark:text-emerald-300';
+        footerSub.textContent = 'Ongoing contract forwarding is active for every workspace email. You can now open your dashboard.';
+      }
+      if (unlockBtn) {
+        unlockBtn.href = `/dashboard?workspace_id=${encodeURIComponent(WORKSPACE_ID)}`;
+        unlockBtn.onclick = null;
+        unlockBtn.className = 'shrink-0 inline-flex items-center space-x-2 px-6 py-3 rounded-xl text-sm font-bold transition shadow-md bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer';
+      }
+      if (unlockLbl) {
+        unlockLbl.textContent = 'Open Workspace Dashboard';
+      }
+      const stepBadge = document.getElementById('stepper-step-3-badge');
+      if (stepBadge) {
+        stepBadge.innerHTML = '&check;';
+        stepBadge.className = 'w-6 h-6 rounded-full font-bold flex items-center justify-center shrink-0 bg-emerald-500 text-white';
+      }
+    } else {
+      if (footerTitle) {
+        footerTitle.textContent = `🔒 Dashboard Locked Until All Workspace Emails Are Verified (${verifiedCount} of ${totalCount} Verified)`;
+      }
+    }
+  }
+
+  function applyCardResult(idx, res) {
+    const card = document.getElementById(`member-card-${idx}`);
+    const badge = document.getElementById(`member-badge-${idx}`);
+    const detail = document.getElementById(`member-detail-${idx}`);
+    const btn = document.getElementById(`verify-btn-${idx}`);
+    const reauthBox = document.getElementById(`member-reauth-${idx}`);
+    const reauthLink = document.getElementById(`member-reauth-link-${idx}`);
+
+    if (res.verified) {
+      if (card) {
+        card.className = 'rounded-2xl border-2 p-5 transition space-y-4 border-emerald-300 bg-emerald-50/30 dark:border-emerald-800/70 dark:bg-emerald-950/20';
+      }
+      if (badge) {
+        badge.className = 'inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800';
+        badge.innerHTML = '<span>&check; Forwarding Verified</span>';
+      }
+      if (detail) {
+        detail.className = 'text-xs text-emerald-800 dark:text-emerald-300 font-medium';
+        detail.textContent = res.detail || 'Forwarding rule verified.';
+      }
+      if (btn) {
+        btn.textContent = 'Re-Check Rule';
+        btn.className = 'inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 transition';
+      }
+      if (reauthBox) reauthBox.classList.add('hidden');
+    } else {
+      if (detail) {
+        detail.className = 'text-xs text-rose-700 dark:text-rose-300 font-medium';
+        detail.textContent = res.message || res.error || 'Forwarding rule not detected yet.';
+      }
+      if (res.needs_reauth_provider && reauthBox && reauthLink) {
+        const em = card ? card.getAttribute('data-email') : '';
+        reauthLink.href = `/auth/connect-member/${encodeURIComponent(res.needs_reauth_provider)}?workspace_id=${encodeURIComponent(WORKSPACE_ID)}&email=${encodeURIComponent(em)}`;
+        reauthBox.classList.remove('hidden');
+      }
+    }
+  }
+
+  async function verifySingleEmail(email, idx) {
+    const btn = document.getElementById(`verify-btn-${idx}`);
+    const origText = btn ? btn.textContent : 'Verify Forwarding Setup';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Checking...';
+    }
+    try {
+      const resp = await fetch(`/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/verify-email-forwarding`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, force_live_check: true })
+      });
+      const data = await resp.json();
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+      applyCardResult(idx, data);
+      if (typeof data.verified_count === 'number') {
+        updateGlobalGateState(data.verified_count, data.total_count, data.all_workspace_emails_verified);
+      }
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+      const detail = document.getElementById(`member-detail-${idx}`);
+      if (detail) detail.textContent = 'Network error while checking forwarding status. Please try again.';
+    }
+  }
+
+  async function verifyAllWorkspaceEmails() {
+    const allBtn = document.getElementById('verify-all-btn');
+    const origHtml = allBtn ? allBtn.innerHTML : '';
+    if (allBtn) {
+      allBtn.disabled = true;
+      allBtn.textContent = 'Verifying All Emails...';
+    }
+    try {
+      const resp = await fetch(`/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/verify-email-forwarding`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verify_all: true })
+      });
+      const data = await resp.json();
+      if (allBtn) {
+        allBtn.disabled = false;
+        allBtn.innerHTML = origHtml;
+      }
+      if (Array.isArray(data.results)) {
+        const cards = document.querySelectorAll('[id^="member-card-"]');
+        cards.forEach((cardEl) => {
+          const idParts = cardEl.id.split('-');
+          const idx = idParts[idParts.length - 1];
+          const em = (cardEl.getAttribute('data-email') || '').toLowerCase();
+          const match = data.results.find(r => (r.email || '').toLowerCase() === em);
+          if (match) applyCardResult(idx, match);
+        });
+      }
+      if (typeof data.verified_count === 'number') {
+        updateGlobalGateState(data.verified_count, data.total_count, data.all_workspace_emails_verified);
+      }
+    } catch (err) {
+      if (allBtn) {
+        allBtn.disabled = false;
+        allBtn.innerHTML = origHtml;
+      }
+    }
+  }
+</script>
+{% endblock %}

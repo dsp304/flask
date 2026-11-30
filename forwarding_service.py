@@ -1,0 +1,591 @@
+"""
+TermPatrol - Ongoing Email Forwarding Verification Service (forwarding_service.py)
+
+Verifies that each email address registered during workspace setup has properly configured
+ongoing contract email forwarding to `contracts+<workspace_id>@termpatrol.com`:
+1. Live Google Gmail API inspection (`users.settings.filters`, `users.settings.autoForwarding`, and sent probe check).
+2. Live Microsoft Graph API inspection (`me/mailFolders/inbox/messageRules` and `sentitems` probe check).
+3. Inbound Webhook verification (`TP-VERIFY-XXXXXXXX` test probes, forwarded headers, and Gmail confirmation code capture).
+"""
+
+import os
+import re
+import json
+import logging
+import urllib.parse
+import urllib.request
+import urllib.error
+from datetime import datetime, timedelta, timezone
+from typing import Optional, Dict, Any, List, Tuple
+
+logger = logging.getLogger("termpatrol.forwarding")
+
+
+def get_expected_forwarding_address(workspace_id: str) -> str:
+    clean_ws = (workspace_id or "ws_default").strip().lower()
+    return f"contracts+{clean_ws}@termpatrol.com"
+
+
+def _refresh_oauth_token(conn: Dict[str, Any], target_workspace_id: str) -> Optional[str]:
+    """Refresh an expired Google or Microsoft OAuth access token using its refresh_token."""
+    from db import save_oauth_connection
+
+    provider = (conn.get("provider") or "").lower()
+    refresh_token = conn.get("refresh_token")
+    email = (conn.get("email") or "").strip().lower()
+    if not refresh_token or not provider:
+        return None
+
+    try:
+        if provider == "google":
+            client_id = os.environ.get("GOOGLE_CLIENT_ID")
+            client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
+            if not client_id or not client_secret:
+                return None
+            token_url = "https://oauth2.googleapis.com/token"
+            form_data = urllib.parse.urlencode({
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            }).encode("utf-8")
+        elif provider == "microsoft":
+            client_id = os.environ.get("MICROSOFT_CLIENT_ID")
+            client_secret = os.environ.get("MICROSOFT_CLIENT_SECRET")
+            if not client_id or not client_secret:
+                return None
+            token_url = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+            form_data = urllib.parse.urlencode({
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            }).encode("utf-8")
+        else:
+            return None
+
+        req = urllib.request.Request(
+            token_url,
+            data=form_data,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            new_access = payload.get("access_token")
+            new_refresh = payload.get("refresh_token") or refresh_token
+            expires_in = int(payload.get("expires_in") or 3600)
+            new_expiry = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
+
+            if new_access:
+                save_oauth_connection(
+                    workspace_id=target_workspace_id or conn.get("workspace_id") or f"pending:{email[:54]}",
+                    provider=provider,
+                    email=email,
+                    access_token=new_access,
+                    refresh_token=new_refresh,
+                    token_expiry=new_expiry,
+                    scopes=conn.get("scopes"),
+                )
+                return new_access
+    except Exception as err:
+        logger.info(f"OAuth token refresh note for {provider} ({email}): {err}")
+    return None
+
+
+def _ensure_valid_access_token(conn: Dict[str, Any], workspace_id: str) -> Optional[str]:
+    """Return valid access_token, refreshing proactively if token_expiry has passed."""
+    access_token = conn.get("access_token")
+    expiry = conn.get("token_expiry")
+    now_naive_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    is_expired = False
+    if isinstance(expiry, datetime):
+        exp_naive = expiry.replace(tzinfo=None)
+        if exp_naive <= now_naive_utc + timedelta(minutes=2):
+            is_expired = True
+
+    if is_expired or not access_token:
+        refreshed = _refresh_oauth_token(conn, workspace_id)
+        if refreshed:
+            return refreshed
+    return access_token
+
+
+def _authorized_json_get(
+    url: str,
+    conn: Dict[str, Any],
+    workspace_id: str,
+) -> Tuple[int, Optional[Dict[str, Any]], str]:
+    """Perform GET with Bearer token, retrying once with token refresh on 401."""
+    token = _ensure_valid_access_token(conn, workspace_id)
+    if not token:
+        return 401, None, "Missing or expired OAuth access token"
+
+    for attempt in (1, 2):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode("utf-8")
+                return resp.status, json.loads(body) if body else {}, ""
+        except urllib.error.HTTPError as http_err:
+            err_body = ""
+            try:
+                err_body = http_err.read().decode("utf-8", errors="replace")[:400]
+            except Exception:
+                pass
+            if http_err.code == 401 and attempt == 1 and conn.get("refresh_token"):
+                refreshed = _refresh_oauth_token(conn, workspace_id)
+                if refreshed:
+                    token = refreshed
+                    continue
+            return http_err.code, None, err_body or str(http_err)
+        except Exception as ex:
+            return 0, None, str(ex)
+    return 401, None, "Authentication failed"
+
+
+def _verify_via_gmail_api(
+    workspace_id: str,
+    email: str,
+    verification_token: str,
+    conn: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Inspect Gmail Filters, Forwarding Addresses, Auto-Forwarding, and Sent Probes."""
+    expected_addr = get_expected_forwarding_address(workspace_id)
+    diagnostics: List[str] = []
+
+    # Optional pre-check of forwardingAddresses status (pending vs accepted)
+    fwd_status_map: Dict[str, str] = {}
+    st_code, fwd_data, _ = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses",
+        conn,
+        workspace_id,
+    )
+    if st_code == 200 and isinstance(fwd_data, dict):
+        for entry in fwd_data.get("forwardingAddresses") or []:
+            f_em = (entry.get("forwardingEmail") or "").strip().lower()
+            v_st = (entry.get("verificationStatus") or "").strip().lower()
+            if f_em:
+                fwd_status_map[f_em] = v_st
+
+    # 1. Check Gmail Message Filters (`users.settings.filters.list`)
+    f_status, filters_payload, f_err = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
+        conn,
+        workspace_id,
+    )
+    if f_status == 200 and isinstance(filters_payload, dict):
+        filters_list = filters_payload.get("filter") or []
+        wrong_tag_found = False
+        for flt in filters_list:
+            action = flt.get("action") or {}
+            forward_to = (action.get("forward") or "").strip().lower()
+            if forward_to == expected_addr:
+                if fwd_status_map.get(expected_addr) == "pending":
+                    return {
+                        "verified": False,
+                        "provider": "google",
+                        "message": (
+                            f"Found your Gmail filter for {expected_addr}, but Gmail still lists that forwarding "
+                            f"address as 'pending' confirmation. Please enter the Gmail confirmation code in Gmail Settings."
+                        ),
+                    }
+                criteria = flt.get("criteria") or {}
+                crit_desc = criteria.get("query") or criteria.get("subject") or "contract filter"
+                return {
+                    "verified": True,
+                    "provider": "google",
+                    "method": "gmail_filter_verified",
+                    "detail": f"Verified active Gmail filter ({str(crit_desc)[:80]}) forwarding to {expected_addr}.",
+                }
+            if forward_to == "contracts@termpatrol.com":
+                wrong_tag_found = True
+
+        if wrong_tag_found:
+            return {
+                "verified": False,
+                "provider": "google",
+                "message": (
+                    f"Found a Gmail filter forwarding to 'contracts@termpatrol.com' without your workspace tag. "
+                    f"Please update the forwarding address to '{expected_addr}'."
+                ),
+            }
+        if fwd_status_map.get(expected_addr) == "pending":
+            diagnostics.append(
+                f"Forwarding address '{expected_addr}' was added in Gmail but is still awaiting confirmation."
+            )
+        elif fwd_status_map.get(expected_addr) == "accepted":
+            diagnostics.append(
+                f"Forwarding address '{expected_addr}' is confirmed in Gmail, but no filter is forwarding to it yet. "
+                f"Create the filter with the contract keywords and check 'Forward it to: {expected_addr}'."
+            )
+        else:
+            diagnostics.append(
+                f"Checked {len(filters_list)} Gmail filter(s) in {email}; none forward to {expected_addr} yet."
+            )
+    elif f_status in (401, 403):
+        diagnostics.append("Google authorization needs to be refreshed to inspect Gmail filters.")
+
+    # 2. Check Account-Wide Gmail Auto-Forwarding (`users.settings.autoForwarding`)
+    af_status, af_payload, _ = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/autoForwarding",
+        conn,
+        workspace_id,
+    )
+    if af_status == 200 and isinstance(af_payload, dict):
+        if af_payload.get("enabled") and (af_payload.get("emailAddress") or "").strip().lower() == expected_addr:
+            return {
+                "verified": True,
+                "provider": "google",
+                "method": "gmail_autoforward_verified",
+                "detail": f"Verified active Gmail auto-forwarding to {expected_addr}.",
+            }
+
+    # 3. Check Sent / Forwarded Verification Probe (`TP-VERIFY-...`)
+    q_str = urllib.parse.quote(f'to:{expected_addr} "{verification_token}"')
+    m_status, msg_payload, _ = _authorized_json_get(
+        f"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5&q={q_str}",
+        conn,
+        workspace_id,
+    )
+    if m_status == 200 and isinstance(msg_payload, dict):
+        msgs = msg_payload.get("messages") or []
+        if len(msgs) > 0:
+            return {
+                "verified": True,
+                "provider": "google",
+                "method": "gmail_probe_verified",
+                "detail": f"Verified test forwarding message [{verification_token}] sent from {email} to {expected_addr}.",
+            }
+
+    return {
+        "verified": False,
+        "provider": "google",
+        "needs_reauth": f_status in (401, 403),
+        "message": " ".join(diagnostics) if diagnostics else (
+            f"No active Gmail forwarding filter to {expected_addr} was detected for {email}."
+        ),
+    }
+
+
+def _verify_via_microsoft_graph(
+    workspace_id: str,
+    email: str,
+    verification_token: str,
+    conn: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Inspect Outlook / Hotmail / Microsoft 365 Inbox Rules (`messageRules`) and `sentitems` probe."""
+    expected_addr = get_expected_forwarding_address(workspace_id)
+    diagnostics: List[str] = []
+    needs_rule_scope = False
+
+    # 1. Inspect Inbox Rules (`/v1.0/me/mailFolders/inbox/messageRules`)
+    r_status, rules_payload, r_err = _authorized_json_get(
+        "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
+        conn,
+        workspace_id,
+    )
+    if r_status == 200 and isinstance(rules_payload, dict):
+        rules_list = rules_payload.get("value") or []
+        wrong_tag_found = False
+        for rule in rules_list:
+            rule_name = rule.get("displayName") or "Forwarding Rule"
+            actions = rule.get("actions") or {}
+            recipient_objs = (
+                (actions.get("forwardTo") or [])
+                + (actions.get("redirectTo") or [])
+                + (actions.get("forwardAsAttachmentTo") or [])
+            )
+            target_addrs = [
+                (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                for rec in recipient_objs
+                if isinstance(rec, dict)
+            ]
+            if expected_addr in target_addrs:
+                if rule.get("isEnabled") is False:
+                    return {
+                        "verified": False,
+                        "provider": "microsoft",
+                        "message": (
+                            f"Found Outlook rule '{rule_name}' pointing to {expected_addr}, "
+                            f"but the rule is currently turned OFF. Please enable it in Outlook Settings → Mail → Rules and click Verify again."
+                        ),
+                    }
+                return {
+                    "verified": True,
+                    "provider": "microsoft",
+                    "method": "microsoft_rule_verified",
+                    "detail": f"Verified enabled Microsoft inbox rule '{rule_name}' forwarding to {expected_addr}.",
+                }
+            if "contracts@termpatrol.com" in target_addrs:
+                wrong_tag_found = True
+
+        if wrong_tag_found:
+            return {
+                "verified": False,
+                "provider": "microsoft",
+                "message": (
+                    f"Found an Outlook rule forwarding to 'contracts@termpatrol.com' without your workspace tag. "
+                    f"Please update the rule's forward address to '{expected_addr}'."
+                ),
+            }
+        diagnostics.append(
+            f"Checked {len(rules_list)} inbox rule(s) in {email}; none forward to {expected_addr} yet. "
+            f"Add the rule in Outlook Settings → Mail → Rules → Forward to {expected_addr}, then click Verify."
+        )
+    elif r_status == 403:
+        needs_rule_scope = True
+        diagnostics.append(
+            f"To automatically inspect Outlook/Hotmail inbox rules on {email}, click 'Authorize Microsoft Rule Check' "
+            f"(or send the test verification email with [{verification_token}] below)."
+        )
+    elif r_status == 401:
+        needs_rule_scope = True
+        diagnostics.append(f"Microsoft session for {email} expired — please reconnect Microsoft to verify rules.")
+
+    # 2. Check Sent Items for Auto-Forwarded / Sent Test Probe (`[TP-VERIFY-...]`)
+    s_status, sent_payload, _ = _authorized_json_get(
+        "https://graph.microsoft.com/v1.0/me/mailFolders/sentitems/messages?$top=25&$select=subject,bodyPreview,toRecipients,sentDateTime",
+        conn,
+        workspace_id,
+    )
+    if s_status == 200 and isinstance(sent_payload, dict):
+        for msg in sent_payload.get("value") or []:
+            recips = [
+                (r.get("emailAddress", {}).get("address") or "").strip().lower()
+                for r in (msg.get("toRecipients") or [])
+                if isinstance(r, dict)
+            ]
+            combined_preview = f"{msg.get('subject') or ''} {msg.get('bodyPreview') or ''}"
+            if expected_addr in recips and verification_token.upper() in combined_preview.upper():
+                return {
+                    "verified": True,
+                    "provider": "microsoft",
+                    "method": "microsoft_probe_verified",
+                    "detail": f"Verified forwarded test message [{verification_token}] from {email} to {expected_addr}.",
+                }
+
+    return {
+        "verified": False,
+        "provider": "microsoft",
+        "needs_reauth": needs_rule_scope,
+        "message": " ".join(diagnostics) if diagnostics else (
+            f"No active Outlook/Hotmail forwarding rule to {expected_addr} was found in {email}."
+        ),
+    }
+
+
+def verify_workspace_member_forwarding(
+    workspace_id: str,
+    email: str,
+    force_live_check: bool = False,
+) -> Dict[str, Any]:
+    """
+    Verify whether a specific workspace member email has configured email forwarding
+    to `contracts+<workspace_id>@termpatrol.com`.
+    """
+    from db import (
+        get_workspace_member_forwarding_records,
+        get_oauth_connections_for_email,
+        mark_workspace_member_forwarding_verified,
+        is_workspace_forwarding_fully_verified,
+        generate_forwarding_verification_token,
+    )
+
+    clean_ws = (workspace_id or "").strip().lower()
+    clean_email = (email or "").strip().lower()
+    expected_addr = get_expected_forwarding_address(clean_ws)
+
+    records = get_workspace_member_forwarding_records(clean_ws)
+    target_rec = next((r for r in records if r.get("email") == clean_email), None)
+    if not target_rec:
+        return {
+            "verified": False,
+            "email": clean_email,
+            "error": f"Email '{clean_email}' is not registered in this workspace.",
+        }
+
+    tok = target_rec.get("forwarding_verification_token") or generate_forwarding_verification_token(clean_ws, clean_email)
+
+    # If already verified via inbound webhook and not forcing a re-check, return verified state
+    if target_rec.get("forwarding_verified") and not force_live_check:
+        all_done = is_workspace_forwarding_fully_verified(clean_ws)
+        return {
+            "verified": True,
+            "email": clean_email,
+            "method": target_rec.get("forwarding_verification_method") or "verified",
+            "detail": target_rec.get("forwarding_verification_detail") or f"Forwarding verified to {expected_addr}.",
+            "all_workspace_emails_verified": all_done,
+        }
+
+    oauth_conns = get_oauth_connections_for_email(clean_ws, clean_email)
+    messages: List[str] = []
+    needs_reauth_provider: Optional[str] = None
+
+    for conn in oauth_conns:
+        prov = (conn.get("provider") or "").lower()
+        if prov == "google":
+            res = _verify_via_gmail_api(clean_ws, clean_email, tok, conn)
+        elif prov == "microsoft":
+            res = _verify_via_microsoft_graph(clean_ws, clean_email, tok, conn)
+        else:
+            continue
+
+        if res.get("verified"):
+            mark_workspace_member_forwarding_verified(
+                workspace_id=clean_ws,
+                email=clean_email,
+                method=res.get("method") or f"{prov}_verified",
+                detail=res.get("detail") or f"Forwarding verified via {prov.title()}.",
+            )
+            all_done = is_workspace_forwarding_fully_verified(clean_ws)
+            return {
+                "verified": True,
+                "email": clean_email,
+                "provider": prov,
+                "method": res.get("method"),
+                "detail": res.get("detail"),
+                "all_workspace_emails_verified": all_done,
+            }
+
+        if res.get("needs_reauth"):
+            needs_reauth_provider = prov
+        if res.get("message"):
+            messages.append(res["message"])
+
+    # Re-read DB record in case an inbound webhook probe arrived concurrently
+    refreshed_records = get_workspace_member_forwarding_records(clean_ws)
+    refreshed_rec = next((r for r in refreshed_records if r.get("email") == clean_email), None)
+    if refreshed_rec and refreshed_rec.get("forwarding_verified"):
+        all_done = is_workspace_forwarding_fully_verified(clean_ws)
+        return {
+            "verified": True,
+            "email": clean_email,
+            "method": refreshed_rec.get("forwarding_verification_method") or "inbound_webhook_verified",
+            "detail": refreshed_rec.get("forwarding_verification_detail") or f"Inbound forwarding verified for {clean_email}.",
+            "all_workspace_emails_verified": all_done,
+        }
+
+    if not oauth_conns:
+        messages.append(
+            f"'{clean_email}' is not connected via Google or Microsoft OAuth yet, and no test forward with code "
+            f"[{tok}] has been received at {expected_addr}. Connect Google/Microsoft on this card for instant rule "
+            f"verification, or forward a test email containing [{tok}] from {clean_email} to {expected_addr}."
+        )
+
+    return {
+        "verified": False,
+        "email": clean_email,
+        "needs_reauth_provider": needs_reauth_provider,
+        "message": " ".join(messages),
+        "all_workspace_emails_verified": False,
+    }
+
+
+def process_inbound_forwarding_verification_or_confirmation(
+    workspace_id: str,
+    payload: Dict[str, Any],
+    parsed: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """
+    Inspect inbound webhook messages BEFORE contract extraction to:
+    1. Capture Gmail forwarding confirmation codes/URLs (`forwarding-noreply@google.com`) so users can confirm in 1 click.
+    2. Mark matching workspace member emails as `forwarding_verified = 1` when either:
+       - Their unique `[TP-VERIFY-XXXXXXXX]` token arrives (returns early without creating a dummy contract), OR
+       - A real forwarded email arrives from that member email (marks verified and returns None so contract ingestion proceeds).
+    """
+    from db import (
+        get_workspace_member_forwarding_records,
+        mark_workspace_member_forwarding_verified,
+        save_gmail_forwarding_confirmation,
+    )
+
+    clean_ws = (workspace_id or "").strip().lower()
+    if not clean_ws:
+        return None
+
+    sender = (parsed.get("sender_email") or "").strip().lower()
+    subject = parsed.get("subject") or ""
+    raw_text = f"{subject}\n{payload.get('TextBody') or ''}\n{payload.get('HtmlBody') or ''}"
+
+    # 1. Detect Gmail Forwarding Confirmation system email
+    if "forwarding-noreply@google.com" in sender or "gmail forwarding confirmation" in subject.lower():
+        code_match = re.search(r"(?:Confirmation code|code)\s*[:#]?\s*(\d{6,12})", raw_text, re.IGNORECASE)
+        conf_code = code_match.group(1) if code_match else None
+
+        url_match = re.search(r"(https://mail(?:-settings)?\.google\.com/mail/vf-[^\s\"'<>]+)", raw_text)
+        conf_url = url_match.group(1) if url_match else None
+
+        em_match = re.search(r"Receive Mail from\s+([a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+)", subject, re.IGNORECASE)
+        if not em_match:
+            em_match = re.search(r"([a-zA-Z0-9_.+\-]+@(?:gmail\.com|googlemail\.com|[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-.]+))\s+has requested to automatically forward", raw_text, re.IGNORECASE)
+        target_gmail = em_match.group(1).strip().lower() if em_match else None
+
+        save_gmail_forwarding_confirmation(
+            workspace_id=clean_ws,
+            target_email=target_gmail,
+            confirmation_code=conf_code,
+            confirmation_url=conf_url,
+        )
+        logger.info(f"Captured Gmail forwarding confirmation for workspace {clean_ws} (email={target_gmail}, code={conf_code})")
+        return {
+            "status": "gmail_confirmation_captured",
+            "workspace_id": clean_ws,
+            "target_email": target_gmail,
+            "confirmation_code_captured": bool(conf_code),
+        }
+
+    # 2. Check against workspace member verification tokens & addresses
+    member_records = get_workspace_member_forwarding_records(clean_ws)
+    if not member_records:
+        return None
+
+    # Gather forwarding header hints if present in Postmark payload
+    header_blobs: List[str] = [sender]
+    for h in payload.get("Headers") or []:
+        if isinstance(h, dict):
+            h_name = (h.get("Name") or "").lower()
+            if h_name in ("x-forwarded-for", "x-forwarded-to", "resent-from", "x-original-sender", "return-path"):
+                header_blobs.append(str(h.get("Value") or "").lower())
+    headers_combined = " ".join(header_blobs)
+
+    is_test_probe = "TP-VERIFY-" in raw_text.upper()
+    matched_emails: List[str] = []
+
+    for rec in member_records:
+        m_email = (rec.get("email") or "").strip().lower()
+        m_tok = (rec.get("forwarding_verification_token") or "").strip().upper()
+        if m_tok and m_tok in raw_text.upper():
+            mark_workspace_member_forwarding_verified(
+                workspace_id=clean_ws,
+                email=m_email,
+                method="inbound_webhook_verified",
+                detail=f"Inbound test email [{m_tok}] received at {get_expected_forwarding_address(clean_ws)}.",
+            )
+            matched_emails.append(m_email)
+        elif m_email and (m_email == sender or m_email in headers_combined):
+            if not rec.get("forwarding_verified"):
+                mark_workspace_member_forwarding_verified(
+                    workspace_id=clean_ws,
+                    email=m_email,
+                    method="inbound_webhook_verified",
+                    detail=f"Inbound forwarded email received from {m_email} at {get_expected_forwarding_address(clean_ws)}.",
+                )
+            matched_emails.append(m_email)
+
+    if is_test_probe:
+        return {
+            "status": "forwarding_verified",
+            "workspace_id": clean_ws,
+            "verified_emails": matched_emails,
+        }
+
+    return None

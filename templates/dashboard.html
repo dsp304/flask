@@ -41,16 +41,19 @@
         <!-- Action Buttons: Show Email Setup, Edit Workspace & New Workspace (Hidden for Demo Workspace / Demo Mode) -->
         {% if not is_demo and current_workspace.id != 'ws_default' and current_workspace.name != 'Demo Workspace' %}
         <div class="pt-1 flex flex-wrap items-center gap-2.5">
-          <!-- Show email setup button -->
-          <button 
-            type="button" 
-            onclick="openEmailSetupModal()" 
-            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-sm transition">
+          <!-- Email Forwarding Setup & Verification status button -->
+          <a 
+            href="/workspaces/{{ current_workspace.id }}/email-setup" 
+            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold {% if is_forwarding_verified %}bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800{% endif %} shadow-sm transition">
             <svg class="w-3.5 h-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
-            Show email setup
-          </button>
+            {% if is_forwarding_verified %}
+              &check; Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})
+            {% else %}
+              ⚠️ Complete Email Forwarding Setup
+            {% endif %}
+          </a>
 
           <!-- Edit Workspace button -->
           <button 
@@ -1386,7 +1389,9 @@
             </p>
           </div>
         </div>
+        {% if is_forwarding_verified or is_demo %}
         <button type="button" onclick="closeTransparentScanner()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-2xl font-bold leading-none">&times;</button>
+        {% endif %}
       </div>
 
       <!-- Transparency Telemetry Card -->
@@ -1513,6 +1518,18 @@
         <div id="scanner-contracts-list" class="max-h-48 overflow-y-auto space-y-2 pr-1">
           <!-- Populated dynamically via JS -->
         </div>
+
+        {% if not is_forwarding_verified and not is_demo %}
+        <!-- Mandatory Post-Scan Email Forwarding Callout -->
+        <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs space-y-1">
+          <div class="font-bold text-amber-900 dark:text-amber-200 flex items-center space-x-1.5">
+            <span>📬 Step 3 Required Next: Setup & Verify Ongoing Email Forwarding</span>
+          </div>
+          <p class="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+            Your past 2 years of contracts have been imported. To capture new contracts and renewal notices going forward, you must now configure and verify email forwarding for all {{ forwarding_records|length }} workspace email{{ '' if forwarding_records|length == 1 else 's' }}.
+          </p>
+        </div>
+        {% endif %}
       </div>
 
       <!-- Footer Buttons -->
@@ -1521,6 +1538,7 @@
           <span id="scanner-status-text">Scanning in progress...</span>
         </div>
         <div class="flex items-center space-x-2">
+          {% if is_forwarding_verified or is_demo %}
           <button 
             type="button" 
             id="scanner-close-btn" 
@@ -1528,12 +1546,15 @@
             class="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl transition">
             Close
           </button>
+          {% else %}
+          <span id="scanner-close-btn" class="hidden"></span>
+          {% endif %}
           <button 
             type="button" 
             id="scanner-finish-btn" 
             onclick="finishScannerAndReload()" 
-            class="hidden px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md transition flex items-center space-x-1.5">
-            <span>View Monitored Contracts</span>
+            class="hidden px-5 py-2.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md transition flex items-center space-x-1.5">
+            <span>{% if not is_forwarding_verified and not is_demo %}Continue to Mandatory Email Setup{% else %}View Monitored Contracts{% endif %}</span>
             <span>&rarr;</span>
           </button>
         </div>
@@ -2129,12 +2150,22 @@
     executeMailboxScan(cleanEmail, isNewEmail, isNewWorkspace);
   }
 
+  const requiresEmailForwardingSetup = {{ 'true' if (not is_forwarding_verified and not is_demo) else 'false' }};
+
   function closeTransparentScanner() {
+    if (requiresEmailForwardingSetup) {
+      window.location.href = `/workspaces/{{ current_workspace.id }}/email-setup`;
+      return;
+    }
     const modal = document.getElementById('transparent-email-scanner-modal');
     if (modal) modal.classList.add('hidden');
   }
 
   function finishScannerAndReload() {
+    if (requiresEmailForwardingSetup) {
+      window.location.href = `/workspaces/{{ current_workspace.id }}/email-setup`;
+      return;
+    }
     closeTransparentScanner();
     const cleanUrl = window.location.pathname + (window.location.search.includes('workspace_id=') ? `?workspace_id={{ current_workspace.id }}` : '');
     window.location.href = cleanUrl;

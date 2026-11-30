@@ -65,11 +65,19 @@ from db import (
     get_contract_history,
     cancel_contract,
     get_cancelled_contracts,
+    get_workspace_member_forwarding_records,
+    is_workspace_forwarding_fully_verified,
+    remove_workspace_member_email,
 )
 from calendar_service import (
     auto_setup_critical_contract_calendar_reminders,
     setup_calendar_reminder_for_contract,
     generate_calendar_ics,
+)
+from forwarding_service import (
+    get_expected_forwarding_address,
+    verify_workspace_member_forwarding,
+    process_inbound_forwarding_verification_or_confirmation,
 )
 from parser import parse_inbound_email
 from extractor import extract_contract_from_text, ContractExtractionResult
@@ -144,6 +152,8 @@ def render_dashboard_view(workspace_id: str, is_demo: bool = False, user_workspa
     search_query_string = format_search_query_string(vertical_info.get("search_keywords", []))
 
     workspace_emails = get_workspace_emails(workspace_id) if not is_demo else []
+    forwarding_records = get_workspace_member_forwarding_records(workspace_id) if not is_demo else []
+    is_forwarding_verified = True if is_demo else is_workspace_forwarding_fully_verified(workspace_id)
 
     # Use the primary email that the user used to login for setting up the calendar reminder
     primary_login_email = session.get("user_email") or (workspace_emails[0] if workspace_emails else "demo@termpatrol.com")
@@ -197,6 +207,8 @@ def render_dashboard_view(workspace_id: str, is_demo: bool = False, user_workspa
         current_workspace=current_workspace,
         all_workspaces=user_workspaces,
         workspace_emails=workspace_emails,
+        forwarding_records=forwarding_records,
+        is_forwarding_verified=is_forwarding_verified,
         vertical_info=vertical_info,
         search_query_string=search_query_string,
         active_contracts=active_contracts,
@@ -409,14 +421,16 @@ def auth_google():
     if google_client_id:
         redirect_uri = url_for("auth_callback", provider="google", _external=True)
         scope = "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        login_hint = (request.args.get("login_hint") or "").strip()
+        hint_param = f"&login_hint={urllib.parse.quote(login_hint)}" if login_hint else ""
         auth_url = (
             f"https://accounts.google.com/o/oauth2/v2/auth?"
             f"client_id={google_client_id}&"
             f"redirect_uri={urllib.parse.quote(redirect_uri)}&"
             f"response_type=code&"
             f"scope={urllib.parse.quote(scope)}&"
-            f"state={vertical_id}&"
-            f"access_type=offline&prompt=consent"
+            f"state={urllib.parse.quote(vertical_id)}&"
+            f"access_type=offline&prompt=consent{hint_param}"
         )
         return redirect(auth_url)
 
@@ -456,14 +470,16 @@ def auth_microsoft():
 
     if ms_client_id:
         redirect_uri = url_for("auth_callback", provider="microsoft", _external=True)
-        scope = "openid email profile User.Read Mail.Read Calendars.ReadWrite offline_access"
+        scope = "openid email profile User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite offline_access"
+        login_hint = (request.args.get("login_hint") or "").strip()
+        hint_param = f"&login_hint={urllib.parse.quote(login_hint)}" if login_hint else ""
         auth_url = (
             f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?"
             f"client_id={ms_client_id}&"
             f"redirect_uri={urllib.parse.quote(redirect_uri)}&"
             f"response_type=code&"
             f"scope={urllib.parse.quote(scope)}&"
-            f"state={vertical_id}"
+            f"state={urllib.parse.quote(vertical_id)}{hint_param}"
         )
         return redirect(auth_url)
 
@@ -491,6 +507,67 @@ def auth_microsoft():
     return redirect(url_for("dashboard", workspace_id=primary_workspace_id))
 
 
+@app.route("/auth/connect-member/<provider>", methods=["GET"])
+def auth_connect_member(provider: str):
+    """
+    Initiate Google or Microsoft OAuth specifically to connect & verify a workspace member email's
+    forwarding filter/rule (and pull its 24-month historical contracts) without switching the primary user session.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        flash("Please sign in first.", "info")
+        return redirect(url_for("auth_login"))
+
+    prov = (provider or "").strip().lower()
+    ws_id = (request.args.get("workspace_id") or session.get("active_workspace_id") or "").strip().lower()
+    target_email = (request.args.get("email") or "").strip().lower()
+
+    if not ws_id or not can_user_access_workspace(user_email, ws_id):
+        flash("Access denied to workspace.", "error")
+        return redirect(url_for("dashboard"))
+
+    state_token = f"verify_member|{ws_id}|{target_email}"
+    redirect_uri = url_for("auth_callback", provider=prov, _external=True)
+
+    if prov == "google":
+        google_client_id = os.environ.get("GOOGLE_CLIENT_ID")
+        if not google_client_id:
+            flash("Google OAuth is not configured on this server.", "error")
+            return redirect(url_for("workspace_email_setup", workspace_id=ws_id))
+        scope = "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        auth_url = (
+            f"https://accounts.google.com/o/oauth2/v2/auth?"
+            f"client_id={google_client_id}&"
+            f"redirect_uri={urllib.parse.quote(redirect_uri)}&"
+            f"response_type=code&"
+            f"scope={urllib.parse.quote(scope)}&"
+            f"state={urllib.parse.quote(state_token)}&"
+            f"login_hint={urllib.parse.quote(target_email)}&"
+            f"access_type=offline&prompt=consent"
+        )
+        return redirect(auth_url)
+
+    if prov == "microsoft":
+        ms_client_id = os.environ.get("MICROSOFT_CLIENT_ID")
+        if not ms_client_id:
+            flash("Microsoft OAuth is not configured on this server.", "error")
+            return redirect(url_for("workspace_email_setup", workspace_id=ws_id))
+        scope = "openid email profile User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite offline_access"
+        auth_url = (
+            f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?"
+            f"client_id={ms_client_id}&"
+            f"redirect_uri={urllib.parse.quote(redirect_uri)}&"
+            f"response_type=code&"
+            f"scope={urllib.parse.quote(scope)}&"
+            f"state={urllib.parse.quote(state_token)}&"
+            f"login_hint={urllib.parse.quote(target_email)}&"
+            f"prompt=consent"
+        )
+        return redirect(auth_url)
+
+    abort(400)
+
+
 @app.route("/auth/callback", methods=["GET"])
 @app.route("/auth/callback/<provider>", methods=["GET"])
 def auth_callback(provider: str = "google"):
@@ -499,7 +576,9 @@ def auth_callback(provider: str = "google"):
     Exchanges code for tokens, resolves email, checks profile, and redirects.
     """
     code = request.args.get("code")
-    vertical_id = request.args.get("state") or "general_b2b"
+    raw_state = request.args.get("state") or "general_b2b"
+    is_member_verify_flow = raw_state.startswith("verify_member|")
+    vertical_id = "general_b2b" if is_member_verify_flow else raw_state
 
     email = None
     full_name = None
@@ -592,16 +671,67 @@ def auth_callback(provider: str = "google"):
     if not email:
         email = request.args.get("email") or session.get("user_email") or f"{provider}_user@company.com"
     email = email.strip().lower()
+
+    scopes_str = (
+        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        if provider == "google"
+        else "User.Read Mail.Read MailboxSettings.Read Calendars.ReadWrite"
+    )
+
+    # Dedicated callback branch when connecting/verifying a specific workspace member email from /email-setup
+    if is_member_verify_flow:
+        parts = raw_state.split("|", 2)
+        target_ws_id = parts[1].strip().lower() if len(parts) > 1 else ""
+        expected_member_email = parts[2].strip().lower() if len(parts) > 2 else ""
+
+        if not access_token:
+            flash("Authorization was cancelled or could not be completed.", "warning")
+            return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
+
+        if expected_member_email and email != expected_member_email:
+            flash(
+                f"You signed into '{email}', which does not match '{expected_member_email}'. "
+                f"Please sign into '{expected_member_email}' to verify forwarding for that email.",
+                "error",
+            )
+            return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
+
+        save_oauth_connection(
+            workspace_id=target_ws_id,
+            provider=provider,
+            email=email,
+            access_token=access_token,
+            refresh_token=refresh_token,
+            token_expiry=token_expiry,
+            scopes=scopes_str,
+        )
+
+        # If this is an additional mailbox, also scan its past 24 months of contracts automatically
+        if email != (session.get("user_email") or "").strip().lower():
+            try:
+                perform_24_month_mailbox_scan(
+                    workspace_id=target_ws_id,
+                    email_to_scan=email,
+                    is_new_email=True,
+                )
+            except Exception as scan_err:
+                logger.warning(f"Member mailbox 24-month scan notice for {email}: {scan_err}")
+
+        ver_res = verify_workspace_member_forwarding(target_ws_id, email, force_live_check=True)
+        if ver_res.get("verified"):
+            flash(f"✓ Forwarding verified for {email}: {ver_res.get('detail')}", "success")
+        else:
+            flash(
+                f"Connected {email} ({provider.title()}). {ver_res.get('message')}",
+                "info",
+            )
+        return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
+
     session["user_email"] = email
 
     # Persist live OAuth tokens in database under pending:<email> (avoiding >4KB browser cookie limits)
     # so first-time users proceeding through /profile and /onboarding attach tokens on workspace creation
     if access_token:
-        scopes_str = (
-            "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
-            if provider == "google"
-            else "User.Read Mail.Read Calendars.ReadWrite"
-        )
         session["oauth_provider"] = provider
         try:
             save_oauth_connection(
@@ -844,7 +974,175 @@ def dashboard():
 
     session["active_workspace_id"] = requested_ws_id
 
+    # Mandatory Ongoing Email Forwarding Setup Gate:
+    # After the 24-month historical scan runs (when trigger_scan != '1'), force the user to complete
+    # and verify email forwarding for EVERY email listed in the workspace before unlocking the dashboard.
+    sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    if requested_ws_id not in sample_ws_ids and request.args.get("trigger_scan") != "1":
+        if not is_workspace_forwarding_fully_verified(requested_ws_id):
+            return redirect(url_for("workspace_email_setup", workspace_id=requested_ws_id))
+
     return render_dashboard_view(workspace_id=requested_ws_id, is_demo=False, user_workspaces=user_workspaces)
+
+
+# ---------------------------------------------------------------------------
+# Mandatory Email Forwarding Setup & Per-Email Verification Workflow
+# ---------------------------------------------------------------------------
+@app.route("/workspaces/<workspace_id>/email-setup", methods=["GET"])
+def workspace_email_setup(workspace_id: str):
+    """
+    Mandatory post-2-year-scan workflow step:
+    Guides user through setting up forwarding rules to contracts+<workspace_id>@termpatrol.com
+    and verifies EACH email address registered during workspace setup before unlocking the dashboard.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        flash("Please sign in to configure workspace email forwarding.", "info")
+        return redirect(url_for("auth_login"))
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        flash(f"Access denied to workspace '{clean_ws}'.", "error")
+        return redirect(url_for("dashboard"))
+
+    current_workspace = get_workspace(clean_ws)
+    if not current_workspace:
+        abort(404)
+
+    session["active_workspace_id"] = clean_ws
+    user_workspaces = get_user_workspaces(user_email)
+    vertical_id = current_workspace.get("vertical_id") or "general_b2b"
+    vertical_info = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
+    search_query_string = format_search_query_string(vertical_info.get("search_keywords", []))
+
+    member_records = get_workspace_member_forwarding_records(clean_ws)
+    verified_count = sum(1 for r in member_records if r.get("forwarding_verified"))
+    total_count = len(member_records)
+    all_verified = total_count > 0 and verified_count == total_count
+
+    active_contracts, review_contracts = get_dashboard_contracts(clean_ws)
+    scanned_contracts_count = len(active_contracts) + len(review_contracts)
+    plan_tier = current_workspace.get("plan_tier") or get_workspace_plan(clean_ws) or "free"
+
+    return render_template(
+        "email_setup.html",
+        active_nav="email_setup",
+        current_workspace=current_workspace,
+        all_workspaces=user_workspaces,
+        vertical_info=vertical_info,
+        search_query_string=search_query_string,
+        forwarding_address=get_expected_forwarding_address(clean_ws),
+        member_records=member_records,
+        verified_count=verified_count,
+        total_count=total_count,
+        all_verified=all_verified,
+        scanned_contracts_count=scanned_contracts_count,
+        plan_tier=plan_tier,
+    )
+
+
+@app.route("/api/workspaces/<workspace_id>/verify-email-forwarding", methods=["POST"])
+def api_verify_workspace_email_forwarding(workspace_id: str):
+    """
+    Verify email forwarding setup for a single workspace email or all unverified workspace emails.
+    Checks live Gmail filters, Microsoft Graph inbox rules, Sent Items probes, and Inbound Webhook receipts.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"error": "Access denied"}), 403
+
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    verify_all = bool(data.get("verify_all"))
+    target_email = (data.get("email") or "").strip().lower()
+    force_live = bool(data.get("force_live_check", True))
+
+    if verify_all:
+        records = get_workspace_member_forwarding_records(clean_ws)
+        results = []
+        for rec in records:
+            res = verify_workspace_member_forwarding(
+                clean_ws,
+                rec["email"],
+                force_live_check=not rec.get("forwarding_verified"),
+            )
+            results.append(res)
+        updated_records = get_workspace_member_forwarding_records(clean_ws)
+        verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
+        total_count = len(updated_records)
+        return jsonify({
+            "status": "ok",
+            "results": results,
+            "verified_count": verified_count,
+            "total_count": total_count,
+            "all_workspace_emails_verified": total_count > 0 and verified_count == total_count,
+        }), 200
+
+    if not target_email:
+        return jsonify({"error": "Target email is required"}), 400
+
+    result = verify_workspace_member_forwarding(clean_ws, target_email, force_live_check=force_live)
+    updated_records = get_workspace_member_forwarding_records(clean_ws)
+    verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
+    total_count = len(updated_records)
+    result["verified_count"] = verified_count
+    result["total_count"] = total_count
+    result["all_workspace_emails_verified"] = total_count > 0 and verified_count == total_count
+    return jsonify(result), 200
+
+
+@app.route("/workspaces/<workspace_id>/email-setup/add-email", methods=["POST"])
+def email_setup_add_member_email(workspace_id: str):
+    """Add an additional forwarding email from the Email Setup page."""
+    user_email = session.get("user_email")
+    if not user_email:
+        return redirect(url_for("auth_login"))
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        flash("Access denied.", "error")
+        return redirect(url_for("dashboard"))
+
+    new_email = (request.form.get("new_email") or "").strip().lower()
+    if not new_email or "@" not in new_email:
+        flash("Please enter a valid email address.", "error")
+        return redirect(url_for("workspace_email_setup", workspace_id=clean_ws))
+
+    existing = [e.lower() for e in get_workspace_emails(clean_ws)]
+    if new_email in existing:
+        flash(f"{new_email} is already listed in this workspace.", "info")
+        return redirect(url_for("workspace_email_setup", workspace_id=clean_ws))
+
+    add_workspace_member(clean_ws, new_email, role="owner")
+    flash(f"Added {new_email}. Please setup and verify contract forwarding for this email.", "success")
+    return redirect(url_for("workspace_email_setup", workspace_id=clean_ws))
+
+
+@app.route("/workspaces/<workspace_id>/email-setup/remove-email", methods=["POST"])
+def email_setup_remove_member_email(workspace_id: str):
+    """Remove a mistyped or unneeded secondary email from the Email Setup page."""
+    user_email = session.get("user_email")
+    if not user_email:
+        return redirect(url_for("auth_login"))
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        flash("Access denied.", "error")
+        return redirect(url_for("dashboard"))
+
+    target_email = (request.form.get("email") or "").strip().lower()
+    if target_email == user_email.strip().lower():
+        flash("Your primary signed-in email cannot be removed from the workspace.", "error")
+        return redirect(url_for("workspace_email_setup", workspace_id=clean_ws))
+
+    if remove_workspace_member_email(clean_ws, target_email, protected_email=user_email):
+        flash(f"Removed {target_email} from workspace forwarding setup.", "info")
+    else:
+        flash(f"Could not remove {target_email}.", "error")
+    return redirect(url_for("workspace_email_setup", workspace_id=clean_ws))
 
 
 # ---------------------------------------------------------------------------
@@ -1438,6 +1736,19 @@ def inbound_email_webhook():
     except Exception as e:
         logger.exception("Failed to parse inbound email payload")
         return jsonify({"error": f"Payload parsing failed: {str(e)}"}), 422
+
+    # 2b. Intercept Gmail forwarding confirmation codes or [TP-VERIFY-...] test probes,
+    # and mark real forwarded emails from authorized workspace members as verified
+    try:
+        verify_intercept = process_inbound_forwarding_verification_or_confirmation(
+            workspace_id=workspace_id,
+            payload=payload,
+            parsed=parsed,
+        )
+        if verify_intercept is not None:
+            return jsonify(verify_intercept), 200
+    except Exception as ver_err:
+        logger.warning(f"Inbound forwarding verification check notice: {ver_err}")
 
     combined_text = parsed.get("combined_text", "").strip()
     if not combined_text:

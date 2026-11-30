@@ -233,10 +233,18 @@ def init_db():
         workspace_id VARCHAR(64) NOT NULL,
         email VARCHAR(255) NOT NULL,
         role VARCHAR(32) NOT NULL DEFAULT 'owner',
+        forwarding_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        forwarding_verified_at TIMESTAMP NULL,
+        forwarding_verification_token VARCHAR(64) NULL,
+        forwarding_verification_method VARCHAR(64) NULL,
+        forwarding_verification_detail VARCHAR(512) NULL,
+        gmail_confirmation_code VARCHAR(64) NULL,
+        gmail_confirmation_url TEXT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT uq_workspace_member_email UNIQUE (workspace_id, email),
         INDEX idx_wm_email (email),
         INDEX idx_wm_workspace (workspace_id),
+        INDEX idx_wm_verify_token (forwarding_verification_token),
         FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     """
@@ -337,6 +345,47 @@ def init_db():
                     conn.execute(text("ALTER TABLE contracts ADD COLUMN calendar_reminder_status VARCHAR(64) NOT NULL DEFAULT 'scheduled';"))
         except Exception as ex:
             logger.warning(f"contracts migration notice: {ex}")
+
+        try:
+            with engine.begin() as conn:
+                wm_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM workspace_members")).fetchall()]
+                if "forwarding_verified" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN forwarding_verified BOOLEAN NOT NULL DEFAULT FALSE;"))
+                if "forwarding_verified_at" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN forwarding_verified_at TIMESTAMP NULL;"))
+                if "forwarding_verification_token" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN forwarding_verification_token VARCHAR(64) NULL;"))
+                if "forwarding_verification_method" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN forwarding_verification_method VARCHAR(64) NULL;"))
+                if "forwarding_verification_detail" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN forwarding_verification_detail VARCHAR(512) NULL;"))
+                if "gmail_confirmation_code" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN gmail_confirmation_code VARCHAR(64) NULL;"))
+                if "gmail_confirmation_url" not in wm_cols:
+                    conn.execute(text("ALTER TABLE workspace_members ADD COLUMN gmail_confirmation_url TEXT NULL;"))
+
+                # Ensure sample workspaces are pre-verified so demo mode remains unlocked
+                conn.execute(text("""
+                    UPDATE workspace_members
+                    SET forwarding_verified = 1,
+                        forwarding_verification_method = COALESCE(forwarding_verification_method, 'sample_workspace')
+                    WHERE workspace_id IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                """))
+
+                # Backfill deterministic verification tokens for any existing rows missing one
+                missing_tok_rows = conn.execute(text("""
+                    SELECT id, workspace_id, email
+                    FROM workspace_members
+                    WHERE forwarding_verification_token IS NULL OR forwarding_verification_token = ''
+                """)).fetchall()
+                for row_id, r_ws, r_em in missing_tok_rows:
+                    tok = generate_forwarding_verification_token(r_ws, r_em)
+                    conn.execute(
+                        text("UPDATE workspace_members SET forwarding_verification_token = :tok WHERE id = :id"),
+                        {"tok": tok, "id": row_id},
+                    )
+        except Exception as ex:
+            logger.warning(f"workspace_members migration notice: {ex}")
 
         # 3. Seed default workspace and members after columns are guaranteed to exist
         with engine.begin() as conn:
@@ -596,13 +645,16 @@ def update_workspace(
                 if current_user_email and current_user_email.strip():
                     cleaned_emails.add(current_user_email.strip().lower())
 
-                # Upsert all specified member emails
+                # Upsert all specified member emails (preserving forwarding_verified on existing emails)
                 for em in cleaned_emails:
+                    tok = generate_forwarding_verification_token(clean_id, em)
                     conn.execute(text("""
-                        INSERT INTO workspace_members (workspace_id, email, role)
-                        VALUES (:ws_id, :email, 'owner')
-                        ON DUPLICATE KEY UPDATE role = 'owner'
-                    """), {"ws_id": clean_id, "email": em})
+                        INSERT INTO workspace_members (workspace_id, email, role, forwarding_verification_token)
+                        VALUES (:ws_id, :email, 'owner', :tok)
+                        ON DUPLICATE KEY UPDATE
+                            role = 'owner',
+                            forwarding_verification_token = COALESCE(NULLIF(forwarding_verification_token, ''), :tok)
+                    """), {"ws_id": clean_id, "email": em, "tok": tok})
 
                 # Delete members that were removed (except preserve current_user_email)
                 if cleaned_emails:
@@ -689,16 +741,31 @@ def save_user_profile(
         return False
 
 
+def generate_forwarding_verification_token(workspace_id: str, email: str) -> str:
+    """Generate a deterministic, workspace+email scoped verification code (e.g. TP-VERIFY-8A4F2C19)."""
+    import hashlib
+    secret_seed = os.environ.get("ENCRYPTION_KEY") or os.environ.get("FLASK_SECRET_KEY") or "termpatrol-verify-seed"
+    raw = f"{secret_seed}|{(workspace_id or '').strip().lower()}|{(email or '').strip().lower()}"
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8].upper()
+    return f"TP-VERIFY-{digest}"
+
+
 def add_workspace_member(workspace_id: str, email: str, role: str = "owner") -> bool:
     """Associate an authorized email with a workspace."""
     if not workspace_id or not email:
         return False
     clean_ws = workspace_id.strip().lower()
     clean_email = email.strip().lower()
+    is_sample = clean_ws in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    tok = generate_forwarding_verification_token(clean_ws, clean_email)
     query = text("""
-        INSERT INTO workspace_members (workspace_id, email, role)
-        VALUES (:workspace_id, :email, :role)
-        ON DUPLICATE KEY UPDATE role = :role
+        INSERT INTO workspace_members (
+            workspace_id, email, role, forwarding_verified, forwarding_verification_token
+        )
+        VALUES (:workspace_id, :email, :role, :verified, :tok)
+        ON DUPLICATE KEY UPDATE
+            role = :role,
+            forwarding_verification_token = COALESCE(NULLIF(forwarding_verification_token, ''), :tok)
     """)
     try:
         with engine.begin() as conn:
@@ -706,11 +773,254 @@ def add_workspace_member(workspace_id: str, email: str, role: str = "owner") -> 
                 "workspace_id": clean_ws,
                 "email": clean_email,
                 "role": role,
+                "verified": 1 if is_sample else 0,
+                "tok": tok,
             })
         return True
     except Exception as e:
         logger.error(f"Failed to add member {clean_email} to workspace {clean_ws}: {e}")
         return False
+
+
+def remove_workspace_member_email(
+    workspace_id: str,
+    email: str,
+    protected_email: Optional[str] = None,
+) -> bool:
+    """Remove an authorized secondary email from workspace_members (cannot remove protected primary email)."""
+    if not workspace_id or not email:
+        return False
+    clean_ws = workspace_id.strip().lower()
+    clean_email = email.strip().lower()
+    if protected_email and clean_email == protected_email.strip().lower():
+        return False
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                DELETE FROM workspace_members
+                WHERE workspace_id = :ws_id AND LOWER(TRIM(email)) = :email
+            """), {"ws_id": clean_ws, "email": clean_email})
+            return int(res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Failed removing member {clean_email} from {clean_ws}: {e}")
+        return False
+
+
+def get_workspace_member_forwarding_records(workspace_id: str) -> List[Dict[str, Any]]:
+    """
+    Retrieve detailed forwarding setup & verification status for every email
+    registered under workspace_id, enriched with OAuth connection status.
+    """
+    if not workspace_id:
+        return []
+    clean_ws = workspace_id.strip().lower()
+    is_sample = clean_ws in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+
+    query = text("""
+        SELECT
+            id, workspace_id, email, role,
+            forwarding_verified, forwarding_verified_at,
+            forwarding_verification_token, forwarding_verification_method,
+            forwarding_verification_detail,
+            gmail_confirmation_code, gmail_confirmation_url,
+            created_at
+        FROM workspace_members
+        WHERE workspace_id = :ws_id
+        ORDER BY created_at ASC, id ASC
+    """)
+    records: List[Dict[str, Any]] = []
+    seen_emails = set()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(query, {"ws_id": clean_ws}).mappings().all()
+            oauth_rows = conn.execute(text("""
+                SELECT LOWER(TRIM(email)) AS em, provider, scopes
+                FROM oauth_connections
+                WHERE workspace_id = :ws_id OR workspace_id LIKE 'pending:%'
+                ORDER BY id DESC
+            """), {"ws_id": clean_ws}).mappings().all()
+
+        oauth_by_email: Dict[str, Dict[str, Any]] = {}
+        for orow in oauth_rows:
+            em_key = (orow.get("em") or "").strip().lower()
+            if em_key and em_key not in oauth_by_email:
+                oauth_by_email[em_key] = {
+                    "provider": orow.get("provider"),
+                    "scopes": orow.get("scopes") or "",
+                }
+
+        for r in rows:
+            em_clean = (r.get("email") or "").strip().lower()
+            if not em_clean or em_clean in seen_emails:
+                continue
+            seen_emails.add(em_clean)
+            item = dict(r)
+            item["email"] = em_clean
+            item["forwarding_verified"] = True if is_sample else bool(item.get("forwarding_verified"))
+            tok = item.get("forwarding_verification_token") or generate_forwarding_verification_token(clean_ws, em_clean)
+            item["forwarding_verification_token"] = tok
+
+            ver_at = item.get("forwarding_verified_at")
+            if ver_at and isinstance(ver_at, (datetime, date)):
+                item["forwarding_verified_at_display"] = ver_at.strftime("%b %d, %Y at %I:%M %p")
+            elif ver_at:
+                item["forwarding_verified_at_display"] = str(ver_at)[:16]
+            else:
+                item["forwarding_verified_at_display"] = None
+
+            oauth_info = oauth_by_email.get(em_clean)
+            item["oauth_provider"] = oauth_info["provider"] if oauth_info else None
+            item["oauth_scopes"] = oauth_info["scopes"] if oauth_info else ""
+            records.append(item)
+    except Exception as e:
+        logger.error(f"Error fetching member forwarding records for {clean_ws}: {e}")
+    return records
+
+
+def is_workspace_forwarding_fully_verified(workspace_id: str) -> bool:
+    """
+    Return True if workspace is a sample workspace OR if it has at least one member email
+    and EVERY member email in workspace_members has forwarding_verified = True.
+    """
+    if not workspace_id:
+        return False
+    clean_ws = workspace_id.strip().lower()
+    if clean_ws in ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic"):
+        return True
+    records = get_workspace_member_forwarding_records(clean_ws)
+    if not records:
+        return False
+    return all(bool(r.get("forwarding_verified")) for r in records)
+
+
+def mark_workspace_member_forwarding_verified(
+    workspace_id: str,
+    email: str,
+    method: str = "verified",
+    detail: Optional[str] = None,
+) -> bool:
+    """Mark a specific workspace member email as having verified contract email forwarding."""
+    if not workspace_id or not email:
+        return False
+    clean_ws = workspace_id.strip().lower()
+    clean_email = email.strip().lower()
+    tok = generate_forwarding_verification_token(clean_ws, clean_email)
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                UPDATE workspace_members
+                SET forwarding_verified = 1,
+                    forwarding_verified_at = CURRENT_TIMESTAMP,
+                    forwarding_verification_token = COALESCE(NULLIF(forwarding_verification_token, ''), :tok),
+                    forwarding_verification_method = :method,
+                    forwarding_verification_detail = :detail
+                WHERE workspace_id = :ws_id AND LOWER(TRIM(email)) = :email
+            """), {
+                "ws_id": clean_ws,
+                "email": clean_email,
+                "tok": tok,
+                "method": (method or "verified")[:64],
+                "detail": (detail or "Forwarding setup verified.")[:512],
+            })
+            return int(res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error marking forwarding verified for {clean_email} in {clean_ws}: {e}")
+        return False
+
+
+def save_gmail_forwarding_confirmation(
+    workspace_id: str,
+    target_email: Optional[str],
+    confirmation_code: Optional[str],
+    confirmation_url: Optional[str],
+) -> bool:
+    """Persist Gmail's forwarding confirmation code/URL captured on inbound webhook."""
+    if not workspace_id or (not confirmation_code and not confirmation_url):
+        return False
+    clean_ws = workspace_id.strip().lower()
+    try:
+        with engine.begin() as conn:
+            if target_email and "@" in target_email:
+                res = conn.execute(text("""
+                    UPDATE workspace_members
+                    SET gmail_confirmation_code = COALESCE(:code, gmail_confirmation_code),
+                        gmail_confirmation_url = COALESCE(:url, gmail_confirmation_url)
+                    WHERE workspace_id = :ws_id AND LOWER(TRIM(email)) = :email
+                """), {
+                    "ws_id": clean_ws,
+                    "email": target_email.strip().lower(),
+                    "code": (confirmation_code or "")[:64] or None,
+                    "url": confirmation_url or None,
+                })
+                if int(res.rowcount or 0) > 0:
+                    return True
+            # Fallback: attach to unverified Gmail accounts in this workspace
+            conn.execute(text("""
+                UPDATE workspace_members
+                SET gmail_confirmation_code = COALESCE(:code, gmail_confirmation_code),
+                    gmail_confirmation_url = COALESCE(:url, gmail_confirmation_url)
+                WHERE workspace_id = :ws_id
+                  AND forwarding_verified = 0
+            """), {
+                "ws_id": clean_ws,
+                "code": (confirmation_code or "")[:64] or None,
+                "url": confirmation_url or None,
+            })
+        return True
+    except Exception as e:
+        logger.error(f"Error saving Gmail forwarding confirmation for {clean_ws}: {e}")
+        return False
+
+
+def get_oauth_connections_for_email(workspace_id: str, email: str) -> List[Dict[str, Any]]:
+    """
+    Retrieve decrypted OAuth connections matching a specific member email address,
+    prioritizing the target workspace_id, then pending:<email>, then other workspaces.
+    """
+    if not email or "@" not in email:
+        return []
+    clean_ws = (workspace_id or "").strip().lower()
+    clean_email = email.strip().lower()
+    pend_ws = f"pending:{clean_email[:54]}"
+    query = text("""
+        SELECT id, workspace_id, provider, email,
+               encrypted_access_token, encrypted_refresh_token,
+               token_expiry, scopes
+        FROM oauth_connections
+        WHERE LOWER(TRIM(email)) = :email
+        ORDER BY
+            CASE
+                WHEN workspace_id = :ws_id THEN 0
+                WHEN workspace_id = :pend_ws THEN 1
+                ELSE 2
+            END,
+            id DESC
+    """)
+    results: List[Dict[str, Any]] = []
+    seen_providers = set()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(query, {
+                "email": clean_email,
+                "ws_id": clean_ws,
+                "pend_ws": pend_ws,
+            }).mappings().all()
+        for r in rows:
+            prov = (r.get("provider") or "").lower()
+            if prov in seen_providers:
+                continue
+            access_tok = decrypt_token(r.get("encrypted_access_token"))
+            refresh_tok = decrypt_token(r.get("encrypted_refresh_token"))
+            if not access_tok and not refresh_tok:
+                continue
+            seen_providers.add(prov)
+            d = dict(r)
+            d["access_token"] = access_tok
+            d["refresh_token"] = refresh_tok
+            results.append(d)
+    except Exception as e:
+        logger.error(f"Error fetching OAuth connections for {clean_email}: {e}")
+    return results
 
 
 def get_workspace_emails(workspace_id: str) -> List[str]:
