@@ -79,7 +79,7 @@ from forwarding_service import (
     verify_workspace_member_forwarding,
     process_inbound_forwarding_verification_or_confirmation,
 )
-from parser import parse_inbound_email
+from parser import parse_inbound_email, convert_raw_mime_to_payload
 from extractor import extract_contract_from_text, ContractExtractionResult
 from verticals import VERTICAL_CONFIGS
 
@@ -1094,6 +1094,40 @@ def api_verify_workspace_email_forwarding(workspace_id: str):
     return jsonify(result), 200
 
 
+@app.route("/api/workspaces/<workspace_id>/email-setup-status", methods=["GET"])
+def api_workspace_email_setup_status(workspace_id: str):
+    """
+    Lightweight status endpoint polled by /email-setup so newly captured Gmail forwarding
+    confirmation codes/links or inbound [TP-VERIFY-...] probes appear automatically on screen.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"error": "Access denied"}), 403
+
+    records = get_workspace_member_forwarding_records(clean_ws)
+    verified_count = sum(1 for r in records if r.get("forwarding_verified"))
+    total_count = len(records)
+    serialized = []
+    for r in records:
+        serialized.append({
+            "email": r.get("email"),
+            "verified": bool(r.get("forwarding_verified")),
+            "detail": r.get("forwarding_verification_detail"),
+            "gmail_confirmation_code": r.get("gmail_confirmation_code"),
+            "gmail_confirmation_url": r.get("gmail_confirmation_url"),
+        })
+    return jsonify({
+        "members": serialized,
+        "verified_count": verified_count,
+        "total_count": total_count,
+        "all_workspace_emails_verified": total_count > 0 and verified_count == total_count,
+    }), 200
+
+
 @app.route("/workspaces/<workspace_id>/email-setup/add-email", methods=["POST"])
 def email_setup_add_member_email(workspace_id: str):
     """Add an additional forwarding email from the Email Setup page."""
@@ -1707,9 +1741,28 @@ def inbound_email_webhook():
     6. Set status to 'needs_review' if confidence_score < 0.85 (or 'active' otherwise).
     7. Persist contract record into MySQL.
     """
-    payload = request.get_json(force=True, silent=True)
+    content_type = (request.headers.get("Content-Type") or "").lower()
+    payload = None
+    if "message/rfc822" in content_type or "text/plain" in content_type or "application/octet-stream" in content_type:
+        raw_mime = request.get_data()
+        if raw_mime:
+            payload = convert_raw_mime_to_payload(
+                raw_mime,
+                envelope_from=request.headers.get("X-Envelope-From"),
+                envelope_to=request.headers.get("X-Envelope-To"),
+            )
+    else:
+        payload = request.get_json(force=True, silent=True)
+        if isinstance(payload, dict) and payload.get("RawMime"):
+            raw_b = payload["RawMime"].encode("utf-8") if isinstance(payload["RawMime"], str) else payload["RawMime"]
+            payload = convert_raw_mime_to_payload(
+                raw_b,
+                envelope_from=payload.get("From") or request.headers.get("X-Envelope-From"),
+                envelope_to=payload.get("To") or request.headers.get("X-Envelope-To"),
+            )
+
     if not payload:
-        return jsonify({"error": "Invalid or missing JSON payload"}), 400
+        return jsonify({"error": "Invalid or missing email payload"}), 400
 
     # Extract plus-addressing tag from To / OriginalRecipient (e.g., contracts+ws_id@termpatrol.com)
     plus_ws_id = None

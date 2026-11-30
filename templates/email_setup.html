@@ -297,28 +297,31 @@
           </a>
         </div>
 
-        <!-- Captured Gmail Forwarding Confirmation Code / Link (if received via Inbound Webhook) -->
-        {% if rec.gmail_confirmation_code or rec.gmail_confirmation_url %}
-        <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+        <!-- Captured Gmail Forwarding Confirmation Code / Link (rendered on load or dynamically via polling) -->
+        <div
+          id="member-gmail-confirm-{{ idx }}"
+          class="{% if not rec.gmail_confirmation_code and not rec.gmail_confirmation_url %}hidden {% endif %}p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
           <div class="space-y-0.5">
             <div class="font-bold text-emerald-900 dark:text-emerald-200">
               🔑 Gmail Forwarding Confirmation Received!
             </div>
-            <div class="text-emerald-800 dark:text-emerald-300">
+            <div id="member-gmail-code-text-{{ idx }}" class="text-emerald-800 dark:text-emerald-300">
               {% if rec.gmail_confirmation_code %}
                 Confirmation Code: <strong class="font-mono text-sm">{{ rec.gmail_confirmation_code }}</strong>
               {% else %}
-                Click the confirmation link to approve forwarding in Gmail, then create your filter and click Verify.
+                Click the confirmation button to approve forwarding in Gmail, then create your filter and click Verify.
               {% endif %}
             </div>
           </div>
-          {% if rec.gmail_confirmation_url %}
-          <a href="{{ rec.gmail_confirmation_url }}" target="_blank" rel="noopener" class="shrink-0 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
+          <a
+            id="member-gmail-url-btn-{{ idx }}"
+            href="{{ rec.gmail_confirmation_url or '#' }}"
+            target="_blank"
+            rel="noopener"
+            class="{% if not rec.gmail_confirmation_url %}hidden {% endif %}shrink-0 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
             Approve Gmail Forwarding &nearr;
           </a>
-          {% endif %}
         </div>
-        {% endif %}
 
         <!-- Universal Alternative: Verify via Test Email Probe (works for custom domains & any email server) -->
         <details class="group text-xs pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
@@ -575,5 +578,44 @@
       }
     }
   }
+
+  // Poll every 5 seconds while unverified to surface newly captured Gmail confirmation codes or inbound probes automatically
+  setInterval(async () => {
+    if (window.__allVerified) return;
+    try {
+      const resp = await fetch(`/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/email-setup-status`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (Array.isArray(data.members)) {
+        const cards = document.querySelectorAll('[id^="member-card-"]');
+        cards.forEach((cardEl) => {
+          const idParts = cardEl.id.split('-');
+          const idx = idParts[idParts.length - 1];
+          const em = (cardEl.getAttribute('data-email') || '').toLowerCase();
+          const m = data.members.find(x => (x.email || '').toLowerCase() === em);
+          if (!m) return;
+          if (m.verified) {
+            applyCardResult(idx, m);
+          }
+          if (m.gmail_confirmation_code || m.gmail_confirmation_url) {
+            const box = document.getElementById(`member-gmail-confirm-${idx}`);
+            const codeEl = document.getElementById(`member-gmail-code-text-${idx}`);
+            const urlBtn = document.getElementById(`member-gmail-url-btn-${idx}`);
+            if (box) box.classList.remove('hidden');
+            if (codeEl && m.gmail_confirmation_code) {
+              codeEl.innerHTML = `Confirmation Code: <strong class="font-mono text-sm">${m.gmail_confirmation_code}</strong>`;
+            }
+            if (urlBtn && m.gmail_confirmation_url) {
+              urlBtn.href = m.gmail_confirmation_url;
+              urlBtn.classList.remove('hidden');
+            }
+          }
+        });
+      }
+      if (typeof data.verified_count === 'number') {
+        updateGlobalGateState(data.verified_count, data.total_count, data.all_workspace_emails_verified);
+      }
+    } catch (e) {}
+  }, 5000);
 </script>
 {% endblock %}

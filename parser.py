@@ -297,3 +297,97 @@ def parse_inbound_email(payload: Dict[str, Any]) -> Dict[str, Any]:
         "combined_text": combined_text,
         "content_hash": content_hash,
     }
+
+
+def convert_raw_mime_to_payload(
+    raw_bytes: bytes,
+    envelope_from: Optional[str] = None,
+    envelope_to: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Parse raw RFC 5322 MIME email bytes (e.g. forwarded by a Cloudflare Email Worker)
+    into a Postmark-compatible inbound webhook dictionary, preserving plain text, HTML,
+    forwarding headers, Gmail confirmation links/codes, and PDF/DOCX attachments.
+    """
+    from email import policy
+    from email.parser import BytesParser
+
+    if not raw_bytes:
+        return {}
+
+    msg = BytesParser(policy=policy.default).parsebytes(raw_bytes)
+    from_hdr = str(msg.get("From") or envelope_from or "")
+    to_hdr = str(msg.get("To") or envelope_to or "")
+    orig_rcpt = str(envelope_to or msg.get("Delivered-To") or msg.get("X-Original-To") or to_hdr or "")
+    subject = str(msg.get("Subject") or "")
+
+    headers_list: List[Dict[str, str]] = []
+    if envelope_from:
+        headers_list.append({"Name": "X-Original-Sender", "Value": envelope_from})
+    for hdr_name in ("X-Forwarded-For", "X-Forwarded-To", "Resent-From", "X-Original-Sender", "Return-Path"):
+        for val in msg.get_all(hdr_name, []):
+            headers_list.append({"Name": hdr_name, "Value": str(val)})
+
+    text_parts: List[str] = []
+    html_parts: List[str] = []
+    attachments: List[Dict[str, str]] = []
+
+    parts_iter = msg.walk() if msg.is_multipart() else [msg]
+    for part in parts_iter:
+        if part.is_multipart():
+            continue
+        ctype = (part.get_content_type() or "").lower()
+        disp = (part.get_content_disposition() or "").lower()
+        filename = part.get_filename()
+
+        is_doc_attachment = bool(
+            filename
+            or disp == "attachment"
+            or "pdf" in ctype
+            or "wordprocessingml" in ctype
+        )
+        if is_doc_attachment and ctype not in ("text/plain", "text/html"):
+            raw_att = part.get_payload(decode=True) or b""
+            if raw_att:
+                attachments.append({
+                    "Name": filename or ("attachment.pdf" if "pdf" in ctype else "attachment"),
+                    "ContentType": ctype,
+                    "Content": base64.b64encode(raw_att).decode("ascii"),
+                })
+            continue
+
+        if ctype == "text/plain" and disp != "attachment":
+            try:
+                txt = part.get_content()
+            except Exception:
+                raw_p = part.get_payload(decode=True) or b""
+                txt = raw_p.decode("utf-8", errors="replace")
+            if txt:
+                text_parts.append(str(txt))
+        elif ctype == "text/html" and disp != "attachment":
+            try:
+                htm = part.get_content()
+            except Exception:
+                raw_p = part.get_payload(decode=True) or b""
+                htm = raw_p.decode("utf-8", errors="replace")
+            if htm:
+                html_parts.append(str(htm))
+        elif filename:
+            raw_att = part.get_payload(decode=True) or b""
+            if raw_att:
+                attachments.append({
+                    "Name": filename,
+                    "ContentType": ctype,
+                    "Content": base64.b64encode(raw_att).decode("ascii"),
+                })
+
+    return {
+        "From": from_hdr,
+        "To": to_hdr,
+        "OriginalRecipient": orig_rcpt,
+        "Subject": subject,
+        "TextBody": "\n\n".join(text_parts),
+        "HtmlBody": "\n\n".join(html_parts),
+        "Headers": headers_list,
+        "Attachments": attachments,
+    }
