@@ -340,21 +340,30 @@
           </div>
         </div>
 
-        <!-- Step 3: Create Filter ("Has the words" + Create filter) -->
+        <!-- Step 3: Create Filter ("Has the words" + 1-Click Auto-Create or Manual) -->
+        {% set target_g_email = first_unverified_gmail.email if first_unverified_gmail else session.get('user_email', '') %}
         <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
-          <div class="flex items-center space-x-2">
-            <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-            <span class="font-bold text-slate-900 dark:text-white text-sm">Paste Query into "Has the words"</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
+              <span class="font-bold text-slate-900 dark:text-white text-sm">Create Your Gmail Contract Filter</span>
+            </div>
+            <button
+              type="button"
+              onclick="autoCreateGmailFilter('{{ target_g_email }}', 1, this)"
+              class="shrink-0 inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-sm transition"
+              title="Once Step 2 is confirmed, create the Gmail filter & verify in 1 click!">
+              <span>⚡ 1-Click Auto-Create Filter</span>
+            </button>
           </div>
           <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
-            In Gmail's top search bar, click the <strong>Search options (sliders icon)</strong> on the right &mdash; or open <a href="https://mail.google.com/mail/u/0/#settings/filters" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 font-bold underline">Filters Settings &nearr;</a> &rarr; <strong>Create a new filter</strong>.
-            Paste this query into <strong>"Has the words"</strong> <em>(leave From &amp; Subject blank)</em>:
+            Once Step 2 is confirmed, click <strong>⚡ 1-Click Auto-Create Filter</strong> above to finish Steps 3 &amp; 4 automatically &mdash; or set up manually by clicking the <strong>sliders icon</strong> in Gmail's search bar and pasting this query into <strong>"Has the words"</strong>:
           </p>
           <div class="space-y-1.5">
             <textarea id="ws-filter-keywords" readonly class="w-full h-14 text-[11px] font-mono bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 resize-none focus:outline-none">{{ search_query_string }}</textarea>
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                ⚠️ Click <strong>"Create filter"</strong> (next to blue Search &mdash; do not click Search!)
+                ⚠️ Manual setup: click <strong>"Create filter"</strong> (not blue Search!)
               </span>
               <button
                 type="button"
@@ -496,6 +505,14 @@
                 onclick="autoCreateOutlookRule('{{ rec.email }}', {{ idx }}, this)"
                 class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
                 <span>⚡ Auto-Create Rule</span>
+              </button>
+            {% elif (not is_ms_email) and ('@gmail.' in rec.email or '@googlemail.' in rec.email or rec.oauth_provider == 'google') and (not rec.forwarding_verified) %}
+              <button
+                type="button"
+                onclick="autoCreateGmailFilter('{{ rec.email }}', {{ idx }}, this)"
+                class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+                title="Once your forwarding address is confirmed in Gmail, create the filter in 1 click">
+                <span>⚡ Auto-Create Gmail Filter</span>
               </button>
             {% endif %}
 
@@ -818,6 +835,17 @@
       }
       if (reauthBox) reauthBox.classList.add('hidden');
     } else {
+      if (card) {
+        card.className = 'rounded-2xl border-2 p-5 transition space-y-4 border-rose-300 bg-rose-50/30 dark:border-rose-800/70 dark:bg-rose-950/20';
+      }
+      if (badge) {
+        badge.className = 'inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800';
+        badge.innerHTML = '<span>⚠️ Forwarding Not Active &middot; Setup Required</span>';
+      }
+      if (btn) {
+        btn.textContent = 'Verify Forwarding Setup';
+        btn.className = 'inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition';
+      }
       if (detail) {
         detail.className = 'text-xs text-rose-700 dark:text-rose-300 font-medium';
         detail.textContent = res.message || res.error || 'Forwarding rule not detected yet.';
@@ -826,6 +854,48 @@
         const em = card ? card.getAttribute('data-email') : '';
         reauthLink.href = `/auth/connect-member/${encodeURIComponent(res.needs_reauth_provider)}?workspace_id=${encodeURIComponent(WORKSPACE_ID)}&email=${encodeURIComponent(em)}&auto_create=1`;
         reauthBox.classList.remove('hidden');
+      }
+    }
+  }
+
+  async function autoCreateGmailFilter(email, idx, btnEl) {
+    const targetEmail = (email || '').trim().toLowerCase();
+    const origText = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Creating Gmail Filter...';
+    }
+    try {
+      const resp = await fetch(`/api/workspaces/${encodeURIComponent(WORKSPACE_ID)}/auto-create-gmail-filter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail })
+      });
+      const data = await resp.json();
+      if (data.needs_oauth && data.auth_url) {
+        window.location.href = data.auth_url;
+        return;
+      }
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = data.verified ? '<span>✓ Filter Active & Verified</span>' : origText;
+      }
+      let resolvedIdx = idx;
+      const cards = document.querySelectorAll('[id^="member-card-"]');
+      cards.forEach((cEl) => {
+        if ((cEl.getAttribute('data-email') || '').toLowerCase() === targetEmail) {
+          const parts = cEl.id.split('-');
+          resolvedIdx = parts[parts.length - 1];
+        }
+      });
+      applyCardResult(resolvedIdx, data);
+      if (typeof data.verified_count === 'number') {
+        updateGlobalGateState(data.verified_count, data.total_count, data.all_workspace_emails_verified);
+      }
+    } catch (err) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = origText;
       }
     }
   }

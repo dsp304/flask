@@ -78,8 +78,10 @@ from forwarding_service import (
     get_expected_forwarding_address,
     verify_workspace_member_forwarding,
     auto_create_microsoft_forwarding_rule,
+    auto_create_gmail_forwarding_filter,
     recheck_workspace_forwarding_rules,
     start_background_login_forwarding_check,
+    invalidate_workspace_forwarding_cache,
     process_inbound_forwarding_verification_or_confirmation,
 )
 from parser import parse_inbound_email, convert_raw_mime_to_payload
@@ -433,7 +435,12 @@ def auth_google():
     
     if google_client_id:
         redirect_uri = url_for("auth_callback", provider="google", _external=True)
-        scope = "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        scope = (
+            "openid email profile "
+            "https://www.googleapis.com/auth/gmail.readonly "
+            "https://www.googleapis.com/auth/gmail.settings.basic "
+            "https://www.googleapis.com/auth/calendar.events"
+        )
         login_hint = (request.args.get("login_hint") or "").strip()
         hint_param = f"&login_hint={urllib.parse.quote(login_hint)}" if login_hint else ""
         auth_url = (
@@ -548,7 +555,12 @@ def auth_connect_member(provider: str):
         if not google_client_id:
             flash("Google OAuth is not configured on this server.", "error")
             return redirect(url_for("workspace_email_setup", workspace_id=ws_id))
-        scope = "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        scope = (
+            "openid email profile "
+            "https://www.googleapis.com/auth/gmail.readonly "
+            "https://www.googleapis.com/auth/gmail.settings.basic "
+            "https://www.googleapis.com/auth/calendar.events"
+        )
         auth_url = (
             f"https://accounts.google.com/o/oauth2/v2/auth?"
             f"client_id={google_client_id}&"
@@ -687,7 +699,7 @@ def auth_callback(provider: str = "google"):
     email = email.strip().lower()
 
     scopes_str = (
-        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
+        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/calendar.events"
         if provider == "google"
         else "User.Read Mail.Read MailboxSettings.ReadWrite Calendars.ReadWrite"
     )
@@ -738,6 +750,18 @@ def auth_callback(provider: str = "google"):
             auto_res = auto_create_microsoft_forwarding_rule(target_ws_id, email, keywords=vert_kws)
             if auto_res.get("verified"):
                 flash(f"⚡ {auto_res.get('detail')}", "success")
+                return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
+
+        if provider == "google" and should_auto_create:
+            ws_vert = get_workspace_vertical(target_ws_id)
+            vert_kws = VERTICAL_CONFIGS.get(ws_vert, VERTICAL_CONFIGS["general_b2b"]).get("search_keywords", [])
+            q_str = format_search_query_string(vert_kws)
+            auto_res = auto_create_gmail_forwarding_filter(target_ws_id, email, query_string=q_str)
+            if auto_res.get("verified"):
+                flash(f"⚡ {auto_res.get('detail')}", "success")
+                return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
+            if auto_res.get("message"):
+                flash(auto_res.get("message"), "info")
                 return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
 
         ver_res = verify_workspace_member_forwarding(target_ws_id, email, force_live_check=True)
@@ -1040,6 +1064,13 @@ def workspace_email_setup(workspace_id: str):
     search_query_string = format_search_query_string(raw_kws)
     outlook_keywords_list = [kw.strip().strip('"') for kw in raw_kws if kw.strip()]
 
+    # Always run a fast live forwarding rule check when opening /email-setup so manually removed
+    # Gmail filters/addresses or Outlook rules are immediately reflected on screen
+    try:
+        recheck_workspace_forwarding_rules(clean_ws, max_cache_age_sec=2.0)
+    except Exception as recheck_err:
+        logger.warning(f"Live forwarding recheck notice on email-setup for {clean_ws}: {recheck_err}")
+
     member_records = get_workspace_member_forwarding_records(clean_ws)
     verified_count = sum(1 for r in member_records if r.get("forwarding_verified"))
     total_count = len(member_records)
@@ -1150,6 +1181,37 @@ def api_auto_create_outlook_rule(workspace_id: str):
     ws_vert = get_workspace_vertical(clean_ws)
     vert_kws = VERTICAL_CONFIGS.get(ws_vert, VERTICAL_CONFIGS["general_b2b"]).get("search_keywords", [])
     res = auto_create_microsoft_forwarding_rule(clean_ws, target_email, keywords=vert_kws)
+
+    updated_records = get_workspace_member_forwarding_records(clean_ws)
+    verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
+    total_count = len(updated_records)
+    res["verified_count"] = verified_count
+    res["total_count"] = total_count
+    res["all_workspace_emails_verified"] = total_count > 0 and verified_count == total_count
+    return jsonify(res), 200
+
+
+@app.route("/api/workspaces/<workspace_id>/auto-create-gmail-filter", methods=["POST"])
+def api_auto_create_gmail_filter(workspace_id: str):
+    """
+    1-Click API to automatically create the Gmail contract forwarding filter (`gmail.settings.basic`)
+    once the workspace forwarding address is confirmed in Gmail, and verify it immediately.
+    """
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"error": "Access denied"}), 403
+
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    target_email = (data.get("email") or user_email).strip().lower()
+
+    ws_vert = get_workspace_vertical(clean_ws)
+    vert_kws = VERTICAL_CONFIGS.get(ws_vert, VERTICAL_CONFIGS["general_b2b"]).get("search_keywords", [])
+    q_str = format_search_query_string(vert_kws)
+    res = auto_create_gmail_forwarding_filter(clean_ws, target_email, query_string=q_str)
 
     updated_records = get_workspace_member_forwarding_records(clean_ws)
     verified_count = sum(1 for r in updated_records if r.get("forwarding_verified"))
@@ -2283,6 +2345,10 @@ def refresh_workspace_data():
 
     if not is_sample_ws:
         deduplicate_existing_contracts()
+        invalidate_workspace_forwarding_cache(target_ws)
+        checked_ws = [w for w in (session.get("forwarding_checked_workspaces") or []) if w != target_ws.lower()]
+        session["forwarding_checked_workspaces"] = checked_ws
+        session.modified = True
         if user_email:
             try:
                 auto_setup_critical_contract_calendar_reminders(target_ws, primary_login_email=user_email)

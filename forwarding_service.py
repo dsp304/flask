@@ -164,7 +164,11 @@ def _authorized_json_request(
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 raw_resp = resp.read().decode("utf-8")
-                return resp.status, json.loads(raw_resp) if raw_resp else {}, ""
+                stripped = raw_resp.strip()
+                if not stripped:
+                    return resp.status, {}, ""
+                parsed = json.loads(stripped)
+                return resp.status, (parsed if isinstance(parsed, dict) else {"items": parsed}), ""
         except urllib.error.HTTPError as http_err:
             err_body = ""
             try:
@@ -178,6 +182,7 @@ def _authorized_json_request(
                     continue
             return http_err.code, None, err_body or str(http_err)
         except Exception as ex:
+            logger.warning(f"OAuth request parse/network error on {method} {url}: {ex}")
             return 0, None, str(ex)
     return 401, None, "Authentication failed"
 
@@ -201,15 +206,23 @@ def _verify_via_gmail_api(
     """Inspect Gmail Filters, Forwarding Addresses, Auto-Forwarding, and Sent Probes."""
     expected_addr = get_expected_forwarding_address(workspace_id)
     diagnostics: List[str] = []
+    is_gmail_consumer = email.endswith("@gmail.com") or email.endswith("@googlemail.com")
+    was_rule_verified = previous_method in (
+        "gmail_filter_verified",
+        "gmail_filter_auto_created",
+        "gmail_autoforward_verified",
+        "revoked_missing_rule",
+    )
 
     # Pre-check of forwardingAddresses status (pending vs accepted vs removed)
     fwd_status_map: Dict[str, str] = {}
-    st_code, fwd_data, _ = _authorized_json_get(
+    st_code, fwd_data, st_err = _authorized_json_get(
         "https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses",
         conn,
         workspace_id,
     )
-    if st_code == 200 and isinstance(fwd_data, dict):
+    st_ok = st_code in (200, 204)
+    if st_ok and isinstance(fwd_data, dict):
         for entry in fwd_data.get("forwardingAddresses") or []:
             f_em = (entry.get("forwardingEmail") or "").strip().lower()
             v_st = (entry.get("verificationStatus") or "").strip().lower()
@@ -222,37 +235,57 @@ def _verify_via_gmail_api(
         conn,
         workspace_id,
     )
-    if f_status == 200 and isinstance(filters_payload, dict):
+    f_ok = f_status in (200, 204)
+    logger.info(
+        f"Gmail forwarding check [{workspace_id}] {email}: "
+        f"fwd_addrs_http={st_code} (state={fwd_status_map.get(expected_addr)}), filters_http={f_status}"
+    )
+
+    # In Gmail, neither a filter nor auto-forwarding can deliver mail unless `expected_addr`
+    # is currently present in `forwardingAddresses` with verificationStatus == 'accepted'.
+    if st_ok and (is_gmail_consumer or was_rule_verified):
+        addr_state = fwd_status_map.get(expected_addr)
+        if addr_state == "pending":
+            return {
+                "verified": False,
+                "provider": "google",
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": False,
+                "message": (
+                    f"Forwarding address '{expected_addr}' was added in Gmail and is awaiting confirmation. "
+                    f"Click 'Approve Gmail Forwarding' in Step 2 and click Confirm on Google's page."
+                ),
+            }
+        if addr_state != "accepted":
+            return {
+                "verified": False,
+                "provider": "google",
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": True,
+                "message": (
+                    f"Forwarding address '{expected_addr}' was removed or is not configured in {email}'s Gmail Forwarding Settings. "
+                    f"Follow Steps 1–4 above to add & confirm '{expected_addr}' and create your contract filter."
+                ),
+            }
+
+    if f_ok and isinstance(filters_payload, dict):
         filters_list = filters_payload.get("filter") or []
         wrong_tag_found = False
         for flt in filters_list:
             action = flt.get("action") or {}
             forward_to = (action.get("forward") or "").strip().lower()
             if forward_to == expected_addr:
-                if st_code == 200:
-                    addr_state = fwd_status_map.get(expected_addr)
-                    if addr_state == "pending":
-                        return {
-                            "verified": False,
-                            "provider": "google",
-                            "authoritative_rule_missing": True,
-                            "clear_gmail_confirmation": False,
-                            "message": (
-                                f"Found your Gmail filter for {expected_addr}, but Gmail still lists that forwarding "
-                                f"address as awaiting confirmation. Click 'Approve Gmail Forwarding' in Step 2 and confirm on Google's page."
-                            ),
-                        }
-                    if addr_state != "accepted":
-                        return {
-                            "verified": False,
-                            "provider": "google",
-                            "authoritative_rule_missing": True,
-                            "clear_gmail_confirmation": True,
-                            "message": (
-                                f"Found a Gmail filter for {expected_addr}, but '{expected_addr}' was removed from Gmail Forwarding Settings. "
-                                f"Please re-add and confirm '{expected_addr}' in Step 1 & Step 2."
-                            ),
-                        }
+                if st_ok and fwd_status_map.get(expected_addr) != "accepted":
+                    return {
+                        "verified": False,
+                        "provider": "google",
+                        "authoritative_rule_missing": True,
+                        "clear_gmail_confirmation": (expected_addr not in fwd_status_map),
+                        "message": (
+                            f"Found a Gmail filter for {expected_addr}, but '{expected_addr}' is not confirmed in Gmail Forwarding Settings. "
+                            f"Please add and confirm '{expected_addr}' in Step 1 & Step 2."
+                        ),
+                    }
                 criteria = flt.get("criteria") or {}
                 crit_desc = criteria.get("query") or criteria.get("subject") or "contract filter"
                 return {
@@ -276,6 +309,18 @@ def _verify_via_gmail_api(
                 ),
             }
     elif f_status in (401, 403):
+        if is_gmail_consumer or was_rule_verified:
+            return {
+                "verified": False,
+                "provider": "google",
+                "needs_reauth": True,
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": False,
+                "message": (
+                    f"Google permission is required to verify whether Gmail forwarding rules are active in {email}. "
+                    f"Click 'Reconnect Google' on this card (or sign out and sign in with Google once) to verify your forwarding setup."
+                ),
+            }
         diagnostics.append("Google authorization needs to be refreshed to inspect Gmail filters.")
 
     # 2. Check Account-Wide Gmail Auto-Forwarding (`users.settings.autoForwarding`)
@@ -284,9 +329,9 @@ def _verify_via_gmail_api(
         conn,
         workspace_id,
     )
-    if af_status == 200 and isinstance(af_payload, dict):
+    if af_status in (200, 204) and isinstance(af_payload, dict):
         if af_payload.get("enabled") and (af_payload.get("emailAddress") or "").strip().lower() == expected_addr:
-            if st_code != 200 or fwd_status_map.get(expected_addr) == "accepted":
+            if (not st_ok) or fwd_status_map.get(expected_addr) == "accepted":
                 return {
                     "verified": True,
                     "provider": "google",
@@ -294,22 +339,15 @@ def _verify_via_gmail_api(
                     "detail": f"Verified active Gmail auto-forwarding to {expected_addr}.",
                 }
 
-    # If Gmail Settings API responded 200 OK, we know authoritatively whether a filter or auto-forwarding exists
-    if f_status == 200:
-        is_gmail_consumer = email.endswith("@gmail.com") or email.endswith("@googlemail.com")
-        was_rule_verified = previous_method in ("gmail_filter_verified", "gmail_autoforward_verified", "revoked_missing_rule")
+    # If Gmail Settings API responded 200/204 OK and neither a filter nor auto-forwarding is active, forwarding is off/removed
+    if f_ok:
         if is_gmail_consumer or was_rule_verified:
-            addr_state = fwd_status_map.get(expected_addr) if st_code == 200 else None
+            addr_state = fwd_status_map.get(expected_addr) if st_ok else None
             if addr_state == "accepted":
                 msg = (
-                    f"Forwarding address '{expected_addr}' is already confirmed in Gmail, "
-                    f"but no Gmail filter is forwarding contracts to it. Complete Step 3 & Step 4 above to create the filter, then click Verify."
-                )
-                clear_conf = False
-            elif addr_state == "pending":
-                msg = (
-                    f"Forwarding address '{expected_addr}' was added in Gmail and is awaiting confirmation. "
-                    f"Click 'Approve Gmail Forwarding' in Step 2, then create your filter in Step 3 & Step 4."
+                    f"Forwarding address '{expected_addr}' is confirmed in Gmail, "
+                    f"but your Gmail filter forwarding contracts to it was removed. "
+                    f"Click '⚡ Auto-Create Gmail Filter' in Step 3 (or recreate it manually) to restore forwarding!"
                 )
                 clear_conf = False
             else:
@@ -317,7 +355,7 @@ def _verify_via_gmail_api(
                     f"No active Gmail forwarding setup to '{expected_addr}' was found in {email}. "
                     f"Follow Steps 1–4 above to add & confirm '{expected_addr}' and create your contract filter."
                 )
-                clear_conf = (st_code == 200 and expected_addr not in fwd_status_map)
+                clear_conf = (st_ok and expected_addr not in fwd_status_map)
             return {
                 "verified": False,
                 "provider": "google",
@@ -902,6 +940,166 @@ def auto_create_microsoft_forwarding_rule(
         "success": False,
         "verified": False,
         "message": f"Could not auto-create rule (HTTP {w_status}). Please follow the 4-step visual guide above and click Verify.",
+    }
+
+
+def auto_create_gmail_forwarding_filter(
+    workspace_id: str,
+    email: str,
+    query_string: str,
+) -> Dict[str, Any]:
+    """
+    1-Click Gmail Contract Filter Provisioner (`gmail.settings.basic`):
+    Once the user has added & confirmed `contracts+<workspace_id>@termpatrol.com` in Gmail
+    Forwarding Settings (Steps 1–2), automatically creates the Gmail filter (`Has the words` ->
+    `Forward it to` + `Never send to Spam`) and marks the email verified immediately.
+    """
+    from db import (
+        get_oauth_connections_for_email,
+        mark_workspace_member_forwarding_verified,
+        is_workspace_forwarding_fully_verified,
+    )
+
+    clean_ws = (workspace_id or "").strip().lower()
+    clean_email = (email or "").strip().lower()
+    expected_addr = get_expected_forwarding_address(clean_ws)
+    reauth_url = f"/auth/connect-member/google?workspace_id={urllib.parse.quote(clean_ws)}&email={urllib.parse.quote(clean_email)}&auto_create=1"
+
+    oauth_conns = get_oauth_connections_for_email(clean_ws, clean_email)
+    g_conn = next((c for c in oauth_conns if (c.get("provider") or "").lower() == "google"), None)
+    if not g_conn:
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": f"Connect {clean_email} with Google to create your Gmail contract filter automatically.",
+        }
+
+    # 1. Confirm forwarding address is accepted in Gmail
+    st_code, fwd_data, _ = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses",
+        g_conn,
+        clean_ws,
+    )
+    if st_code in (401, 403):
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": "Google filter permission needed to create your Gmail filter automatically.",
+        }
+
+    fwd_status_map: Dict[str, str] = {}
+    if st_code in (200, 204) and isinstance(fwd_data, dict):
+        for entry in fwd_data.get("forwardingAddresses") or []:
+            f_em = (entry.get("forwardingEmail") or "").strip().lower()
+            v_st = (entry.get("verificationStatus") or "").strip().lower()
+            if f_em:
+                fwd_status_map[f_em] = v_st
+
+    addr_state = fwd_status_map.get(expected_addr)
+    if addr_state == "pending":
+        return {
+            "success": False,
+            "verified": False,
+            "message": (
+                f"Almost ready! '{expected_addr}' was added in Gmail and is awaiting confirmation. "
+                f"Click the green '🔑 Approve Gmail Forwarding ↗' button in Step 2 first, then click '⚡ Auto-Create Gmail Filter'!"
+            ),
+        }
+    if addr_state != "accepted":
+        return {
+            "success": False,
+            "verified": False,
+            "message": (
+                f"Complete Step 1 & Step 2 first: add '{expected_addr}' in Gmail Forwarding Settings and click Approve in Step 2. "
+                f"Once confirmed, click '⚡ Auto-Create Gmail Filter' to finish in 1 click!"
+            ),
+        }
+
+    # 2. Check if filter already exists so we never create duplicates
+    f_status, filters_payload, _ = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
+        g_conn,
+        clean_ws,
+    )
+    if f_status in (401, 403):
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": "Google filter permission needed to create your Gmail filter automatically.",
+        }
+
+    if f_status in (200, 204) and isinstance(filters_payload, dict):
+        for flt in filters_payload.get("filter") or []:
+            action = flt.get("action") or {}
+            if (action.get("forward") or "").strip().lower() == expected_addr:
+                detail_msg = f"Verified active Gmail filter forwarding contracts to {expected_addr}."
+                mark_workspace_member_forwarding_verified(
+                    workspace_id=clean_ws,
+                    email=clean_email,
+                    method="gmail_filter_verified",
+                    detail=detail_msg,
+                )
+                invalidate_workspace_forwarding_cache(clean_ws)
+                return {
+                    "success": True,
+                    "verified": True,
+                    "email": clean_email,
+                    "detail": detail_msg,
+                    "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
+                }
+
+    clean_query = (query_string or 'contract OR renewal OR "service agreement" OR invoice').strip()
+    c_status, _, c_err = _authorized_json_request(
+        "POST",
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
+        g_conn,
+        clean_ws,
+        body_obj={
+            "criteria": {"query": clean_query},
+            "action": {
+                "forward": expected_addr,
+                "removeLabelIds": ["SPAM"],
+            },
+        },
+    )
+
+    if c_status in (200, 201):
+        detail_msg = f"Automatically created & verified Gmail contract filter forwarding to {expected_addr}."
+        mark_workspace_member_forwarding_verified(
+            workspace_id=clean_ws,
+            email=clean_email,
+            method="gmail_filter_auto_created",
+            detail=detail_msg,
+        )
+        invalidate_workspace_forwarding_cache(clean_ws)
+        return {
+            "success": True,
+            "verified": True,
+            "email": clean_email,
+            "detail": detail_msg,
+            "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
+        }
+
+    if c_status in (401, 403):
+        return {
+            "success": False,
+            "verified": False,
+            "needs_oauth": True,
+            "auth_url": reauth_url,
+            "message": "Google filter permission needed to create your Gmail filter automatically.",
+        }
+
+    logger.warning(f"Auto-create Gmail filter returned {c_status}: {c_err}")
+    return {
+        "success": False,
+        "verified": False,
+        "message": f"Could not auto-create Gmail filter (HTTP {c_status}). Please follow Step 3 & Step 4 manually and click Verify.",
     }
 
 

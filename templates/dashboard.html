@@ -43,16 +43,21 @@
         <div class="pt-1 flex flex-wrap items-center gap-2.5">
           <!-- Email Forwarding Setup & Verification status button -->
           <a 
+            id="dashboard-forwarding-status-btn"
             href="/workspaces/{{ current_workspace.id }}/email-setup" 
-            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold {% if is_forwarding_verified %}bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800{% endif %} shadow-sm transition">
+            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold {% if run_bg_forwarding_check %}bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700{% elif is_forwarding_verified %}bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800{% endif %} shadow-sm transition">
             <svg class="w-3.5 h-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
-            {% if is_forwarding_verified %}
-              &check; Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})
-            {% else %}
-              ⚠️ Complete Email Forwarding Setup
-            {% endif %}
+            <span id="dashboard-forwarding-status-label">
+              {% if run_bg_forwarding_check %}
+                Verifying Email Forwarding...
+              {% elif is_forwarding_verified %}
+                &check; Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})
+              {% else %}
+                ⚠️ Complete Email Forwarding Setup
+              {% endif %}
+            </span>
           </a>
 
           <!-- Edit Workspace button -->
@@ -2360,6 +2365,13 @@
         const data = await resp.json();
         if (data && data.all_verified === false && data.redirect_url) {
           window.location.replace(data.redirect_url);
+          return;
+        }
+        const statusBtn = document.getElementById('dashboard-forwarding-status-btn');
+        const statusLbl = document.getElementById('dashboard-forwarding-status-label');
+        if (statusBtn && statusLbl && data && data.all_verified) {
+          statusBtn.className = 'inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-sm transition';
+          statusLbl.innerHTML = '&check; Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})';
         }
       } catch (e) {}
     })();
