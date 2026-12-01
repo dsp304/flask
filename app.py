@@ -64,6 +64,8 @@ from db import (
     set_workspace_plan,
     get_contract_history,
     cancel_contract,
+    reject_contract,
+    is_message_or_contract_rejected,
     get_cancelled_contracts,
     get_workspace_member_forwarding_records,
     is_workspace_forwarding_fully_verified,
@@ -106,7 +108,7 @@ except Exception as e:
 
 
 def format_search_query_string(keywords: list) -> str:
-    """Format keywords into a clean copy-pasteable Gmail/M365 search query."""
+    """Format keywords into a clean Gmail search query while excluding social and forum chatter."""
     terms = []
     for kw in keywords:
         clean = kw.strip()
@@ -114,7 +116,7 @@ def format_search_query_string(keywords: list) -> str:
             terms.append(f'"{clean}"')
         else:
             terms.append(clean)
-    return " OR ".join(terms)
+    return f"({' OR '.join(terms)}) -category:social -category:forums"
 
 
 def render_vertical_landing(vertical_id: str):
@@ -1454,6 +1456,66 @@ def approve_contract(contract_id: int):
     return redirect(url_for("dashboard", workspace_id=contract["workspace_id"]))
 
 
+@app.route("/contracts/<int:contract_id>/reject", methods=["POST"])
+def reject_contract_route(contract_id: int):
+    """
+    Reject a Needs-Review item after user confirms it is NOT a contract (e.g. marketing newsletter).
+    Keeps the rejected record in the database (`status = 'rejected'`) so future 24-month scans
+    and inbound forwards automatically skip it without asking the user again.
+    """
+    if request.args.get("demo") == "1":
+        if request.is_json:
+            return jsonify({"error": "Modifications are disabled in read-only demo mode."}), 403
+        flash("Action disabled: Rejections cannot be performed in read-only demo mode.", "error")
+        return redirect(url_for("demo_dashboard"))
+
+    user_email = session.get("user_email")
+    if not user_email:
+        if request.is_json:
+            return jsonify({"error": "Authentication required"}), 401
+        flash("Please sign in to manage review items.", "error")
+        return redirect(url_for("auth_login"))
+
+    contract = get_contract(contract_id)
+    if not contract:
+        if request.is_json:
+            return jsonify({"error": f"Item #{contract_id} not found"}), 404
+        flash(f"Item #{contract_id} not found.", "error")
+        return redirect(url_for("dashboard"))
+
+    ws_id = contract["workspace_id"]
+    if not can_user_access_workspace(user_email, ws_id):
+        if request.is_json:
+            return jsonify({"error": "Access denied to workspace"}), 403
+        flash("Access denied to this workspace.", "error")
+        return redirect(url_for("dashboard"))
+
+    payload = request.get_json(silent=True) or request.form.to_dict() or {}
+    reason = (payload.get("reason") or "Confirmed not a contract by user").strip()
+
+    ok = reject_contract(contract_id=contract_id, reason=reason, user_email=user_email)
+    if not ok:
+        if request.is_json:
+            return jsonify({"error": f"Failed to reject item #{contract_id}"}), 400
+        flash(f"Could not reject item #{contract_id}.", "error")
+        return redirect(url_for("dashboard", workspace_id=ws_id))
+
+    vendor_label = contract.get("vendor_name") or contract.get("email_subject") or f"Item #{contract_id}"
+    if request.is_json:
+        return jsonify({
+            "status": "rejected",
+            "contract_id": contract_id,
+            "workspace_id": ws_id,
+            "message": f"Rejected '{vendor_label}' as not a contract. Future 2-year scans will skip it automatically.",
+        }), 200
+
+    flash(
+        f"Rejected '{vendor_label}' as not a contract. It has been saved so future 2-year scans will skip it automatically.",
+        "info",
+    )
+    return redirect(url_for("dashboard", workspace_id=ws_id))
+
+
 # ---------------------------------------------------------------------------
 # Contract History & Cancellation Routes
 # ---------------------------------------------------------------------------
@@ -1997,6 +2059,19 @@ def inbound_email_webhook():
             "message": "Email contained no readable text body or supported attachments (PDF/DOCX)."
         }), 200
 
+    # 2c. Pre-check if this sender/subject was already rejected as a non-contract by the user
+    if is_message_or_contract_rejected(
+        workspace_id=workspace_id,
+        sender_email=parsed.get("sender_email"),
+        email_subject=parsed.get("subject"),
+    ):
+        logger.info(f"Auto-skipping previously rejected email in {workspace_id}: '{parsed.get('subject')}'")
+        return jsonify({
+            "status": "rejected_previously",
+            "message": "Email matches a previously rejected non-contract item and was skipped automatically.",
+            "workspace_id": workspace_id,
+        }), 200
+
     # 3. Retrieve workspace vertical
     vertical_id = get_workspace_vertical(workspace_id)
 
@@ -2030,9 +2105,38 @@ def inbound_email_webhook():
             "contract_title": extraction.contract_title,
         }), 200
 
-    # 7. Determine contract status
-    # Set status to 'needs_review' if confidence_score < 0.85 (or 'active' otherwise)
-    if not extraction.is_valid_contract_or_renewal:
+    # 6b. Check if this vendor/title/fingerprint was previously rejected as non-contract
+    if is_message_or_contract_rejected(
+        workspace_id=workspace_id,
+        sender_email=parsed.get("sender_email"),
+        email_subject=parsed.get("subject"),
+        fingerprint_hash=fingerprint_hash,
+        vendor_name=extraction.vendor_name,
+        contract_title=extraction.contract_title,
+    ):
+        logger.info(f"Auto-skipping previously rejected contract candidate '{extraction.vendor_name}' in {workspace_id}")
+        return jsonify({
+            "status": "rejected_previously",
+            "message": "Candidate matches a previously rejected non-contract item and was skipped automatically.",
+            "workspace_id": workspace_id,
+        }), 200
+
+    # 7. Determine contract status (exclude clear marketing/newsletters while preserving borderline contracts in review)
+    if not extraction.is_valid_contract_or_renewal and not extraction.is_cancellation_or_termination:
+        is_mktg = bool(getattr(extraction, "is_marketing_or_newsletter", False))
+        conf_val = extraction.confidence_score if extraction.confidence_score is not None else 0.0
+        if is_mktg or conf_val < 0.45:
+            logger.info(
+                f"Filtered out non-contract/marketing email in {workspace_id}: "
+                f"vendor='{extraction.vendor_name}', subject='{parsed.get('subject')}', confidence={conf_val}"
+            )
+            return jsonify({
+                "status": "skipped_non_contract",
+                "message": "Email evaluated as marketing/newsletter rather than a vendor contract.",
+                "workspace_id": workspace_id,
+                "vendor_name": extraction.vendor_name,
+                "confidence_score": conf_val,
+            }), 200
         status = "needs_review"
     elif extraction.confidence_score is not None and extraction.confidence_score < 0.85:
         status = "needs_review"

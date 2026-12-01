@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 import urllib.parse
@@ -1211,6 +1212,8 @@ def deduplicate_existing_contracts(workspace_id: Optional[str] = None) -> int:
             WHERE c1.id < c2.id 
               AND c1.workspace_id = c2.workspace_id 
               AND c1.workspace_id = :ws_id
+              AND c1.status != 'rejected'
+              AND c2.status != 'rejected'
               AND LOWER(TRIM(c1.vendor_name)) = LOWER(TRIM(c2.vendor_name));
         """)
         params = {"ws_id": workspace_id}
@@ -1220,6 +1223,8 @@ def deduplicate_existing_contracts(workspace_id: Optional[str] = None) -> int:
             INNER JOIN contracts c2 
             WHERE c1.id < c2.id 
               AND c1.workspace_id = c2.workspace_id 
+              AND c1.status != 'rejected'
+              AND c2.status != 'rejected'
               AND LOWER(TRIM(c1.vendor_name)) = LOWER(TRIM(c2.vendor_name));
         """)
         params = {}
@@ -1250,7 +1255,7 @@ def find_existing_contract_id(workspace_id: str, vendor_name: Optional[str], con
         SELECT id FROM contracts
         WHERE workspace_id = :workspace_id
           AND LOWER(TRIM(vendor_name)) = :vendor
-          AND status != 'cancelled'
+          AND status NOT IN ('cancelled', 'rejected')
         ORDER BY id DESC
         LIMIT 1
     """)
@@ -1368,6 +1373,10 @@ def get_contract_history(contract_id: int) -> List[Dict[str, Any]]:
                     item["badge_title"] = "Contract Cancelled"
                     item["badge_color"] = "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300"
                     item["icon"] = "🛑"
+                elif ev_type == "rejected":
+                    item["badge_title"] = "Rejected (Not a Contract)"
+                    item["badge_color"] = "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300"
+                    item["icon"] = "🚫"
                 elif ev_type == "created":
                     item["badge_title"] = "Initial Ingestion"
                     item["badge_color"] = "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-300"
@@ -1437,6 +1446,117 @@ def cancel_contract(
         return True
     except Exception as e:
         logger.error(f"Error cancelling contract #{contract_id}: {e}")
+        return False
+
+
+def _normalize_subject_for_match(subject: Optional[str]) -> str:
+    """Strip Fwd:/Fw:/Re: prefixes and normalize whitespace/case for deterministic email subject matching."""
+    if not subject:
+        return ""
+    s = str(subject).strip().lower()
+    while True:
+        updated = re.sub(r"^(fwd?|re)\s*:\s*", "", s, flags=re.IGNORECASE).strip()
+        if updated == s:
+            break
+        s = updated
+    return re.sub(r"\s+", " ", s)
+
+
+def is_message_or_contract_rejected(
+    workspace_id: str,
+    sender_email: Optional[str] = None,
+    email_subject: Optional[str] = None,
+    fingerprint_hash: Optional[str] = None,
+    vendor_name: Optional[str] = None,
+    contract_title: Optional[str] = None,
+) -> bool:
+    """
+    Check if an incoming or scanned email/contract matches any record previously rejected
+    by the user (`status = 'rejected'`) in this workspace so it is automatically skipped
+    without asking the user to review it again.
+    """
+    if not workspace_id:
+        return False
+    clean_ws = workspace_id.strip().lower()
+    norm_subj = _normalize_subject_for_match(email_subject)
+    clean_fp = (fingerprint_hash or "").strip()
+    clean_vendor = (vendor_name or "").strip().lower()
+    clean_title = (contract_title or "").strip().lower()
+
+    query = text("""
+        SELECT fingerprint_hash, sender_email, email_subject, vendor_name, contract_title
+        FROM contracts
+        WHERE workspace_id = :ws_id
+          AND status = 'rejected'
+    """)
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(query, {"ws_id": clean_ws}).mappings().all()
+        for r in rows:
+            if clean_fp and (r.get("fingerprint_hash") or "").strip() == clean_fp:
+                return True
+            row_subj = _normalize_subject_for_match(r.get("email_subject"))
+            if norm_subj and len(norm_subj) >= 6 and row_subj == norm_subj:
+                return True
+            row_vendor = (r.get("vendor_name") or "").strip().lower()
+            row_title = (r.get("contract_title") or "").strip().lower()
+            if clean_vendor and clean_title and row_vendor == clean_vendor and row_title == clean_title:
+                return True
+    except Exception as e:
+        logger.warning(f"Error checking rejected contracts for workspace {clean_ws}: {e}")
+    return False
+
+
+def reject_contract(
+    contract_id: int,
+    reason: str = "Confirmed not a contract by user",
+    user_email: Optional[str] = None,
+) -> bool:
+    """
+    Mark a review item as permanently REJECTED (`status = 'rejected'`) while keeping its record
+    in the database so future 24-month mailbox scans and forwards automatically skip it.
+    """
+    existing = get_contract(contract_id)
+    if not existing:
+        return False
+
+    ws_id = existing.get("workspace_id")
+    prev_status = existing.get("status")
+
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE contracts SET
+                    status = 'rejected',
+                    is_valid_contract_or_renewal = 0,
+                    calendar_reminder_set = 0,
+                    calendar_reminder_set_at = NULL,
+                    calendar_reminder_date = NULL,
+                    calendar_reminder_status = 'rejected',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {"id": contract_id})
+
+        record_contract_history(
+            contract_id=contract_id,
+            workspace_id=ws_id,
+            event_type="rejected",
+            previous_expiration_date=existing.get("expiration_or_renewal_date"),
+            new_expiration_date=None,
+            previous_cancellation_deadline=existing.get("calculated_cancellation_deadline"),
+            new_cancellation_deadline=None,
+            previous_spend=existing.get("annual_spend_estimate"),
+            new_spend=0.0,
+            previous_status=prev_status,
+            new_status="rejected",
+            event_summary=f"Rejected as non-contract: {reason}. Stored to prevent re-prompting on future scans.",
+            source_email_subject=existing.get("email_subject"),
+            source_sender_email=user_email or existing.get("sender_email"),
+        )
+        logger.info(f"Contract #{contract_id} ({existing.get('vendor_name')}) marked as 'rejected' in workspace {ws_id}.")
+        return True
+    except Exception as e:
+        logger.error(f"Error rejecting contract #{contract_id}: {e}")
         return False
 
 
@@ -1533,6 +1653,24 @@ def insert_contract(
     how_change = how_to_change_summary or data.get("how_to_change_summary")
     vendor = data.get("vendor_name")
     title = data.get("contract_title")
+
+    # Skip immediately if this email/contract was previously rejected by the user
+    if is_message_or_contract_rejected(
+        workspace_id=workspace_id,
+        sender_email=sender_email,
+        email_subject=email_subject,
+        fingerprint_hash=fingerprint_hash,
+        vendor_name=vendor,
+        contract_title=title,
+    ):
+        logger.info(f"Auto-skipping previously rejected non-contract '{title or email_subject}' in workspace {workspace_id}.")
+        return {
+            "id": None,
+            "workspace_id": workspace_id,
+            "fingerprint_hash": fingerprint_hash,
+            "status": "rejected",
+            "skipped_rejected": True,
+        }
 
     # Check for cancellation notice (trust Gemini's semantic judgment when available)
     if hasattr(extraction, "is_cancellation_or_termination"):
@@ -1949,8 +2087,8 @@ def get_dashboard_contracts(workspace_id: str) -> Tuple[List[Dict[str, Any]], Li
     needs_review_query = text("""
         SELECT * FROM contracts
         WHERE workspace_id = :workspace_id
-          AND status != 'cancelled'
-          AND (status = 'needs_review' OR (confidence_score < 0.85 AND status != 'active'))
+          AND status NOT IN ('cancelled', 'rejected')
+          AND (status = 'needs_review' OR (confidence_score < 0.85 AND status NOT IN ('active', 'cancelled', 'rejected')))
         ORDER BY created_at DESC
     """)
 
@@ -3823,6 +3961,12 @@ def perform_24_month_mailbox_scan(
 
             def _parse_and_extract(msg_payload: Dict[str, Any]):
                 parsed_m = parse_inbound_email(msg_payload)
+                if is_message_or_contract_rejected(
+                    workspace_id=workspace_id,
+                    sender_email=parsed_m.get("sender_email"),
+                    email_subject=parsed_m.get("subject"),
+                ):
+                    return (parsed_m, "REJECTED")
                 comb = parsed_m.get("combined_text", "").strip()
                 if not comb:
                     return (parsed_m, None)
@@ -3841,6 +3985,9 @@ def perform_24_month_mailbox_scan(
             for parsed_m, ext_m in extracted_pairs:
                 if ext_m is None:
                     continue
+                if ext_m == "REJECTED":
+                    duplicates_skipped += 1
+                    continue
                 if not ext_m.is_valid_contract_or_renewal and not ext_m.is_cancellation_or_termination:
                     continue
 
@@ -3848,6 +3995,17 @@ def perform_24_month_mailbox_scan(
                 title_key = (ext_m.contract_title or parsed_m["subject"] or "untitled_contract").strip().lower()
                 exp_key = (ext_m.expiration_or_renewal_date or "").strip()
                 fp_hash = hashlib.sha256(f"{workspace_id}|{vendor_key}|{exp_key or title_key}".encode("utf-8")).hexdigest()
+
+                if is_message_or_contract_rejected(
+                    workspace_id=workspace_id,
+                    sender_email=parsed_m.get("sender_email"),
+                    email_subject=parsed_m.get("subject"),
+                    fingerprint_hash=fp_hash,
+                    vendor_name=ext_m.vendor_name,
+                    contract_title=ext_m.contract_title,
+                ):
+                    duplicates_skipped += 1
+                    continue
 
                 if check_duplicate_fingerprint(workspace_id, fp_hash):
                     duplicates_skipped += 1

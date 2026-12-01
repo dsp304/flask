@@ -142,7 +142,7 @@ INDUSTRY TRAPS TO PRIORITIZE:
         "search_keywords": [
             "renewal", "MSA", "master service agreement", "seat commitment",
             "circuit", "fiber", "telecom", "true-up", "annual commit",
-            "price increase", "auto-renew", "subscription"
+            "price increase", "auto-renew", "subscription agreement", "order form"
         ],
         "llm_domain_hints": """
 ACTIVE VERTICAL: MSPs & IT Agencies
@@ -238,8 +238,9 @@ INDUSTRY TRAPS TO PRIORITIZE:
             "Other Business Vendor",
         ],
         "search_keywords": [
-            "renewal", "auto-renew", "subscription", "service agreement",
-            "notice period", "cancellation", "price increase", "effective date"
+            "renewal", "auto-renew", "subscription agreement", "subscription renewal",
+            "service agreement", "order form", "notice period", "cancellation",
+            "price increase", "effective date"
         ],
         "llm_domain_hints": """
 ACTIVE VERTICAL: General Business

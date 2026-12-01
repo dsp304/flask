@@ -227,8 +227,8 @@
             {% endif %}
           </div>
 
-          <!-- Action: Open Review Modal Button & History -->
-          <div class="flex items-center space-x-2 pt-2 lg:pt-0">
+          <!-- Action: Open Review Modal, Reject Non-Contract & History -->
+          <div class="flex flex-wrap items-center gap-2 pt-2 lg:pt-0">
             <button 
               type="button"
               onclick="openReviewModal({{ contract.id }})" 
@@ -236,8 +236,17 @@
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
-              <span>Review & Approve</span>
+              <span>Review &amp; Approve</span>
             </button>
+            {% if not is_demo %}
+            <button
+              type="button"
+              onclick="openRejectConfirmModal({{ contract.id }})"
+              class="inline-flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-800 transition shadow-sm"
+              title="Confirm this email is not a contract and permanently exclude it">
+              <span>🚫 Reject</span>
+            </button>
+            {% endif %}
             <button 
               type="button" 
               onclick="openHistoryModal({{ contract.id }})" 
@@ -915,16 +924,29 @@
             </div>
 
             <!-- Form Actions -->
-            <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end space-x-3">
-              <button type="button" onclick="closeReviewModal()" class="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition">
-                Cancel
-              </button>
-              <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition flex items-center space-x-1.5">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>Approve & Set Active</span>
-              </button>
+            <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {% if not is_demo %}
+                <button
+                  type="button"
+                  id="modal-reject-btn"
+                  onclick="if(window.__currentReviewContractId){ closeReviewModal(); openRejectConfirmModal(window.__currentReviewContractId); }"
+                  class="hidden inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900 border border-rose-300 dark:border-rose-800 rounded-lg transition">
+                  <span>🚫 Reject (Not a Contract)</span>
+                </button>
+                {% endif %}
+              </div>
+              <div class="flex items-center space-x-3">
+                <button type="button" onclick="closeReviewModal()" class="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition">
+                  Cancel
+                </button>
+                <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition flex items-center space-x-1.5">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Approve &amp; Set Active</span>
+                </button>
+              </div>
             </div>
 
           </form>
@@ -932,6 +954,59 @@
 
       </div>
 
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- CONFIRM REJECT (NOT A CONTRACT) MODAL -->
+<!-- ========================================================================= -->
+<div id="reject-confirm-modal" class="fixed inset-0 z-50 overflow-y-auto hidden" aria-labelledby="reject-modal-title" role="dialog" aria-modal="true">
+  <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onclick="closeRejectConfirmModal()"></div>
+  <div class="flex min-h-full items-center justify-center p-4">
+    <div class="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+      <div class="flex items-start space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center text-lg shrink-0">
+          🚫
+        </div>
+        <div class="space-y-1">
+          <h3 id="reject-modal-title" class="text-base font-bold text-slate-900 dark:text-white">
+            Confirm: Not a Contract?
+          </h3>
+          <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            Please confirm that <strong id="reject-modal-vendor" class="text-slate-900 dark:text-white">this item</strong> is a marketing email or non-contract notice:
+          </p>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+        <div class="text-slate-500">Email Subject / Title:</div>
+        <div id="reject-modal-subject" class="font-medium text-slate-800 dark:text-slate-200 break-words">—</div>
+      </div>
+
+      <label class="flex items-start space-x-2.5 p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 cursor-pointer text-xs">
+        <input type="checkbox" id="reject-confirm-checkbox" onchange="document.getElementById('reject-submit-btn').disabled = !this.checked;" class="mt-0.5 rounded border-rose-300 text-rose-600 focus:ring-rose-500">
+        <span class="text-rose-900 dark:text-rose-200 leading-snug">
+          <strong>I confirm this is not a vendor contract.</strong> Keep it in the rejected list so future 2-year scans automatically skip it.
+        </span>
+      </label>
+
+      <form id="reject-contract-form" method="POST" action="" class="flex items-center justify-end space-x-2.5 pt-2">
+        <input type="hidden" name="reason" value="Confirmed not a contract (marketing/non-contract email)">
+        <button
+          type="button"
+          onclick="closeRejectConfirmModal()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Cancel
+        </button>
+        <button
+          type="submit"
+          id="reject-submit-btn"
+          disabled
+          class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm transition">
+          Reject Contract
+        </button>
+      </form>
     </div>
   </div>
 </div>
@@ -1817,6 +1892,16 @@
   function openReviewModal(contractId) {
     const item = contractsData.find(c => c.id === contractId);
     if (!item) return;
+    window.__currentReviewContractId = item.id;
+
+    const modalRejectBtn = document.getElementById('modal-reject-btn');
+    if (modalRejectBtn) {
+      if (item.status !== 'active' && item.status !== 'cancelled') {
+        modalRejectBtn.classList.remove('hidden');
+      } else {
+        modalRejectBtn.classList.add('hidden');
+      }
+    }
 
     // Set Form Action URL
     document.getElementById('approval-form').action = `/contracts/${item.id}/approve?workspace_id={{ current_workspace.id }}`;
@@ -1887,6 +1972,29 @@
 
   function closeReviewModal() {
     document.getElementById('review-modal').classList.add('hidden');
+  }
+
+  function openRejectConfirmModal(contractId) {
+    const item = contractsData.find(c => c.id === contractId);
+    const modal = document.getElementById('reject-confirm-modal');
+    const form = document.getElementById('reject-contract-form');
+    const vendorEl = document.getElementById('reject-modal-vendor');
+    const subjEl = document.getElementById('reject-modal-subject');
+    const chk = document.getElementById('reject-confirm-checkbox');
+    const submitBtn = document.getElementById('reject-submit-btn');
+    if (!modal || !form) return;
+
+    form.action = `/contracts/${contractId}/reject?workspace_id={{ current_workspace.id }}`;
+    if (vendorEl) vendorEl.textContent = (item && item.vendor_name) ? item.vendor_name : `Item #${contractId}`;
+    if (subjEl) subjEl.textContent = (item && (item.email_subject || item.contract_title)) ? (item.email_subject || item.contract_title) : '—';
+    if (chk) chk.checked = false;
+    if (submitBtn) submitBtn.disabled = true;
+    modal.classList.remove('hidden');
+  }
+
+  function closeRejectConfirmModal() {
+    const modal = document.getElementById('reject-confirm-modal');
+    if (modal) modal.classList.add('hidden');
   }
 
   function autoCalculateDeadline() {

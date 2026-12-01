@@ -268,6 +268,7 @@ def _verify_via_gmail_api(
                 ),
             }
 
+    matched_filter_desc: Optional[str] = None
     if f_ok and isinstance(filters_payload, dict):
         filters_list = filters_payload.get("filter") or []
         wrong_tag_found = False
@@ -286,18 +287,63 @@ def _verify_via_gmail_api(
                             f"Please add and confirm '{expected_addr}' in Step 1 & Step 2."
                         ),
                     }
+
+                # Ensure filter NEVER deletes ('TRASH') or archives ('INBOX' removal) original emails
+                add_lbls = [str(x).upper() for x in (action.get("addLabelIds") or [])]
+                rem_lbls = [str(x).upper() for x in (action.get("removeLabelIds") or [])]
+                if "TRASH" in add_lbls or "INBOX" in rem_lbls:
+                    safe_add = [lbl for lbl in (action.get("addLabelIds") or []) if str(lbl).upper() != "TRASH"]
+                    safe_rem = [lbl for lbl in (action.get("removeLabelIds") or []) if str(lbl).upper() != "INBOX"]
+                    if "SPAM" not in [str(x).upper() for x in safe_rem]:
+                        safe_rem.append("SPAM")
+                    repaired_action: Dict[str, Any] = {
+                        "forward": expected_addr,
+                        "removeLabelIds": safe_rem,
+                    }
+                    if safe_add:
+                        repaired_action["addLabelIds"] = safe_add
+                    repaired_criteria = flt.get("criteria") or {
+                        "query": '(contract OR renewal OR "service agreement" OR "subscription agreement" OR invoice) -category:social -category:forums'
+                    }
+                    rep_status, _, rep_err = _authorized_json_request(
+                        "POST",
+                        "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
+                        conn,
+                        workspace_id,
+                        body_obj={"criteria": repaired_criteria, "action": repaired_action},
+                    )
+                    if rep_status in (200, 201):
+                        if flt.get("id"):
+                            _authorized_json_request(
+                                "DELETE",
+                                f"https://gmail.googleapis.com/gmail/v1/users/me/settings/filters/{flt['id']}",
+                                conn,
+                                workspace_id,
+                            )
+                        logger.info(
+                            f"Auto-repaired destructive Gmail filter for {email} [{workspace_id}] so original emails remain in Inbox."
+                        )
+                    else:
+                        logger.warning(f"Could not auto-repair destructive Gmail filter ({rep_status}): {rep_err}")
+                        return {
+                            "verified": False,
+                            "provider": "google",
+                            "authoritative_rule_missing": True,
+                            "clear_gmail_confirmation": False,
+                            "message": (
+                                f"⚠️ Your Gmail filter for {expected_addr} had 'Delete it' or 'Skip the Inbox' checked, which removes original emails from your Inbox. "
+                                f"Click '⚡ Auto-Create Gmail Filter' in Step 3 to replace it so original emails stay in your Inbox!"
+                            ),
+                        }
+
                 criteria = flt.get("criteria") or {}
                 crit_desc = criteria.get("query") or criteria.get("subject") or "contract filter"
-                return {
-                    "verified": True,
-                    "provider": "google",
-                    "method": "gmail_filter_verified",
-                    "detail": f"Verified active Gmail filter ({str(crit_desc)[:80]}) forwarding to {expected_addr}.",
-                }
+                matched_filter_desc = str(crit_desc)[:80]
+                break
             if forward_to == "contracts@termpatrol.com":
                 wrong_tag_found = True
 
-        if wrong_tag_found:
+        if not matched_filter_desc and wrong_tag_found:
             return {
                 "verified": False,
                 "provider": "google",
@@ -324,20 +370,45 @@ def _verify_via_gmail_api(
         diagnostics.append("Google authorization needs to be refreshed to inspect Gmail filters.")
 
     # 2. Check Account-Wide Gmail Auto-Forwarding (`users.settings.autoForwarding`)
+    # Also ensure global auto-forwarding is NOT deleting ('trash') or archiving ('archive') original emails!
     af_status, af_payload, _ = _authorized_json_get(
         "https://gmail.googleapis.com/gmail/v1/users/me/settings/autoForwarding",
         conn,
         workspace_id,
     )
     if af_status in (200, 204) and isinstance(af_payload, dict):
-        if af_payload.get("enabled") and (af_payload.get("emailAddress") or "").strip().lower() == expected_addr:
+        af_enabled = bool(af_payload.get("enabled"))
+        af_addr = (af_payload.get("emailAddress") or "").strip().lower()
+        af_disp = (af_payload.get("disposition") or "").strip().lower()
+        if af_enabled and (af_addr == expected_addr or "termpatrol.com" in af_addr) and af_disp in ("trash", "archive"):
+            disp_label = "deleting (moving to Trash)" if af_disp == "trash" else "archiving out of your Inbox"
+            return {
+                "verified": False,
+                "provider": "google",
+                "authoritative_rule_missing": True,
+                "clear_gmail_confirmation": False,
+                "message": (
+                    f"⚠️ Gmail's global 'Forwarding and POP/IMAP' setting is currently {disp_label} your original emails! "
+                    f"Open Gmail Settings → See all settings → Forwarding and POP/IMAP, select '◉ Disable forwarding' "
+                    f"(or 'keep Gmail's copy in the Inbox'), click 'Save Changes' at the bottom of Gmail, then click Verify."
+                ),
+            }
+        if not matched_filter_desc and af_enabled and af_addr == expected_addr:
             if (not st_ok) or fwd_status_map.get(expected_addr) == "accepted":
                 return {
                     "verified": True,
                     "provider": "google",
                     "method": "gmail_autoforward_verified",
-                    "detail": f"Verified active Gmail auto-forwarding to {expected_addr}.",
+                    "detail": f"Verified active Gmail auto-forwarding to {expected_addr} (original emails kept in Inbox).",
                 }
+
+    if matched_filter_desc:
+        return {
+            "verified": True,
+            "provider": "google",
+            "method": "gmail_filter_verified",
+            "detail": f"Verified active Gmail filter ({matched_filter_desc}) forwarding to {expected_addr} (original emails kept in Inbox).",
+        }
 
     # If Gmail Settings API responded 200/204 OK and neither a filter nor auto-forwarding is active, forwarding is off/removed
     if f_ok:
@@ -456,11 +527,96 @@ def _verify_via_microsoft_graph(
                             f"Click '⚡ Auto-Create Rule' to fix it automatically, or enter each keyword as a separate tag."
                         ),
                     }
+
+                # Ensure rule NEVER deletes, moves, or redirects original emails out of user's Inbox
+                fwd_only_addrs = [
+                    (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                    for rec in ((actions.get("forwardTo") or []) + (actions.get("forwardAsAttachmentTo") or []))
+                    if isinstance(rec, dict)
+                ]
+                redir_only_addrs = [
+                    (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                    for rec in (actions.get("redirectTo") or [])
+                    if isinstance(rec, dict)
+                ]
+                deletes_or_moves = bool(
+                    actions.get("delete")
+                    or actions.get("permanentDelete")
+                    or actions.get("moveToFolder")
+                    or (expected_addr in redir_only_addrs and expected_addr not in fwd_only_addrs)
+                )
+                if deletes_or_moves:
+                    clean_fwd_action = {
+                        "forwardTo": [
+                            {
+                                "emailAddress": {
+                                    "name": "TermPatrol",
+                                    "address": expected_addr,
+                                }
+                            }
+                        ],
+                        "redirectTo": [],
+                        "delete": False,
+                        "permanentDelete": False,
+                        "stopProcessingRules": False,
+                    }
+                    repaired_ok = False
+                    if actions.get("moveToFolder"):
+                        rep_status, _, _ = _authorized_json_request(
+                            "POST",
+                            "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
+                            conn,
+                            workspace_id,
+                            body_obj={
+                                "displayName": rule_name,
+                                "sequence": 1,
+                                "isEnabled": True,
+                                "conditions": conds or {"bodyOrSubjectContains": ["contract", "renewal", "service agreement", "invoice"]},
+                                "actions": {
+                                    "forwardTo": clean_fwd_action["forwardTo"],
+                                    "stopProcessingRules": False,
+                                },
+                            },
+                        )
+                        if rep_status in (200, 201):
+                            repaired_ok = True
+                            if rule.get("id"):
+                                _authorized_json_request(
+                                    "DELETE",
+                                    f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{rule['id']}",
+                                    conn,
+                                    workspace_id,
+                                )
+                    elif rule.get("id"):
+                        rep_status, _, _ = _authorized_json_request(
+                            "PATCH",
+                            f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{rule['id']}",
+                            conn,
+                            workspace_id,
+                            body_obj={"actions": clean_fwd_action},
+                        )
+                        repaired_ok = rep_status in (200, 201)
+
+                    if repaired_ok:
+                        logger.info(
+                            f"Auto-repaired destructive Microsoft rule '{rule_name}' for {email} [{workspace_id}] so original emails remain in Inbox."
+                        )
+                    else:
+                        return {
+                            "verified": False,
+                            "provider": "microsoft",
+                            "authoritative_rule_missing": True,
+                            "message": (
+                                f"⚠️ Outlook rule '{rule_name}' is set to delete, move, or redirect original emails instead of keeping them in your Inbox. "
+                                f"Click '⚡ Auto-Create Rule' to fix it in 1 click so original emails stay in your Inbox!"
+                            ),
+                        }
+
                 return {
                     "verified": True,
                     "provider": "microsoft",
                     "method": "microsoft_rule_verified",
-                    "detail": f"Verified enabled Microsoft inbox rule '{rule_name}' forwarding to {expected_addr}.",
+                    "detail": f"Verified enabled Microsoft inbox rule '{rule_name}' forwarding to {expected_addr} (original emails kept in Inbox).",
                 }
             if "contracts@termpatrol.com" in target_addrs:
                 wrong_tag_found = True
@@ -800,16 +956,18 @@ def auto_create_microsoft_forwarding_rule(
             "message": f"Connect {clean_email} with Microsoft to create the forwarding rule automatically.",
         }
 
-    # Build clean individual keyword tags (strip quotes, exclude boolean OR)
-    base_terms = ["contract", "renewal", "auto-renew", "service agreement", "notice period", "cancellation", "invoice"]
+    # Build clean individual keyword tags (strip quotes, exclude boolean OR and overly broad bare 'subscription')
+    base_terms = ["contract", "renewal", "auto-renew", "service agreement", "subscription agreement", "notice period", "cancellation", "invoice"]
     if keywords:
         for kw in keywords:
             cleaned = str(kw or "").strip().strip('"').strip("'").lower()
+            if cleaned == "subscription":
+                cleaned = "subscription agreement"
             if cleaned and " or " not in cleaned and cleaned not in base_terms:
                 base_terms.append(cleaned)
     clean_keywords = base_terms[:10]
 
-    # 1. Inspect existing rules first so we never create duplicates and can repair broken rules
+    # 1. Inspect existing rules first so we never create duplicates and can repair broken/destructive rules
     r_status, rules_payload, _ = _authorized_json_get(
         "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
         ms_conn,
@@ -825,6 +983,7 @@ def auto_create_microsoft_forwarding_rule(
         }
 
     existing_rule_id = None
+    existing_rule_has_move = False
     if r_status == 200 and isinstance(rules_payload, dict):
         for rule in rules_payload.get("value") or []:
             actions = rule.get("actions") or {}
@@ -846,8 +1005,31 @@ def auto_create_microsoft_forwarding_rule(
                     + (conds.get("bodyContains") or [])
                 )
                 has_bad_or = any(isinstance(k, str) and " or " in k.lower() for k in kw_lists)
-                if rule.get("isEnabled") is not False and not has_bad_or and len(kw_lists) > 0:
-                    detail_msg = f"Verified active Outlook/Hotmail rule '{rule.get('displayName', 'TermPatrol')}' forwarding to {expected_addr}."
+                has_bare_sub = any(isinstance(k, str) and k.strip().lower() == "subscription" for k in kw_lists)
+                fwd_only = [
+                    (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                    for rec in ((actions.get("forwardTo") or []) + (actions.get("forwardAsAttachmentTo") or []))
+                    if isinstance(rec, dict)
+                ]
+                redir_only = [
+                    (rec.get("emailAddress", {}).get("address") or "").strip().lower()
+                    for rec in (actions.get("redirectTo") or [])
+                    if isinstance(rec, dict)
+                ]
+                deletes_original = bool(
+                    actions.get("delete")
+                    or actions.get("permanentDelete")
+                    or actions.get("moveToFolder")
+                    or (expected_addr in redir_only and expected_addr not in fwd_only)
+                )
+                if (
+                    rule.get("isEnabled") is not False
+                    and not has_bad_or
+                    and not has_bare_sub
+                    and not deletes_original
+                    and len(kw_lists) > 0
+                ):
+                    detail_msg = f"Verified active Outlook/Hotmail rule '{rule.get('displayName', 'TermPatrol')}' forwarding to {expected_addr} (original emails kept in Inbox)."
                     mark_workspace_member_forwarding_verified(
                         workspace_id=clean_ws,
                         email=clean_email,
@@ -863,6 +1045,7 @@ def auto_create_microsoft_forwarding_rule(
                         "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
                     }
                 existing_rule_id = rule.get("id")
+                existing_rule_has_move = bool(actions.get("moveToFolder"))
                 break
 
     rule_body = {
@@ -885,7 +1068,7 @@ def auto_create_microsoft_forwarding_rule(
         },
     }
 
-    if existing_rule_id:
+    if existing_rule_id and not existing_rule_has_move:
         w_status, _, w_err = _authorized_json_request(
             "PATCH",
             f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{existing_rule_id}",
@@ -894,7 +1077,13 @@ def auto_create_microsoft_forwarding_rule(
             body_obj={
                 "isEnabled": True,
                 "conditions": {"bodyOrSubjectContains": clean_keywords},
-                "actions": rule_body["actions"],
+                "actions": {
+                    "forwardTo": rule_body["actions"]["forwardTo"],
+                    "redirectTo": [],
+                    "delete": False,
+                    "permanentDelete": False,
+                    "stopProcessingRules": False,
+                },
             },
         )
     else:
@@ -905,6 +1094,13 @@ def auto_create_microsoft_forwarding_rule(
             clean_ws,
             body_obj=rule_body,
         )
+        if w_status in (200, 201) and existing_rule_id:
+            _authorized_json_request(
+                "DELETE",
+                f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{existing_rule_id}",
+                ms_conn,
+                clean_ws,
+            )
 
     if w_status in (200, 201):
         detail_msg = (
@@ -1019,7 +1215,21 @@ def auto_create_gmail_forwarding_filter(
             ),
         }
 
-    # 2. Check if filter already exists so we never create duplicates
+    # 2. Check global autoForwarding so we can warn if Gmail's 'delete/archive Gmail's copy' is enabled
+    af_status, af_payload, _ = _authorized_json_get(
+        "https://gmail.googleapis.com/gmail/v1/users/me/settings/autoForwarding",
+        g_conn,
+        clean_ws,
+    )
+    af_destructive_disp = ""
+    if af_status in (200, 204) and isinstance(af_payload, dict):
+        af_enabled = bool(af_payload.get("enabled"))
+        af_addr = (af_payload.get("emailAddress") or "").strip().lower()
+        af_disp = (af_payload.get("disposition") or "").strip().lower()
+        if af_enabled and (af_addr == expected_addr or "termpatrol.com" in af_addr) and af_disp in ("trash", "archive"):
+            af_destructive_disp = af_disp
+
+    # 3. Check if filter already exists (and replace any filter that deletes/archives originals or uses old bare 'subscription')
     f_status, filters_payload, _ = _authorized_json_get(
         "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
         g_conn,
@@ -1034,43 +1244,90 @@ def auto_create_gmail_forwarding_filter(
             "message": "Google filter permission needed to create your Gmail filter automatically.",
         }
 
+    stale_filter_ids: List[str] = []
+    has_clean_filter = False
     if f_status in (200, 204) and isinstance(filters_payload, dict):
         for flt in filters_payload.get("filter") or []:
             action = flt.get("action") or {}
             if (action.get("forward") or "").strip().lower() == expected_addr:
-                detail_msg = f"Verified active Gmail filter forwarding contracts to {expected_addr}."
-                mark_workspace_member_forwarding_verified(
-                    workspace_id=clean_ws,
-                    email=clean_email,
-                    method="gmail_filter_verified",
-                    detail=detail_msg,
-                )
-                invalidate_workspace_forwarding_cache(clean_ws)
-                return {
-                    "success": True,
-                    "verified": True,
-                    "email": clean_email,
-                    "detail": detail_msg,
-                    "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
-                }
+                add_lbls = [str(x).upper() for x in (action.get("addLabelIds") or [])]
+                rem_lbls = [str(x).upper() for x in (action.get("removeLabelIds") or [])]
+                q_existing = str((flt.get("criteria") or {}).get("query") or "").lower()
+                is_destructive = ("TRASH" in add_lbls) or ("INBOX" in rem_lbls)
+                has_legacy_bare_sub = ("subscription" in q_existing) and ("subscription agreement" not in q_existing)
+                if not is_destructive and not has_legacy_bare_sub and not has_clean_filter:
+                    has_clean_filter = True
+                elif flt.get("id"):
+                    stale_filter_ids.append(flt["id"])
 
-    clean_query = (query_string or 'contract OR renewal OR "service agreement" OR invoice').strip()
-    c_status, _, c_err = _authorized_json_request(
-        "POST",
-        "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
-        g_conn,
-        clean_ws,
-        body_obj={
-            "criteria": {"query": clean_query},
-            "action": {
-                "forward": expected_addr,
-                "removeLabelIds": ["SPAM"],
+    if has_clean_filter and not stale_filter_ids:
+        if af_destructive_disp:
+            disp_label = "deleting (moving to Trash)" if af_destructive_disp == "trash" else "archiving out of your Inbox"
+            return {
+                "success": False,
+                "verified": False,
+                "message": (
+                    f"Your Gmail contract filter is ready, but Gmail's global 'Forwarding and POP/IMAP' setting is {disp_label} original emails! "
+                    f"Open Gmail Settings → Forwarding and POP/IMAP, select '◉ Disable forwarding', click 'Save Changes' at the bottom of Gmail, then click Verify."
+                ),
+            }
+        detail_msg = f"Verified active Gmail filter forwarding contracts to {expected_addr} (original emails kept in Inbox)."
+        mark_workspace_member_forwarding_verified(
+            workspace_id=clean_ws,
+            email=clean_email,
+            method="gmail_filter_verified",
+            detail=detail_msg,
+        )
+        invalidate_workspace_forwarding_cache(clean_ws)
+        return {
+            "success": True,
+            "verified": True,
+            "email": clean_email,
+            "detail": detail_msg,
+            "all_workspace_emails_verified": is_workspace_forwarding_fully_verified(clean_ws),
+        }
+
+    clean_query = (
+        query_string
+        or '(contract OR renewal OR "service agreement" OR "subscription agreement" OR invoice) -category:social -category:forums'
+    ).strip()
+
+    if not has_clean_filter:
+        c_status, _, c_err = _authorized_json_request(
+            "POST",
+            "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters",
+            g_conn,
+            clean_ws,
+            body_obj={
+                "criteria": {"query": clean_query},
+                "action": {
+                    "forward": expected_addr,
+                    "removeLabelIds": ["SPAM"],
+                },
             },
-        },
-    )
+        )
+    else:
+        c_status, c_err = 200, ""
 
     if c_status in (200, 201):
-        detail_msg = f"Automatically created & verified Gmail contract filter forwarding to {expected_addr}."
+        for old_fid in stale_filter_ids:
+            _authorized_json_request(
+                "DELETE",
+                f"https://gmail.googleapis.com/gmail/v1/users/me/settings/filters/{old_fid}",
+                g_conn,
+                clean_ws,
+            )
+        if af_destructive_disp:
+            disp_label = "deleting (moving to Trash)" if af_destructive_disp == "trash" else "archiving out of your Inbox"
+            return {
+                "success": False,
+                "verified": False,
+                "message": (
+                    f"Created your clean Gmail contract filter, ONLY one step left: Gmail's global 'Forwarding and POP/IMAP' setting is {disp_label} original emails! "
+                    f"Open Gmail Settings → Forwarding and POP/IMAP, select '◉ Disable forwarding', click 'Save Changes' at the bottom of Gmail, then click Verify."
+                ),
+            }
+        detail_msg = f"Automatically created & verified Gmail contract filter forwarding to {expected_addr} (original emails kept in Inbox)."
         mark_workspace_member_forwarding_verified(
             workspace_id=clean_ws,
             email=clean_email,

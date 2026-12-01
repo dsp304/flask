@@ -41,6 +41,7 @@ from db import (
     get_workspace,
     get_workspace_vertical,
     check_duplicate_fingerprint,
+    is_message_or_contract_rejected,
     insert_contract,
     get_oauth_connection,
     create_ingestion_job,
@@ -483,8 +484,8 @@ class GoogleWorkspaceConnector:
             try:
                 import re
                 import urllib.parse
-                # Scope strictly to received Inbox messages (excluding Sent/Drafts/Trash)
-                q_full = f"in:inbox -in:drafts -in:trash {query_params['q'][:-1]} OR cancellation OR \"non-renewal\" OR agreement)"
+                # Scope strictly to received Inbox messages (excluding Sent/Drafts/Trash/Social/Forums)
+                q_full = f"in:inbox -in:drafts -in:trash -category:social -category:forums {query_params['q'][:-1]} OR cancellation OR \"non-renewal\" OR \"service agreement\")"
                 url = f"{query_params['endpoint']}?q={urllib.parse.quote_plus(q_full)}&maxResults=15"
                 req = urllib.request.Request(
                     url,
@@ -590,6 +591,13 @@ def ingest_normalized_message(workspace_id: str, normalized_payload: Dict[str, A
 
     if not combined_text:
         return {"status": "skipped", "message": "No readable text body or attachments found."}
+
+    if is_message_or_contract_rejected(
+        workspace_id=workspace_id,
+        sender_email=parsed.get("sender_email"),
+        email_subject=parsed.get("subject"),
+    ):
+        return {"status": "rejected_previously", "message": "Skipped previously rejected non-contract email."}
 
     # 2. Retrieve workspace vertical
     vertical_id = get_workspace_vertical(workspace_id)

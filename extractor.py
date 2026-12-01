@@ -23,7 +23,11 @@ def get_genai_client() -> genai.Client:
 
 class ContractExtractionResult(BaseModel):
     is_valid_contract_or_renewal: bool = Field(
-        description="True if actual vendor contract, lease, renewal notice, or COI. False if marketing spam or receipt."
+        description="True if this is an actual or partial vendor contract, order form, lease, active subscription renewal notice, invoice with contract terms, or COI. False if marketing newsletter, news article, promotional sales offer, or unrelated email."
+    )
+    is_marketing_or_newsletter: bool = Field(
+        default=False,
+        description="True ONLY if this is a promotional marketing email, news/media digest, cold sales pitch, webinar invite, or newsletter with NO active binding contract, order form, lease, COI, or renewal/cancellation terms."
     )
     vendor_name: str = Field(description="Normalized legal or common brand name of vendor.")
     contract_title: str = Field(description="Short descriptive title of agreement.")
@@ -105,8 +109,9 @@ STRICT RULES:
 1. NEVER GUESS DATES: If unstated, set date fields to null and lower confidence_score below 0.65.
 2. CALCULATE DEADLINES: Subtract notice_period_days from expiration_or_renewal_date accurately.
 3. HOW TO MAKE CHANGES: Extract specific instructions on how to make changes, amend, or terminate/cancel the contract (e.g., written notice via certified mail, notice address, designated email, notice window).
-4. CONFIDENCE SCORING: Score >= 0.85 only when vendor and dates are explicit.
+4. CONFIDENCE SCORING: Score >= 0.85 only when vendor and dates are explicit. If it IS a real vendor agreement, lease, order form, or renewal notice (even if some dates are missing or need human review), keep is_valid_contract_or_renewal=true and set confidence_score between 0.50 and 0.84 so it enters human review rather than being missed.
 5. CANCELLATION & NON-RENEWAL: Set is_cancellation_or_termination=true ONLY when this message is an actual notice confirming, declaring, or executing the cancellation, non-renewal, or termination of an agreement (e.g. "Confirmation of Cancellation", "Notice of Termination" ending service). Set is_cancellation_or_termination=false when this is an active contract, order form, or upcoming renewal reminder that merely explains how or when to submit cancellation notice before auto-renewal.
+6. EXCLUDE MARKETING & NEWSLETTERS: Set is_valid_contract_or_renewal=false and is_marketing_or_newsletter=true (with confidence_score <= 0.25) when the email is a promotional offer (e.g., "Subscribe now for $1/week", "Special discount offer"), news/media digest (e.g., Washington Post, Morningstar market commentary), webinar/event invite, or marketing newsletter with no existing agreement or renewal schedule. Never mark a genuine vendor contract, renewal notice, or order form as marketing merely because its footer has an unsubscribe link.
 
 {config['llm_domain_hints']}
 ALLOWED CATEGORIES: {config['categories']}
