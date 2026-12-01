@@ -1731,6 +1731,7 @@ def edit_workspace_settings(workspace_id: str):
 
     # If new email address was added, trigger transparent 24-month scan for the new email!
     if newly_added_emails:
+        invalidate_workspace_forwarding_cache(workspace_id)
         flash(f"Added authorized email(s): {', '.join(newly_added_emails)}. Scanning past 2 years of mailbox for contracts...", "info")
         return redirect(url_for(
             "dashboard",

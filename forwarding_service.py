@@ -264,7 +264,7 @@ def _verify_via_gmail_api(
                 "clear_gmail_confirmation": True,
                 "message": (
                     f"Forwarding address '{expected_addr}' was removed or is not configured in {email}'s Gmail Forwarding Settings. "
-                    f"Follow Steps 1–4 above to add & confirm '{expected_addr}' and create your contract filter."
+                    f"Follow Steps 1–3 above to add & confirm '{expected_addr}' and create your contract filter."
                 ),
             }
 
@@ -353,7 +353,7 @@ def _verify_via_gmail_api(
             else:
                 msg = (
                     f"No active Gmail forwarding setup to '{expected_addr}' was found in {email}. "
-                    f"Follow Steps 1–4 above to add & confirm '{expected_addr}' and create your contract filter."
+                    f"Follow Steps 1–3 above to add & confirm '{expected_addr}' and create your contract filter."
                 )
                 clear_conf = (st_ok and expected_addr not in fwd_status_map)
             return {
@@ -1099,7 +1099,7 @@ def auto_create_gmail_forwarding_filter(
     return {
         "success": False,
         "verified": False,
-        "message": f"Could not auto-create Gmail filter (HTTP {c_status}). Please follow Step 3 & Step 4 manually and click Verify.",
+        "message": f"Could not auto-create Gmail filter (HTTP {c_status}). Please paste the filter query manually in Step 3 and click Verify.",
     }
 
 
