@@ -1335,36 +1335,68 @@ def _distinctive_agreement_tokens(vendor_name: Optional[str], title: Optional[st
     return tokens
 
 
-def _are_contracts_same_agreement(
+def _score_same_agreement_match(
     vendor_name: Optional[str],
     existing_title: Optional[str],
     existing_subject: Optional[str],
+    existing_deadline: Optional[Any],
+    existing_status: Optional[str],
     new_title: Optional[str],
     new_subject: Optional[str] = None,
-) -> bool:
+    new_deadline: Optional[str] = None,
+) -> float:
     """
-    Determine whether an incoming contract for the same vendor refers to the SAME agreement
-    (e.g. a reminder, duplicate, or renewal of an existing contract) vs. a BRAND-NEW separate
-    contract/product from that same vendor.
+    Score whether an incoming contract for the same vendor refers to the SAME agreement (> 0)
+    vs. a BRAND-NEW separate contract/product from that vendor (-1.0).
+    Higher positive scores indicate a closer title/order/deadline match so multi-contract vendors
+    always target the exact intended contract row.
     """
     existing_codes = _extract_order_or_contract_codes(f"{existing_title or ''} {existing_subject or ''}")
     new_codes = _extract_order_or_contract_codes(f"{new_title or ''} {new_subject or ''}")
-    if existing_codes and new_codes:
-        return bool(existing_codes & new_codes)
+    if existing_codes and new_codes and not (existing_codes & new_codes):
+        return -1.0
+
+    norm_a = re.sub(r"\s+", " ", str(existing_title or "").strip().lower())
+    norm_b = re.sub(r"\s+", " ", str(new_title or "").strip().lower())
 
     tok_a = _distinctive_agreement_tokens(vendor_name, existing_title)
     tok_b = _distinctive_agreement_tokens(vendor_name, new_title)
+
+    same = False
+    jaccard = 0.0
+    if existing_codes and new_codes and (existing_codes & new_codes):
+        same = True
     if not tok_a or not tok_b:
-        return True
-    overlap = tok_a & tok_b
-    if not overlap:
-        return False
-    union = tok_a | tok_b
-    if (len(overlap) / len(union)) >= 0.34:
-        return True
-    if (tok_a <= tok_b and len(tok_b) <= len(tok_a) + 1) or (tok_b <= tok_a and len(tok_a) <= len(tok_b) + 1):
-        return True
-    return False
+        same = True
+        jaccard = 0.5
+    else:
+        overlap = tok_a & tok_b
+        if overlap:
+            union = tok_a | tok_b
+            jaccard = len(overlap) / len(union)
+            if jaccard >= 0.34:
+                same = True
+            elif (tok_a <= tok_b and len(tok_b) <= len(tok_a) + 1) or (tok_b <= tok_a and len(tok_a) <= len(tok_b) + 1):
+                same = True
+
+    if not same:
+        return -1.0
+
+    score = 10.0 + (jaccard * 80.0)
+    if norm_a and norm_b:
+        if norm_a == norm_b:
+            score += 100.0
+        elif (len(norm_a) >= 12 and norm_a in norm_b) or (len(norm_b) >= 12 and norm_b in norm_a):
+            score += 25.0
+    if existing_codes and new_codes and (existing_codes & new_codes):
+        score += 50.0
+    ex_dl = str(existing_deadline or "")[:10]
+    nw_dl = str(new_deadline or "")[:10]
+    if ex_dl and nw_dl and len(ex_dl) == 10 and ex_dl == nw_dl:
+        score += 60.0
+    if str(existing_status or "").lower() == "active":
+        score += 5.0
+    return score
 
 
 def find_existing_contract_id(
@@ -1372,11 +1404,12 @@ def find_existing_contract_id(
     vendor_name: Optional[str],
     contract_title: Optional[str] = None,
     email_subject: Optional[str] = None,
+    cancellation_deadline: Optional[str] = None,
 ) -> Optional[int]:
     """
-    Finds an existing contract id for the same vendor AND same/similar agreement in a workspace.
+    Finds the best-matching existing contract id for the same vendor AND same/similar agreement in a workspace.
     Allows multiple distinct contracts from the same vendor (different order IDs or distinct product lines)
-    to coexist independently while merging reminders/renewals of the same agreement.
+    to coexist independently while targeting the exact matching agreement on renewals and cancellations.
     """
     if not vendor_name or not str(vendor_name).strip():
         return None
@@ -1384,7 +1417,8 @@ def find_existing_contract_id(
     norm_vendor = _normalize_vendor_for_match(vendor_name)
 
     query = text("""
-        SELECT id, vendor_name, contract_title, email_subject, status FROM contracts
+        SELECT id, vendor_name, contract_title, email_subject, calculated_cancellation_deadline, status
+        FROM contracts
         WHERE workspace_id = :workspace_id
           AND status NOT IN ('cancelled', 'rejected')
         ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC
@@ -1399,16 +1433,23 @@ def find_existing_contract_id(
             if rv == clean_vendor or (norm_vendor and len(norm_vendor) >= 2 and _normalize_vendor_for_match(rv) == norm_vendor):
                 vendor_matches.append(r)
 
+        best_id: Optional[int] = None
+        best_score = -1.0
         for r in vendor_matches:
-            if _are_contracts_same_agreement(
+            sc = _score_same_agreement_match(
                 vendor_name=vendor_name,
                 existing_title=r.get("contract_title"),
                 existing_subject=r.get("email_subject"),
+                existing_deadline=r.get("calculated_cancellation_deadline"),
+                existing_status=r.get("status"),
                 new_title=contract_title,
                 new_subject=email_subject,
-            ):
-                return int(r["id"])
-        return None
+                new_deadline=cancellation_deadline,
+            )
+            if sc > best_score:
+                best_score = sc
+                best_id = int(r["id"])
+        return best_id if best_score > 0 else None
     except Exception as ex:
         logger.warning(f"Error checking existing contract for vendor {vendor_name}: {ex}")
         return None
@@ -1831,8 +1872,15 @@ def insert_contract(
     # -------------------------------------------------------------------------
     # Scenario A: Cancellation Notice Received
     # -------------------------------------------------------------------------
+    incoming_deadline_hint = sanitize_date_str(data.get("calculated_cancellation_deadline"))
     if is_canc:
-        existing_id = find_existing_contract_id(workspace_id, vendor, title, email_subject=email_subject)
+        existing_id = find_existing_contract_id(
+            workspace_id,
+            vendor,
+            title,
+            email_subject=email_subject,
+            cancellation_deadline=incoming_deadline_hint,
+        )
         reason = data.get("cancellation_reason") or "Contract cancellation notice received via email"
         if existing_id:
             cancel_contract(
@@ -1883,7 +1931,13 @@ def insert_contract(
     # -------------------------------------------------------------------------
     # Scenario B: Existing Active/Review Contract Exists -> Update & Log History
     # -------------------------------------------------------------------------
-    existing_id = find_existing_contract_id(workspace_id, vendor, title, email_subject=email_subject)
+    existing_id = find_existing_contract_id(
+        workspace_id,
+        vendor,
+        title,
+        email_subject=email_subject,
+        cancellation_deadline=incoming_deadline_hint,
+    )
     if existing_id:
         existing = get_contract(existing_id)
         if existing:
@@ -2514,8 +2568,10 @@ def approve_and_update_contract(contract_id: int, updates: Dict[str, Any]) -> bo
     }
 
     try:
+        rows_updated = 0
         with engine.begin() as conn:
             result = conn.execute(update_sql, params)
+            rows_updated = result.rowcount or 0
             deadline_changed = str(cancellation_deadline or "")[:10] != str(existing.get("calculated_cancellation_deadline") or "")[:10]
             if deadline_changed:
                 conn.execute(text("""
@@ -2526,34 +2582,35 @@ def approve_and_update_contract(contract_id: int, updates: Dict[str, Any]) -> bo
                         calendar_reminder_status = 'none'
                     WHERE id = :contract_id
                 """), {"contract_id": contract_id})
-            if result.rowcount > 0:
-                was_pending_review = (str(existing.get("status") or "").lower() != "active")
-                exp_changed = str(exp_date or "") != str(existing.get("expiration_or_renewal_date") or "")
-                spend_changed = spend_estimate != existing.get("annual_spend_estimate")
-                if was_pending_review or exp_changed or spend_changed:
-                    change_desc = []
-                    if was_pending_review:
-                        change_desc.append("Reviewed and approved by user; activated for renewal monitoring")
-                    if exp_changed:
-                        change_desc.append(f"Expiration updated to {exp_date}")
-                    if spend_changed:
-                        change_desc.append(f"Annual spend updated to ${spend_estimate:,.2f}" if spend_estimate else "Spend updated")
-                    record_contract_history(
-                        contract_id=contract_id,
-                        workspace_id=existing.get("workspace_id", ""),
-                        event_type="approved" if was_pending_review else "terms_update",
-                        previous_expiration_date=existing.get("expiration_or_renewal_date"),
-                        new_expiration_date=exp_date,
-                        previous_cancellation_deadline=existing.get("calculated_cancellation_deadline"),
-                        new_cancellation_deadline=cancellation_deadline,
-                        previous_spend=existing.get("annual_spend_estimate"),
-                        new_spend=spend_estimate,
-                        previous_status=existing.get("status"),
-                        new_status="active",
-                        event_summary="; ".join(change_desc),
-                    )
-                return True
-            return False
+
+        if rows_updated > 0:
+            was_pending_review = (str(existing.get("status") or "").lower() != "active")
+            exp_changed = str(exp_date or "") != str(existing.get("expiration_or_renewal_date") or "")
+            spend_changed = spend_estimate != existing.get("annual_spend_estimate")
+            if was_pending_review or exp_changed or spend_changed:
+                change_desc = []
+                if was_pending_review:
+                    change_desc.append("Reviewed and approved by user; activated for renewal monitoring")
+                if exp_changed:
+                    change_desc.append(f"Expiration updated to {exp_date}")
+                if spend_changed:
+                    change_desc.append(f"Annual spend updated to ${spend_estimate:,.2f}" if spend_estimate else "Spend updated")
+                record_contract_history(
+                    contract_id=contract_id,
+                    workspace_id=existing.get("workspace_id", ""),
+                    event_type="approved" if was_pending_review else "terms_update",
+                    previous_expiration_date=existing.get("expiration_or_renewal_date"),
+                    new_expiration_date=exp_date,
+                    previous_cancellation_deadline=existing.get("calculated_cancellation_deadline"),
+                    new_cancellation_deadline=cancellation_deadline,
+                    previous_spend=existing.get("annual_spend_estimate"),
+                    new_spend=spend_estimate,
+                    previous_status=existing.get("status"),
+                    new_status="active",
+                    event_summary="; ".join(change_desc),
+                )
+            return True
+        return False
     except Exception as e:
         logger.error(f"Error approving contract {contract_id}: {e}")
         return False
@@ -4155,14 +4212,38 @@ def perform_24_month_mailbox_scan(
             from parser import parse_inbound_email
             from extractor import extract_contract_from_text
 
-            # Pre-load already-active contracts indexed by normalized subject so rescanning
-            # already-approved emails skips redundant LLM calls and never re-queues them for review
+            # Pre-load already-active and already-cancelled contracts indexed by normalized subject so rescanning
+            # skips redundant LLM calls, never re-queues active contracts, and never resurrects cancelled ones
             existing_active_list, _ = get_dashboard_contracts(workspace_id)
             active_by_subject: Dict[str, Dict[str, Any]] = {}
             for act_c in existing_active_list:
                 ns = _normalize_subject_for_match(act_c.get("email_subject"))
                 if ns and len(ns) >= 8:
                     active_by_subject[ns] = act_c
+
+            cancelled_subjects = set()
+            try:
+                with engine.connect() as c_conn:
+                    c_rows = c_conn.execute(
+                        text("SELECT id, email_subject FROM contracts WHERE workspace_id = :ws AND status = 'cancelled'"),
+                        {"ws": workspace_id},
+                    ).mappings().all()
+                    c_ids = [int(r["id"]) for r in c_rows]
+                    for r in c_rows:
+                        cs = _normalize_subject_for_match(r.get("email_subject"))
+                        if cs and len(cs) >= 8:
+                            cancelled_subjects.add(cs)
+                    if c_ids:
+                        h_rows = c_conn.execute(
+                            text("SELECT source_email_subject FROM contract_history WHERE workspace_id = :ws AND event_type = 'cancellation'"),
+                            {"ws": workspace_id},
+                        ).mappings().all()
+                        for hr in h_rows:
+                            hs = _normalize_subject_for_match(hr.get("source_email_subject"))
+                            if hs and len(hs) >= 8:
+                                cancelled_subjects.add(hs)
+            except Exception:
+                pass
 
             def _parse_and_extract(msg_payload: Dict[str, Any]):
                 parsed_m = parse_inbound_email(msg_payload)
@@ -4173,6 +4254,8 @@ def perform_24_month_mailbox_scan(
                 ):
                     return (parsed_m, "REJECTED")
                 norm_subj = _normalize_subject_for_match(parsed_m.get("subject"))
+                if norm_subj and norm_subj in cancelled_subjects:
+                    return (parsed_m, "ALREADY_CANCELLED")
                 if norm_subj and norm_subj in active_by_subject:
                     return (parsed_m, ("ALREADY_ACTIVE", active_by_subject[norm_subj]))
                 comb = parsed_m.get("combined_text", "").strip()
@@ -4233,7 +4316,7 @@ def perform_24_month_mailbox_scan(
             for parsed_m, ext_m in extracted_pairs:
                 if ext_m is None:
                     continue
-                if ext_m == "REJECTED":
+                if ext_m in ("REJECTED", "ALREADY_CANCELLED"):
                     duplicates_skipped += 1
                     continue
                 if isinstance(ext_m, tuple) and ext_m[0] == "ALREADY_ACTIVE":

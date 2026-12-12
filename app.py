@@ -2085,12 +2085,16 @@ def inbound_email_webhook():
         logger.exception(f"Gemini extraction failed for workspace {workspace_id}")
         return jsonify({"error": f"LLM contract extraction failed: {str(e)}"}), 502
 
-    # 5. Compute deterministic SHA-256 fingerprint_hash (workspace_id, vendor_key, title_key)
-    # Deduplicates subsequent emails or reminders for the same vendor/agreement
+    # 5. Compute deterministic SHA-256 fingerprint_hash (workspace_id, vendor_key, title_key, lifecycle_disc)
+    # Includes expiration date or cancellation marker so future renewals and cancellation notices
+    # are never blocked by the original contract creation's fingerprint_hash!
+    from extractor import is_cancellation_message as _is_canc_msg
     vendor_key = (extraction.vendor_name or parsed["sender_email"] or "unknown_vendor").strip().lower()
     title_key = (extraction.contract_title or parsed["subject"] or "untitled_contract").strip().lower()
+    is_canc_flag = bool(getattr(extraction, "is_cancellation_or_termination", False)) or _is_canc_msg(parsed.get("subject", ""), "")
+    lifecycle_disc = f"cancel:{parsed.get('subject', '').strip().lower()}" if is_canc_flag else (extraction.expiration_or_renewal_date or "").strip()
 
-    fingerprint_raw = f"{workspace_id}|{vendor_key}|{title_key}"
+    fingerprint_raw = f"{workspace_id}|{vendor_key}|{title_key}|{lifecycle_disc}"
     fingerprint_hash = hashlib.sha256(fingerprint_raw.encode("utf-8")).hexdigest()
 
     # 6. Deduplication check against uq_workspace_fingerprint
