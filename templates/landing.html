@@ -1,85 +1,166 @@
 {% extends "base.html" %}
 
-{% block title %}TermPatrol · AI Contract Renewal & Procurement Risk Intelligence{% endblock %}
+{% block title %}TermPatrol · AI Powered Contract Tracker{% endblock %}
 
 {% block content %}
-<div class="space-y-10 sm:space-y-12 py-4 sm:py-8 max-w-5xl mx-auto">
+{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'general_b2b'] %}
+{% set preselect_on_load = (request.path != '/') %}
+<div class="space-y-10 sm:space-y-12 py-3 sm:py-6 max-w-5xl mx-auto">
 
   <!-- ========================================================================= -->
-  <!-- 1. HERO HEADER -->
+  <!-- 1. CLEAN HERO HEADER + TAGLINE -->
   <!-- ========================================================================= -->
-  <div class="text-center space-y-4">
-    <!-- Top Badge -->
-    <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/60 text-xs font-semibold text-indigo-700 dark:text-indigo-300 shadow-sm">
-      <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
-      <span>Contract Renewal Alerts</span>
-    </div>
-
-    <!-- Main Title -->
+  <div class="text-center space-y-2">
     <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white">
       TermPatrol
     </h1>
-
-    <p class="text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto">
-      Automatic contract renewal reminders for <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ vertical.display_name }}</span>.
+    <p class="text-base sm:text-xl font-medium text-indigo-600 dark:text-indigo-400 tracking-tight">
+      AI powered contract tracker
     </p>
   </div>
 
   <!-- ========================================================================= -->
-  <!-- 2. VERTICALS SELECTOR TABS -->
+  <!-- 2. INTERACTIVE VERTICAL LIGHTBOX CAROUSEL (SWIPE + SIDE ARROWS + SELECT) -->
   <!-- ========================================================================= -->
-  <div class="space-y-3">
-    <div class="text-center text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-      Select Your Vertical
+  <div class="space-y-4">
+    <div class="relative flex items-center justify-center gap-2 sm:gap-4">
+
+      <!-- Left Arrow Button (Beside Image on Desktop, Floating Edge on Mobile) -->
+      <button
+        type="button"
+        id="vertical-prev-btn"
+        onclick="stepVerticalSlide(-1)"
+        aria-label="Previous vertical"
+        class="z-20 shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+
+      <!-- Lightbox Viewport -->
+      <div
+        id="vertical-lightbox-frame"
+        tabindex="0"
+        role="region"
+        aria-label="Industry Vertical Lightbox"
+        class="relative w-full max-w-4xl overflow-hidden rounded-3xl border-2 border-slate-200/90 dark:border-slate-800 bg-slate-900 shadow-2xl select-none cursor-pointer group focus:outline-none focus:ring-2 focus:ring-indigo-500">
+
+        <!-- Horizontal Track -->
+        <div
+          id="vertical-slides-track"
+          class="flex transition-transform duration-500 ease-out will-change-transform">
+          {% for vid in vertical_order %}
+          {% set vcfg = all_verticals[vid] %}
+          <div
+            data-vertical-id="{{ vid }}"
+            onclick="handleSlideClick('{{ vid }}', {{ loop.index0 }})"
+            class="w-full shrink-0 relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
+            <img
+              src="{{ url_for('static', filename='images/verticals/' ~ vid ~ '.jpg') }}"
+              alt="{{ vcfg.display_name }}"
+              draggable="false"
+              class="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]" />
+
+            <!-- Subtle Top Counter Pill -->
+            <div class="absolute top-4 left-4 sm:top-5 sm:left-6 flex items-center space-x-2">
+              <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-950/65 text-white backdrop-blur-md border border-white/15">
+                {{ loop.index }} / {{ vertical_order|length }}
+              </span>
+            </div>
+
+            <!-- Selected Indicator Pill (Top Right) -->
+            <div
+              id="slide-selected-badge-{{ vid }}"
+              class="hidden absolute top-4 right-4 sm:top-5 sm:right-6 px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-500/95 text-white backdrop-blur-md shadow-md flex items-center space-x-1.5">
+              <span>&check;</span>
+              <span>Selected</span>
+            </div>
+
+            <!-- Rich Gradient Scrim & Caption Footer -->
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent pt-16 sm:pt-24 pb-5 sm:pb-7 px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+              <div class="space-y-1 text-left">
+                <h2 class="text-xl sm:text-3xl font-extrabold text-white tracking-tight drop-shadow-sm">
+                  {{ vcfg.display_name }}
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-200/95 font-medium">
+                  {{ vcfg.stat_label }}: <span class="text-emerald-400 font-extrabold">{{ vcfg.stat_metric }}</span>
+                </p>
+              </div>
+
+              <div class="shrink-0">
+                <span
+                  id="slide-action-pill-{{ vid }}"
+                  class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition">
+                  <span>See How You Save Money</span>
+                  <span>&rarr;</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Right Arrow Button (Beside Image on Desktop, Floating Edge on Mobile) -->
+      <button
+        type="button"
+        id="vertical-next-btn"
+        onclick="stepVerticalSlide(1)"
+        aria-label="Next vertical"
+        class="z-20 shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+
     </div>
-    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
-      <a 
-        href="/property-management" 
-        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center space-x-1.5 border {% if vertical_id == 'property_mgmt' %}bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20{% else %}bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800{% endif %}">
-        <span>🏢</span>
-        <span>Property Management</span>
-      </a>
-      <a 
-        href="/dental-clinics" 
-        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center space-x-1.5 border {% if vertical_id == 'dental_medical' %}bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20{% else %}bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800{% endif %}">
-        <span>🩺</span>
-        <span>Dental & Medical Clinics</span>
-      </a>
-      <a 
-        href="/msp" 
-        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center space-x-1.5 border {% if vertical_id == 'msp_it' %}bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20{% else %}bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800{% endif %}">
-        <span>💻</span>
-        <span>MSPs & IT Agencies</span>
-      </a>
-      <a 
-        href="/logistics" 
-        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center space-x-1.5 border {% if vertical_id == 'logistics_mfg' %}bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20{% else %}bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800{% endif %}">
-        <span>📦</span>
-        <span>Logistics & Manufacturing</span>
-      </a>
-      <a 
-        href="/" 
-        class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center space-x-1.5 border {% if vertical_id == 'general_b2b' %}bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20{% else %}bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800{% endif %}">
-        <span>🌐</span>
-        <span>General Business</span>
-      </a>
+
+    <!-- Pagination Dots + Subtle Hint -->
+    <div class="flex flex-col items-center space-y-2">
+      <div class="flex items-center justify-center space-x-2" role="tablist" aria-label="Vertical slides">
+        {% for vid in vertical_order %}
+        {% set vcfg = all_verticals[vid] %}
+        <button
+          type="button"
+          id="vertical-dot-{{ loop.index0 }}"
+          onclick="goToVerticalSlide({{ loop.index0 }}, true)"
+          title="{{ vcfg.display_name }}"
+          aria-label="{{ vcfg.display_name }}"
+          class="h-2.5 rounded-full transition-all duration-300 bg-slate-300 dark:bg-slate-700 hover:bg-indigo-400 w-2.5">
+        </button>
+        {% endfor %}
+      </div>
+      <p id="lightbox-helper-hint" class="text-xs text-slate-500 dark:text-slate-400 text-center">
+        Swipe or use the arrows to browse verticals &middot; Click an image to see how TermPatrol helps you save money
+      </p>
     </div>
   </div>
 
   <!-- ========================================================================= -->
-  <!-- 3. HOW TERMPATROL HELPS THIS VERTICAL -->
+  <!-- 3. HOW TERMPATROL HELPS THIS VERTICAL (REVEALED ON SELECTING A VERTICAL) -->
   <!-- ========================================================================= -->
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-6">
-    
+  <div
+    id="vertical-savings-panel"
+    class="{% if not preselect_on_load %}hidden {% endif %}bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900/80 rounded-3xl p-6 sm:p-10 shadow-lg space-y-6 transition-all duration-300">
+
     <!-- Tailored Headline & Subheadline -->
     <div class="space-y-3 text-center sm:text-left">
-      <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900">
-        <span>How TermPatrol Protects {{ vertical.display_name }}</span>
+      <div class="flex items-center justify-between gap-2">
+        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900">
+          <span id="savings-badge-title">How TermPatrol Protects {{ vertical.display_name }}</span>
+        </div>
+        <button
+          type="button"
+          onclick="closeVerticalSavingsPanel()"
+          title="Collapse details"
+          class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          &times;
+        </button>
       </div>
-      <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
+      <h2 id="savings-headline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
         {{ vertical.headline }}
       </h2>
-      <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+      <p id="savings-subheadline" class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
         {{ vertical.subheadline }}
       </p>
     </div>
@@ -88,10 +169,10 @@
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
       <!-- Metric -->
       <div class="space-y-0.5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div id="savings-stat-label" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {{ vertical.stat_label }}
         </div>
-        <div class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+        <div id="savings-stat-metric" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
           {{ vertical.stat_metric }}
         </div>
       </div>
@@ -101,14 +182,14 @@
         <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Why Proactive Monitoring Matters:
         </div>
-        <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed">
+        <p id="savings-roi-hook" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed">
           {{ vertical.roi_hook }}
         </p>
         <div class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center space-x-1.5 pt-1">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <span>Alerts sent <strong>{{ vertical.default_alert_lead_days }} days</strong> before notice cutoff</span>
+          <span>Alerts sent <strong id="savings-lead-days">{{ vertical.default_alert_lead_days }} days</strong> before notice cutoff</span>
         </div>
       </div>
     </div>
@@ -116,9 +197,9 @@
     <!-- Supported Vendor Categories -->
     <div class="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
       <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Contract & Vendor Categories Monitored Automatically:
+        Contract &amp; Vendor Categories Monitored Automatically:
       </div>
-      <div class="flex flex-wrap gap-1.5">
+      <div id="savings-categories-list" class="flex flex-wrap gap-1.5">
         {% for cat in vertical.categories %}
         <span class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-700">
           {{ cat }}
@@ -132,12 +213,13 @@
   <!-- ========================================================================= -->
   <!-- 4. PRIMARY CALLS TO ACTION -->
   <!-- ========================================================================= -->
-  <div class="text-center space-y-4 pt-2">
+  <div class="text-center space-y-4 pt-1">
     <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
       
       {% if not session.get('user_email') %}
       <!-- Start Free Contract Review -> OAuth Entry Endpoint -->
       <a 
+        id="primary-cta-login-link"
         href="/auth/login?vertical={{ vertical_id }}" 
         class="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/25 transition transform hover:-translate-y-0.5 flex items-center justify-center space-x-2">
         <span>Start Free Contract Review</span>
@@ -244,6 +326,7 @@
 
         <div class="pt-6">
           <a 
+            id="free-tier-login-link"
             href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" 
             class="w-full py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm text-center block text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 transition shadow-sm">
             Start Free Contract Review &rarr;
@@ -260,7 +343,7 @@
 
         <div class="space-y-4">
           <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Portfolio & Team Tier</div>
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Portfolio &amp; Team Tier</div>
             <h3 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">Pro Plan</h3>
             <p class="text-xs text-slate-500 mt-1">
               For commercial property managers, clinics, MSPs, and growing organizations.
@@ -279,7 +362,7 @@
           <ul class="space-y-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300">
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Unlimited Workspaces</strong> (Multi-property & multi-location)</span>
+              <span><strong>Unlimited Workspaces</strong> (Multi-property &amp; multi-location)</span>
             </li>
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
@@ -291,15 +374,15 @@
             </li>
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Custom 45, 60, & 90-Day Early Warning Deadlines</strong></span>
+              <span><strong>Custom 45, 60, &amp; 90-Day Early Warning Deadlines</strong></span>
             </li>
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Certified Mail Cancellation Instructions</strong> & Mail Address Verification</span>
+              <span><strong>Certified Mail Cancellation Instructions</strong> &amp; Mail Address Verification</span>
             </li>
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Certificate of Insurance (COI) Tracking</strong> & Policy Expirations</span>
+              <span><strong>Certificate of Insurance (COI) Tracking</strong> &amp; Policy Expirations</span>
             </li>
             <li class="flex items-start space-x-2.5">
               <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
@@ -310,6 +393,7 @@
 
         <div class="pt-6">
           <a 
+            id="pro-tier-login-link"
             href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}&plan=pro{% else %}?plan=pro{% endif %}" 
             class="w-full py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm text-center block text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-lg shadow-indigo-500/25">
             Get Started with Pro &rarr;
@@ -343,4 +427,233 @@
   </section>
 
 </div>
+
+<script>
+  (function() {
+    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'general_b2b'];
+    const VERTICAL_DATA = {
+      {% for vid in vertical_order %}
+      {% set v = all_verticals[vid] %}
+      {{ vid|tojson }}: {
+        id: {{ vid|tojson }},
+        display_name: {{ v.display_name|tojson }},
+        route_path: {{ v.route_path|tojson }},
+        headline: {{ v.headline|tojson }},
+        subheadline: {{ v.subheadline|tojson }},
+        stat_label: {{ v.stat_label|tojson }},
+        stat_metric: {{ v.stat_metric|tojson }},
+        roi_hook: {{ v.roi_hook|tojson }},
+        default_alert_lead_days: {{ v.default_alert_lead_days|tojson }},
+        categories: {{ v.categories|tojson }}
+      }{% if not loop.last %},{% endif %}
+      {% endfor %}
+    };
+
+    const initialVerticalId = {{ vertical_id|tojson }};
+    const preselectOnLoad = {{ preselect_on_load|tojson }};
+
+    let currentSlideIdx = 0;
+    if (preselectOnLoad && VERTICAL_ORDER.indexOf(initialVerticalId) !== -1) {
+      currentSlideIdx = VERTICAL_ORDER.indexOf(initialVerticalId);
+    }
+
+    let selectedVerticalId = preselectOnLoad ? VERTICAL_ORDER[currentSlideIdx] : null;
+    let suppressNextClick = false;
+
+    function updateAuthLinks(vid) {
+      const targetVid = vid || VERTICAL_ORDER[currentSlideIdx] || 'general_b2b';
+      const primaryLink = document.getElementById('primary-cta-login-link');
+      const freeLink = document.getElementById('free-tier-login-link');
+      const proLink = document.getElementById('pro-tier-login-link');
+      if (primaryLink) primaryLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}`;
+      if (freeLink) freeLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}`;
+      if (proLink) proLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}&plan=pro`;
+    }
+
+    function updateCarouselUI() {
+      const track = document.getElementById('vertical-slides-track');
+      if (track) {
+        track.style.transform = `translateX(-${currentSlideIdx * 100}%)`;
+      }
+
+      VERTICAL_ORDER.forEach((vid, idx) => {
+        const dot = document.getElementById(`vertical-dot-${idx}`);
+        if (dot) {
+          if (idx === currentSlideIdx) {
+            dot.className = 'h-2.5 rounded-full transition-all duration-300 bg-indigo-600 dark:bg-indigo-400 w-8';
+          } else {
+            dot.className = 'h-2.5 rounded-full transition-all duration-300 bg-slate-300 dark:bg-slate-700 hover:bg-indigo-400 w-2.5';
+          }
+        }
+
+        const selBadge = document.getElementById(`slide-selected-badge-${vid}`);
+        const actPill = document.getElementById(`slide-action-pill-${vid}`);
+        const isSelected = (selectedVerticalId === vid);
+        if (selBadge) {
+          selBadge.classList.toggle('hidden', !isSelected);
+        }
+        if (actPill) {
+          if (isSelected) {
+            actPill.className = 'inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500 text-white shadow-lg transition';
+            actPill.innerHTML = '<span>&check; Viewing Savings Below</span>';
+          } else {
+            actPill.className = 'inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition';
+            actPill.innerHTML = '<span>See How You Save Money</span><span>&rarr;</span>';
+          }
+        }
+      });
+
+      updateAuthLinks(selectedVerticalId || VERTICAL_ORDER[currentSlideIdx]);
+    }
+
+    function populateSavingsPanel(vid, shouldScroll) {
+      const data = VERTICAL_DATA[vid];
+      const panel = document.getElementById('vertical-savings-panel');
+      if (!data || !panel) return;
+
+      document.getElementById('savings-badge-title').textContent = `How TermPatrol Protects ${data.display_name}`;
+      document.getElementById('savings-headline').textContent = data.headline;
+      document.getElementById('savings-subheadline').textContent = data.subheadline;
+      document.getElementById('savings-stat-label').textContent = data.stat_label;
+      document.getElementById('savings-stat-metric').textContent = data.stat_metric;
+      document.getElementById('savings-roi-hook').textContent = data.roi_hook;
+      document.getElementById('savings-lead-days').textContent = `${data.default_alert_lead_days} days`;
+
+      const catContainer = document.getElementById('savings-categories-list');
+      if (catContainer) {
+        catContainer.innerHTML = '';
+        (data.categories || []).forEach(cat => {
+          const sp = document.createElement('span');
+          sp.className = 'text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-700';
+          sp.textContent = cat;
+          catContainer.appendChild(sp);
+        });
+      }
+
+      panel.classList.remove('hidden');
+
+      try {
+        if (data.route_path && window.location.pathname !== data.route_path) {
+          window.history.replaceState({ vertical: vid }, '', data.route_path);
+        }
+      } catch (e) {}
+
+      if (shouldScroll) {
+        setTimeout(() => {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 60);
+      }
+    }
+
+    window.closeVerticalSavingsPanel = function() {
+      selectedVerticalId = null;
+      const panel = document.getElementById('vertical-savings-panel');
+      if (panel) panel.classList.add('hidden');
+      updateCarouselUI();
+    };
+
+    window.goToVerticalSlide = function(newIdx, autoSelect) {
+      const count = VERTICAL_ORDER.length;
+      currentSlideIdx = ((newIdx % count) + count) % count;
+      const activeVid = VERTICAL_ORDER[currentSlideIdx];
+
+      if (autoSelect) {
+        selectedVerticalId = activeVid;
+        populateSavingsPanel(activeVid, true);
+      } else if (selectedVerticalId && selectedVerticalId !== activeVid) {
+        // Hide stale vertical details while browsing to a different slide until selected
+        selectedVerticalId = null;
+        const panel = document.getElementById('vertical-savings-panel');
+        if (panel) panel.classList.add('hidden');
+      }
+      updateCarouselUI();
+    };
+
+    window.stepVerticalSlide = function(delta) {
+      window.goToVerticalSlide(currentSlideIdx + delta, false);
+    };
+
+    window.handleSlideClick = function(vid, idx) {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      currentSlideIdx = idx;
+      if (selectedVerticalId === vid) {
+        // Toggle or keep open and scroll gently into view
+        populateSavingsPanel(vid, true);
+      } else {
+        selectedVerticalId = vid;
+        populateSavingsPanel(vid, true);
+      }
+      updateCarouselUI();
+    };
+
+    // Touch Swipe & Mouse Drag Support + Keyboard Navigation
+    document.addEventListener('DOMContentLoaded', function() {
+      updateCarouselUI();
+      if (selectedVerticalId) {
+        populateSavingsPanel(selectedVerticalId, false);
+      }
+
+      const frame = document.getElementById('vertical-lightbox-frame');
+      if (!frame) return;
+
+      let startX = 0;
+      let startY = 0;
+      let dragging = false;
+
+      frame.addEventListener('touchstart', function(e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        dragging = true;
+      }, { passive: true });
+
+      frame.addEventListener('touchend', function(e) {
+        if (!dragging || !e.changedTouches || e.changedTouches.length === 0) return;
+        dragging = false;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+          suppressNextClick = true;
+          window.stepVerticalSlide(dx < 0 ? 1 : -1);
+          setTimeout(() => { suppressNextClick = false; }, 250);
+        }
+      }, { passive: true });
+
+      frame.addEventListener('mousedown', function(e) {
+        startX = e.clientX;
+        startY = e.clientY;
+        dragging = true;
+      });
+
+      window.addEventListener('mouseup', function(e) {
+        if (!dragging) return;
+        dragging = false;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+          suppressNextClick = true;
+          window.stepVerticalSlide(dx < 0 ? 1 : -1);
+          setTimeout(() => { suppressNextClick = false; }, 250);
+        }
+      });
+
+      frame.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          window.stepVerticalSlide(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          window.stepVerticalSlide(1);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const vid = VERTICAL_ORDER[currentSlideIdx];
+          window.handleSlideClick(vid, currentSlideIdx);
+        }
+      });
+    });
+  })();
+</script>
 {% endblock %}
