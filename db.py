@@ -1228,8 +1228,9 @@ def get_workspace_vertical(workspace_id: str) -> str:
 
 def deduplicate_existing_contracts(workspace_id: Optional[str] = None) -> int:
     """
-    Purges duplicate contracts for the same workspace and vendor,
-    preserving active contracts over needs_review rows, or the latest record (highest id).
+    Purges exact duplicate contracts for the same workspace, vendor, and contract_title
+    (so distinct contracts/products from the same vendor are both preserved),
+    keeping active contracts over needs_review rows, or the latest record (highest id).
     """
     if workspace_id:
         sql = text("""
@@ -1240,6 +1241,7 @@ def deduplicate_existing_contracts(workspace_id: Optional[str] = None) -> int:
               AND c1.status NOT IN ('rejected', 'cancelled')
               AND c2.status NOT IN ('rejected', 'cancelled')
               AND LOWER(TRIM(c1.vendor_name)) = LOWER(TRIM(c2.vendor_name))
+              AND LOWER(TRIM(COALESCE(c1.contract_title, ''))) = LOWER(TRIM(COALESCE(c2.contract_title, '')))
               AND (
                   (c1.status != 'active' AND c2.status = 'active')
                   OR (c1.status = c2.status AND c1.id < c2.id)
@@ -1254,6 +1256,7 @@ def deduplicate_existing_contracts(workspace_id: Optional[str] = None) -> int:
               AND c1.status NOT IN ('rejected', 'cancelled')
               AND c2.status NOT IN ('rejected', 'cancelled')
               AND LOWER(TRIM(c1.vendor_name)) = LOWER(TRIM(c2.vendor_name))
+              AND LOWER(TRIM(COALESCE(c1.contract_title, ''))) = LOWER(TRIM(COALESCE(c2.contract_title, '')))
               AND (
                   (c1.status != 'active' AND c2.status = 'active')
                   OR (c1.status = c2.status AND c1.id < c2.id)
@@ -1287,11 +1290,93 @@ def _normalize_vendor_for_match(vendor_name: Optional[str]) -> str:
     return re.sub(r"\s+", " ", v).strip()
 
 
-def find_existing_contract_id(workspace_id: str, vendor_name: Optional[str], contract_title: Optional[str] = None) -> Optional[int]:
+_GENERIC_CONTRACT_STOPWORDS = {
+    "subscription", "subscriptions", "agreement", "agreements", "service", "services",
+    "master", "enterprise", "annual", "monthly", "renewal", "renewals", "notice",
+    "reminder", "schedule", "order", "form", "contract", "contracts", "executed",
+    "plan", "tier", "edition", "license", "licensing", "cloud", "platform", "suite",
+    "software", "system", "solutions", "solution", "commercial", "corporate",
+    "business", "account", "billing", "invoice", "amendment", "addendum", "terms",
+    "upcoming", "inc", "llc", "ltd", "corp", "the", "and", "for", "with", "from",
+    "of", "to", "in", "on", "by",
+}
+
+
+def _extract_order_or_contract_codes(text_str: Optional[str]) -> set:
+    """Extract normalized alphanumeric contract/order identifiers (e.g. 'cs-2026-8841', 'pd-2026-5519') while ignoring ISO dates."""
+    if not text_str:
+        return set()
+    s = str(text_str).lower()
+    codes = set()
+    for m in re.finditer(r"#([a-z]{1,8}-[a-z0-9\-]*\d[a-z0-9\-]*)", s):
+        codes.add(m.group(1).strip("-"))
+    for m in re.finditer(
+        r"\b(?:order|contract|agreement|acct|account|schedule)\s*(?:form|number|no\.?|id)?\s*#?\s*([a-z]{1,8}-[a-z0-9\-]*\d[a-z0-9\-]*)",
+        s,
+    ):
+        codes.add(m.group(1).strip("-"))
+    return codes
+
+
+def _distinctive_agreement_tokens(vendor_name: Optional[str], title: Optional[str]) -> set:
+    """Return distinctive product/module tokens from a contract title after removing vendor words and generic legal nouns."""
+    if not title:
+        return set()
+    vendor_tokens = set(_normalize_vendor_for_match(vendor_name).split())
+    cleaned = re.sub(r"#?[a-z]{1,8}-[a-z0-9\-]*\d[a-z0-9\-]*", " ", str(title).lower())
+    cleaned = re.sub(r"[^a-z0-9]+", " ", cleaned)
+    tokens = set()
+    for tok in cleaned.split():
+        if len(tok) < 2 or tok.isdigit():
+            continue
+        if tok in vendor_tokens or tok in _GENERIC_CONTRACT_STOPWORDS:
+            continue
+        tokens.add(tok)
+    return tokens
+
+
+def _are_contracts_same_agreement(
+    vendor_name: Optional[str],
+    existing_title: Optional[str],
+    existing_subject: Optional[str],
+    new_title: Optional[str],
+    new_subject: Optional[str] = None,
+) -> bool:
     """
-    Finds an existing contract id for a vendor in a workspace to prevent duplicate contracts.
-    Prefers active (approved) contracts first and normalizes legal suffixes ('Okta' == 'Okta, Inc.').
-    Cancelled and rejected contracts are excluded.
+    Determine whether an incoming contract for the same vendor refers to the SAME agreement
+    (e.g. a reminder, duplicate, or renewal of an existing contract) vs. a BRAND-NEW separate
+    contract/product from that same vendor.
+    """
+    existing_codes = _extract_order_or_contract_codes(f"{existing_title or ''} {existing_subject or ''}")
+    new_codes = _extract_order_or_contract_codes(f"{new_title or ''} {new_subject or ''}")
+    if existing_codes and new_codes:
+        return bool(existing_codes & new_codes)
+
+    tok_a = _distinctive_agreement_tokens(vendor_name, existing_title)
+    tok_b = _distinctive_agreement_tokens(vendor_name, new_title)
+    if not tok_a or not tok_b:
+        return True
+    overlap = tok_a & tok_b
+    if not overlap:
+        return False
+    union = tok_a | tok_b
+    if (len(overlap) / len(union)) >= 0.34:
+        return True
+    if (tok_a <= tok_b and len(tok_b) <= len(tok_a) + 1) or (tok_b <= tok_a and len(tok_a) <= len(tok_b) + 1):
+        return True
+    return False
+
+
+def find_existing_contract_id(
+    workspace_id: str,
+    vendor_name: Optional[str],
+    contract_title: Optional[str] = None,
+    email_subject: Optional[str] = None,
+) -> Optional[int]:
+    """
+    Finds an existing contract id for the same vendor AND same/similar agreement in a workspace.
+    Allows multiple distinct contracts from the same vendor (different order IDs or distinct product lines)
+    to coexist independently while merging reminders/renewals of the same agreement.
     """
     if not vendor_name or not str(vendor_name).strip():
         return None
@@ -1299,7 +1384,7 @@ def find_existing_contract_id(workspace_id: str, vendor_name: Optional[str], con
     norm_vendor = _normalize_vendor_for_match(vendor_name)
 
     query = text("""
-        SELECT id, vendor_name, status FROM contracts
+        SELECT id, vendor_name, contract_title, email_subject, status FROM contracts
         WHERE workspace_id = :workspace_id
           AND status NOT IN ('cancelled', 'rejected')
         ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC
@@ -1307,14 +1392,22 @@ def find_existing_contract_id(workspace_id: str, vendor_name: Optional[str], con
     try:
         with engine.connect() as conn:
             rows = conn.execute(query, {"workspace_id": workspace_id}).mappings().all()
+
+        vendor_matches = []
         for r in rows:
             rv = str(r.get("vendor_name") or "").strip().lower()
-            if rv == clean_vendor:
+            if rv == clean_vendor or (norm_vendor and len(norm_vendor) >= 2 and _normalize_vendor_for_match(rv) == norm_vendor):
+                vendor_matches.append(r)
+
+        for r in vendor_matches:
+            if _are_contracts_same_agreement(
+                vendor_name=vendor_name,
+                existing_title=r.get("contract_title"),
+                existing_subject=r.get("email_subject"),
+                new_title=contract_title,
+                new_subject=email_subject,
+            ):
                 return int(r["id"])
-        if norm_vendor and len(norm_vendor) >= 2:
-            for r in rows:
-                if _normalize_vendor_for_match(r.get("vendor_name")) == norm_vendor:
-                    return int(r["id"])
         return None
     except Exception as ex:
         logger.warning(f"Error checking existing contract for vendor {vendor_name}: {ex}")
@@ -1739,7 +1832,7 @@ def insert_contract(
     # Scenario A: Cancellation Notice Received
     # -------------------------------------------------------------------------
     if is_canc:
-        existing_id = find_existing_contract_id(workspace_id, vendor, title)
+        existing_id = find_existing_contract_id(workspace_id, vendor, title, email_subject=email_subject)
         reason = data.get("cancellation_reason") or "Contract cancellation notice received via email"
         if existing_id:
             cancel_contract(
@@ -1790,7 +1883,7 @@ def insert_contract(
     # -------------------------------------------------------------------------
     # Scenario B: Existing Active/Review Contract Exists -> Update & Log History
     # -------------------------------------------------------------------------
-    existing_id = find_existing_contract_id(workspace_id, vendor, title)
+    existing_id = find_existing_contract_id(workspace_id, vendor, title, email_subject=email_subject)
     if existing_id:
         existing = get_contract(existing_id)
         if existing:
@@ -4168,7 +4261,12 @@ def perform_24_month_mailbox_scan(
 
                 if check_duplicate_fingerprint(workspace_id, fp_hash):
                     duplicates_skipped += 1
-                    existing_dup_id = find_existing_contract_id(workspace_id, ext_m.vendor_name, ext_m.contract_title)
+                    existing_dup_id = find_existing_contract_id(
+                        workspace_id,
+                        ext_m.vendor_name,
+                        ext_m.contract_title,
+                        email_subject=parsed_m.get("subject"),
+                    )
                     if existing_dup_id:
                         existing_dup = get_contract(existing_dup_id)
                         if existing_dup:
