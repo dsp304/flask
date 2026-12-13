@@ -5,114 +5,97 @@
 {% block content %}
 {% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'general_b2b'] %}
 {% set preselect_on_load = (request.path != '/') %}
-<div class="space-y-10 sm:space-y-12 py-3 sm:py-6 max-w-5xl mx-auto">
+<div class="space-y-8 sm:space-y-10 py-2 sm:py-4 max-w-5xl mx-auto">
 
   <!-- ========================================================================= -->
-  <!-- 1. CLEAN HERO HEADER + TAGLINE -->
-  <!-- ========================================================================= -->
-  <div class="text-center space-y-2">
-    <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-      TermPatrol
-    </h1>
-    <p class="text-base sm:text-xl font-medium text-indigo-600 dark:text-indigo-400 tracking-tight">
-      AI powered contract tracker
-    </p>
-  </div>
-
-  <!-- ========================================================================= -->
-  <!-- 2. INTERACTIVE VERTICAL LIGHTBOX CAROUSEL (SWIPE + SIDE ARROWS + SELECT) -->
+  <!-- 1. INTERACTIVE VERTICAL LIGHTBOX CAROUSEL (FULL WIDTH + ARROWS ON IMAGE) -->
   <!-- ========================================================================= -->
   <div class="space-y-4">
-    <div class="relative flex items-center justify-center gap-2 sm:gap-4">
+    <div
+      id="vertical-lightbox-frame"
+      tabindex="0"
+      role="region"
+      aria-label="Industry Vertical Lightbox"
+      class="relative w-full overflow-hidden rounded-3xl border-2 border-slate-200/90 dark:border-slate-800 bg-slate-900 shadow-2xl select-none cursor-pointer group focus:outline-none focus:ring-2 focus:ring-indigo-500">
 
-      <!-- Left Arrow Button (Beside Image on Desktop, Floating Edge on Mobile) -->
+      <!-- Left Arrow Button Overlaid Directly on Left Edge of Image -->
       <button
         type="button"
         id="vertical-prev-btn"
-        onclick="stepVerticalSlide(-1)"
+        onclick="event.stopPropagation(); stepVerticalSlide(-1);"
         aria-label="Previous vertical"
-        class="z-20 shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        class="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-950/60 hover:bg-indigo-600 text-white backdrop-blur-md border border-white/25 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white">
         <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
 
-      <!-- Lightbox Viewport -->
-      <div
-        id="vertical-lightbox-frame"
-        tabindex="0"
-        role="region"
-        aria-label="Industry Vertical Lightbox"
-        class="relative w-full max-w-4xl overflow-hidden rounded-3xl border-2 border-slate-200/90 dark:border-slate-800 bg-slate-900 shadow-2xl select-none cursor-pointer group focus:outline-none focus:ring-2 focus:ring-indigo-500">
-
-        <!-- Horizontal Track -->
-        <div
-          id="vertical-slides-track"
-          class="flex transition-transform duration-500 ease-out will-change-transform">
-          {% for vid in vertical_order %}
-          {% set vcfg = all_verticals[vid] %}
-          <div
-            data-vertical-id="{{ vid }}"
-            onclick="handleSlideClick('{{ vid }}', {{ loop.index0 }})"
-            class="w-full shrink-0 relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
-            <img
-              src="{{ url_for('static', filename='images/verticals/' ~ vid ~ '.jpg') }}"
-              alt="{{ vcfg.display_name }}"
-              draggable="false"
-              class="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]" />
-
-            <!-- Subtle Top Counter Pill -->
-            <div class="absolute top-4 left-4 sm:top-5 sm:left-6 flex items-center space-x-2">
-              <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-950/65 text-white backdrop-blur-md border border-white/15">
-                {{ loop.index }} / {{ vertical_order|length }}
-              </span>
-            </div>
-
-            <!-- Selected Indicator Pill (Top Right) -->
-            <div
-              id="slide-selected-badge-{{ vid }}"
-              class="hidden absolute top-4 right-4 sm:top-5 sm:right-6 px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-500/95 text-white backdrop-blur-md shadow-md flex items-center space-x-1.5">
-              <span>&check;</span>
-              <span>Selected</span>
-            </div>
-
-            <!-- Rich Gradient Scrim & Caption Footer -->
-            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent pt-16 sm:pt-24 pb-5 sm:pb-7 px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-              <div class="space-y-1 text-left">
-                <h2 class="text-xl sm:text-3xl font-extrabold text-white tracking-tight drop-shadow-sm">
-                  {{ vcfg.display_name }}
-                </h2>
-                <p class="text-xs sm:text-sm text-slate-200/95 font-medium">
-                  {{ vcfg.stat_label }}: <span class="text-emerald-400 font-extrabold">{{ vcfg.stat_metric }}</span>
-                </p>
-              </div>
-
-              <div class="shrink-0">
-                <span
-                  id="slide-action-pill-{{ vid }}"
-                  class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition">
-                  <span>See How You Save Money</span>
-                  <span>&rarr;</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-
-      <!-- Right Arrow Button (Beside Image on Desktop, Floating Edge on Mobile) -->
+      <!-- Right Arrow Button Overlaid Directly on Right Edge of Image -->
       <button
         type="button"
         id="vertical-next-btn"
-        onclick="stepVerticalSlide(1)"
+        onclick="event.stopPropagation(); stepVerticalSlide(1);"
         aria-label="Next vertical"
-        class="z-20 shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        class="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-950/60 hover:bg-indigo-600 text-white backdrop-blur-md border border-white/25 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white">
         <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
         </svg>
       </button>
 
+      <!-- Horizontal Track -->
+      <div
+        id="vertical-slides-track"
+        class="flex transition-transform duration-500 ease-out will-change-transform">
+        {% for vid in vertical_order %}
+        {% set vcfg = all_verticals[vid] %}
+        <div
+          data-vertical-id="{{ vid }}"
+          onclick="handleSlideClick('{{ vid }}', {{ loop.index0 }})"
+          class="w-full shrink-0 relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
+          <img
+            src="{{ url_for('static', filename='images/verticals/' ~ vid ~ '.jpg') }}"
+            alt="{{ vcfg.display_name }}"
+            draggable="false"
+            class="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]" />
+
+          <!-- Subtle Top Counter Pill -->
+          <div class="absolute top-4 left-4 sm:top-5 sm:left-6 flex items-center space-x-2">
+            <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-950/65 text-white backdrop-blur-md border border-white/15">
+              {{ loop.index }} / {{ vertical_order|length }}
+            </span>
+          </div>
+
+          <!-- Selected Indicator Pill (Top Right) -->
+          <div
+            id="slide-selected-badge-{{ vid }}"
+            class="hidden absolute top-4 right-4 sm:top-5 sm:right-6 px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-500/95 text-white backdrop-blur-md shadow-md flex items-center space-x-1.5">
+            <span>&check;</span>
+            <span>Selected</span>
+          </div>
+
+          <!-- Rich Gradient Scrim & Caption Footer -->
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent pt-16 sm:pt-24 pb-5 sm:pb-7 px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <div class="space-y-1 text-left">
+              <h2 class="text-xl sm:text-3xl font-extrabold text-white tracking-tight drop-shadow-sm">
+                {{ vcfg.display_name }}
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-200/95 font-medium">
+                {{ vcfg.stat_label }}: <span class="text-emerald-400 font-extrabold">{{ vcfg.stat_metric }}</span>
+              </p>
+            </div>
+
+            <div class="shrink-0">
+              <span
+                id="slide-action-pill-{{ vid }}"
+                class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition">
+                <span>See How You Save Money</span>
+                <span>&rarr;</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
     </div>
 
     <!-- Pagination Dots + Subtle Hint -->

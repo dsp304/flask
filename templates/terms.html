@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Terms of Use · TermPatrol{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-4 sm:py-8 space-y-8">
+
+  <!-- Header Card -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-3">
+    <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+      Service Agreement
+    </div>
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+      Terms of Use
+    </h1>
+    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+      Effective Date: January 1, 2026 &middot; Last Updated: December 12, 2026
+    </p>
+    <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed pt-2">
+      Welcome to TermPatrol. By accessing or using <strong>termpatrol.com</strong> and its contract tracking services (the "Service"), you agree to be bound by these Terms of Use ("Terms"). If you are using the Service on behalf of an organization, you represent that you have authority to bind that organization to these Terms.
+    </p>
+  </div>
+
+  <!-- Terms Sections -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">1. Description of Service &amp; No Legal Advice</h3>
+      <p>
+        TermPatrol provides AI-assisted extraction, organization, and deadline alerting for vendor agreements, leases, subscriptions, and renewal notices. Extracted contract metadata—including expiration dates, notice periods, calculated cancellation cutoffs, and modification summaries—is provided for operational convenience and informational purposes only and <strong>does not constitute legal, financial, or procurement advice</strong>. Users remain responsible for verifying final contract terms against original executed agreements before submitting formal notices to vendors.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">2. Accounts, Workspaces &amp; Authorized Emails</h3>
+      <ul class="list-disc pl-5 space-y-1.5">
+        <li>You may sign in using an authorized Google or Microsoft account and configure one or more workspaces according to your active subscription tier.</li>
+        <li>You are responsible for ensuring that you have authorization to connect any mailbox or forward contract correspondence associated with your workspace.</li>
+        <li>You agree to maintain the security of your connected Google and Microsoft accounts and promptly notify us of any unauthorized access.</li>
+      </ul>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">3. Plans, Billing &amp; Cancellation</h3>
+      <ul class="list-disc pl-5 space-y-1.5">
+        <li><strong>Starter Tier (Free Forever):</strong> Includes 1 workspace, 1 connected mailbox, a 24-month historical scan, and monitoring for up to 5 active contracts at $0/month.</li>
+        <li><strong>Pro Plan ($49/month):</strong> Includes unlimited workspaces, unlimited authorized team emails, unlimited monitored contracts, custom early-warning lead windows, and COI tracking.</li>
+        <li><strong>1-Click Plan Changes:</strong> Paid subscriptions are billed monthly in advance and can be downgraded or cancelled anytime from your workspace settings without early termination penalties.</li>
+      </ul>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">4. Acceptable Use</h3>
+      <p>
+        You agree not to misuse the Service, interfere with inbound email routing infrastructure, submit unlawful or malicious files, attempt unauthorized access to another organization's workspace, or reverse-engineer platform security controls.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">5. Intellectual Property &amp; Customer Data</h3>
+      <p>
+        You retain full ownership of all emails, contract documents, and business records processed through your workspace. TermPatrol retains all rights, title, and interest in the TermPatrol software, branding, extraction workflows, and user interface.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">6. Disclaimer of Warranties &amp; Limitation of Liability</h3>
+      <p>
+        THE SERVICE IS PROVIDED ON AN "AS IS" AND "AS AVAILABLE" BASIS WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, TERMPATROL SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, CONSEQUENTIAL, OR SPECIAL DAMAGES—INCLUDING MISSED VENDOR NOTICE WINDOWS OR AUTO-RENEWAL FEES—ARISING OUT OF OR RELATED TO YOUR USE OF THE SERVICE, NOR SHALL TERMPATROL'S AGGREGATE LIABILITY EXCEED THE FEES PAID BY YOU TO TERMPATROL IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
+      </p>
+    </section>
+
+    <section class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">7. Questions About These Terms</h3>
+      <p>
+        For questions regarding these Terms of Use or enterprise licensing, contact us at <a href="mailto:legal@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">legal@termpatrol.com</a> or visit our <a href="/contact" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Contact Us</a> page.
+      </p>
+    </section>
+
+  </div>
+</div>
+{% endblock %}

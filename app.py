@@ -398,6 +398,43 @@ def landing_logistics():
     return render_vertical_landing("logistics_mfg")
 
 
+@app.route("/privacy", methods=["GET"])
+def privacy_page():
+    """Privacy Policy page."""
+    return render_template("privacy.html", active_nav="privacy")
+
+
+@app.route("/terms", methods=["GET"])
+def terms_page():
+    """Terms of Use page."""
+    return render_template("terms.html", active_nav="terms")
+
+
+@app.route("/contact", methods=["GET", "POST"])
+def contact_page():
+    """Contact Us page with interactive inquiry submission."""
+    submitted = False
+    submitted_name = ""
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()
+        email = (request.form.get("email") or "").strip()
+        topic = (request.form.get("topic") or "General Inquiry").strip()
+        message = (request.form.get("message") or "").strip()
+        if not email or "@" not in email or not message:
+            flash("Please provide a valid email address and message so our team can follow up.", "error")
+        else:
+            logger.info(f"Contact inquiry received from {name or 'Visitor'} <{email}> [{topic}]: {message[:300]}")
+            submitted = True
+            submitted_name = name or email.split("@")[0]
+            flash("Thank you for reaching out! Our team has received your message and will respond within 1 business day.", "success")
+    return render_template(
+        "contact.html",
+        active_nav="contact",
+        submitted=submitted,
+        submitted_name=submitted_name,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Task 7 Authentication & Multi-Email Session Routes
 # ---------------------------------------------------------------------------
