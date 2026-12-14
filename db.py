@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import hashlib
 import logging
 import urllib.parse
 from datetime import datetime, date, timedelta
@@ -499,6 +500,12 @@ def init_db():
         except Exception as heal_ex:
             logger.warning(f"Approved contract status heal notice: {heal_ex}")
 
+        # 6. Ensure billing ledger, workspace billing terms, and contact inquiry tables exist
+        try:
+            ensure_billing_and_admin_tables()
+        except Exception as bill_ex:
+            logger.warning(f"Billing and admin table migration notice: {bill_ex}")
+
         logger.info("Database initialized successfully with utf8mb4 support, dynamic migrations, and contract deduplication.")
     except Exception as e:
         logger.error(f"Error during database initialization: {e}")
@@ -560,24 +567,69 @@ def get_workspace_plan(workspace_id: str) -> str:
     return "free"
 
 
-def set_workspace_plan(workspace_id: str, plan_tier: str = "pro") -> bool:
-    """Update workspace plan_tier ('free' or 'pro')."""
+def set_workspace_plan(
+    workspace_id: str,
+    plan_tier: str = "pro",
+    user_email: Optional[str] = None,
+    record_payment: bool = True,
+) -> bool:
+    """Update workspace plan_tier ('free' or 'pro') and record billing payment when upgrading to Pro."""
     if not workspace_id:
         return False
     clean_plan = "pro" if str(plan_tier).lower() == "pro" else "free"
+    prev_plan = get_workspace_plan(workspace_id)
+    custom_rate: Optional[float] = None
     try:
+        ensure_billing_and_admin_tables()
         with engine.begin() as conn:
-            try:
-                cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM workspaces")).fetchall()]
-                if "plan_tier" not in cols:
-                    conn.execute(text("ALTER TABLE workspaces ADD COLUMN plan_tier VARCHAR(32) NOT NULL DEFAULT 'free';"))
-            except Exception:
-                pass
-            conn.execute(text("UPDATE workspaces SET plan_tier = :plan, updated_at = CURRENT_TIMESTAMP WHERE id = :id"), {
-                "plan": clean_plan,
-                "id": workspace_id,
-            })
-            return True
+            row_cur = conn.execute(
+                text("SELECT custom_monthly_price, payment_method_summary FROM workspaces WHERE id = :id LIMIT 1"),
+                {"id": workspace_id},
+            ).mappings().first()
+            if row_cur and row_cur.get("custom_monthly_price") is not None:
+                try:
+                    custom_rate = float(row_cur["custom_monthly_price"])
+                except Exception:
+                    custom_rate = None
+
+            if clean_plan == "pro":
+                next_bill = (date.today() + timedelta(days=30)).strftime("%Y-%m-%d")
+                conn.execute(text("""
+                    UPDATE workspaces
+                    SET plan_tier = 'pro',
+                        billing_status = 'active',
+                        billing_cycle = COALESCE(NULLIF(billing_cycle, ''), 'monthly'),
+                        next_billing_date = COALESCE(next_billing_date, :next_bill),
+                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file (Pro Subscription)'),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id
+                """), {"id": workspace_id, "next_bill": next_bill})
+            else:
+                conn.execute(text("""
+                    UPDATE workspaces
+                    SET plan_tier = 'free',
+                        billing_status = 'active',
+                        next_billing_date = NULL,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id
+                """), {"id": workspace_id})
+
+        if clean_plan == "pro" and record_payment and prev_plan != "pro":
+            amt = custom_rate if custom_rate is not None else 49.00
+            today_d = date.today()
+            end_d = today_d + timedelta(days=30)
+            period_label = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+            record_billing_payment(
+                workspace_id=workspace_id,
+                user_email=user_email,
+                plan_tier="pro",
+                billing_period=period_label,
+                amount_usd=amt,
+                payment_status="paid",
+                payment_method="Card on file",
+                notes="Pro Plan monthly subscription upgrade",
+            )
+        return True
     except Exception as e:
         logger.error(f"Error setting workspace plan: {e}")
         return False
@@ -1119,16 +1171,37 @@ def get_workspace_emails(workspace_id: str) -> List[str]:
         return []
 
 
+SUPERUSER_ADMIN_EMAIL = "admin@termpatrol.com"
+
+
+def is_superuser_email(email: Optional[str]) -> bool:
+    """Return True if email belongs to the platform superuser (admin@termpatrol.com)."""
+    return bool(email and str(email).strip().lower() == SUPERUSER_ADMIN_EMAIL)
+
+
 def get_user_workspaces(email: str) -> List[Dict[str, Any]]:
     """
-    Retrieve workspaces that the given user email is authorized to access.
-    Joins workspaces and workspace_members on lowercase email.
-    Orders user-created/owned workspaces first, so the workspace associated
-    with their login email appears by default.
+    Fetch all workspaces that a given user email is authorized to access.
+    Superuser admin@termpatrol.com can view and support all workspaces across the system.
     """
     if not email:
         return []
     clean_email = email.strip().lower()
+    if is_superuser_email(clean_email):
+        all_q = text("""
+            SELECT w.id, w.name, w.vertical_id, w.default_notice_period_days, w.created_at, 'superuser' AS role
+            FROM workspaces w
+            ORDER BY
+                CASE WHEN w.id IN ('ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic', 'ws_default') THEN 1 ELSE 0 END,
+                w.created_at DESC
+        """)
+        try:
+            with engine.connect() as conn:
+                return [dict(r) for r in conn.execute(all_q).mappings().all()]
+        except Exception as e:
+            logger.error(f"Error fetching universal workspaces for superuser: {e}")
+            return []
+
     query = text("""
         SELECT DISTINCT w.id, w.name, w.vertical_id, w.default_notice_period_days, w.created_at, wm.role
         FROM workspaces w
@@ -1149,8 +1222,8 @@ def get_user_workspaces(email: str) -> List[Dict[str, Any]]:
             rows = conn.execute(query, {"email": clean_email}).mappings().all()
             workspaces = [dict(r) for r in rows]
 
-            # If user is admin/demo and ws_default isn't returned, ensure it is added
-            if clean_email in ("admin@termpatrol.com", "demo@termpatrol.com", "admin@contractwatchdog.com", "demo@contractwatchdog.com"):
+            # If user is demo and ws_default isn't returned, ensure it is added
+            if clean_email in ("demo@termpatrol.com", "admin@contractwatchdog.com", "demo@contractwatchdog.com"):
                 if not any(ws["id"] == "ws_default" for ws in workspaces):
                     default_ws = get_workspace("ws_default")
                     if default_ws:
@@ -1165,16 +1238,19 @@ def get_user_workspaces(email: str) -> List[Dict[str, Any]]:
 def can_user_access_workspace(email: str, workspace_id: str) -> bool:
     """
     Enforce multi-email workspace access control.
-    Returns True if the email is registered in workspace_members for workspace_id,
-    or if user is demo/admin on ws_default.
+    Returns True if email is superuser (admin@termpatrol.com), registered in workspace_members,
+    or demo user on ws_default.
     """
     if not email or not workspace_id:
         return False
     clean_email = email.strip().lower()
     clean_ws = workspace_id.strip().lower()
 
-    # Built-in demo/admin access for default workspace
-    if clean_ws == "ws_default" and clean_email in ("admin@termpatrol.com", "demo@termpatrol.com", "admin@contractwatchdog.com", "demo@contractwatchdog.com"):
+    if is_superuser_email(clean_email):
+        return True
+
+    # Built-in demo access for default workspace
+    if clean_ws == "ws_default" and clean_email in ("demo@termpatrol.com", "admin@contractwatchdog.com", "demo@contractwatchdog.com"):
         return True
 
     query = text("""
@@ -2300,7 +2376,7 @@ def _hydrate_contract_record(record: Dict[str, Any]) -> Dict[str, Any]:
     # Web calendar and .ics URLs
     try:
         from calendar_service import generate_web_calendar_links
-        cal_links = generate_web_calendar_links(item, rem_target_email or "alerts@termpatrol.com")
+        cal_links = generate_web_calendar_links(item, rem_target_email or "support@termpatrol.com")
         item["google_calendar_url"] = cal_links.get("google")
         item["outlook_calendar_url"] = cal_links.get("outlook")
         item["ics_url"] = cal_links.get("ics")
@@ -4884,3 +4960,974 @@ def perform_24_month_mailbox_scan(
     }
 
 
+
+
+# ===========================================================================
+# Billing Ledger, Contact Inquiries & Superuser Admin Support Helpers
+# ===========================================================================
+_BILLING_ADMIN_TABLES_READY = False
+
+
+def ensure_billing_and_admin_tables() -> None:
+    """
+    Create/migrate `billing_payments`, `contact_inquiries`, and workspace billing columns,
+    and backfill initial Pro payment history for any existing Pro workspaces.
+    """
+    global _BILLING_ADMIN_TABLES_READY
+    if _BILLING_ADMIN_TABLES_READY:
+        return
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS billing_payments (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    workspace_id VARCHAR(128) NOT NULL,
+                    user_email VARCHAR(255) NULL,
+                    invoice_number VARCHAR(64) NOT NULL,
+                    plan_tier VARCHAR(32) NOT NULL DEFAULT 'pro',
+                    billing_period VARCHAR(128) NULL,
+                    amount_usd DECIMAL(10, 2) NOT NULL DEFAULT 49.00,
+                    currency VARCHAR(16) NOT NULL DEFAULT 'USD',
+                    payment_status VARCHAR(32) NOT NULL DEFAULT 'paid',
+                    payment_method VARCHAR(128) NULL,
+                    notes TEXT NULL,
+                    paid_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_bp_workspace (workspace_id),
+                    INDEX idx_bp_email (user_email)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS contact_inquiries (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    sender_name VARCHAR(255) NULL,
+                    sender_email VARCHAR(255) NOT NULL,
+                    topic VARCHAR(128) NOT NULL,
+                    routed_to_email VARCHAR(255) NOT NULL,
+                    message TEXT NOT NULL,
+                    delivery_status VARCHAR(64) NOT NULL DEFAULT 'queued',
+                    provider_message_id VARCHAR(255) NULL,
+                    inquiry_status VARCHAR(32) NOT NULL DEFAULT 'open',
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            ws_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM workspaces")).fetchall()]
+            if "plan_tier" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN plan_tier VARCHAR(32) NOT NULL DEFAULT 'free';"))
+            if "billing_cycle" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_cycle VARCHAR(32) NOT NULL DEFAULT 'monthly';"))
+            if "custom_monthly_price" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN custom_monthly_price DECIMAL(10, 2) NULL;"))
+            if "billing_status" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_status VARCHAR(32) NOT NULL DEFAULT 'active';"))
+            if "next_billing_date" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN next_billing_date DATE NULL;"))
+            if "payment_method_summary" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN payment_method_summary VARCHAR(128) NULL;"))
+            if "billing_notes" not in ws_cols:
+                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_notes TEXT NULL;"))
+
+            # Backfill initial Pro subscription payment for any real Pro workspace with 0 payment rows
+            pro_ws_rows = conn.execute(text("""
+                SELECT w.id, w.name, w.custom_monthly_price, w.created_at,
+                       (SELECT wm.email FROM workspace_members wm WHERE wm.workspace_id = w.id ORDER BY CASE WHEN wm.role = 'owner' THEN 0 ELSE 1 END LIMIT 1) AS owner_email
+                FROM workspaces w
+                WHERE LOWER(COALESCE(w.plan_tier, 'free')) = 'pro'
+                  AND w.id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                  AND NOT EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.workspace_id = w.id)
+            """)).mappings().all()
+
+            for pw in pro_ws_rows:
+                ws_id = pw["id"]
+                amt = float(pw["custom_monthly_price"]) if pw.get("custom_monthly_price") is not None else 49.00
+                today_d = date.today()
+                end_d = today_d + timedelta(days=30)
+                inv_num = f"INV-{today_d.strftime('%Y%m%d')}-{abs(hash(ws_id)) % 9000 + 1000}"
+                period_lbl = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+                conn.execute(text("""
+                    INSERT INTO billing_payments (
+                        workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                        amount_usd, currency, payment_status, payment_method, notes
+                    ) VALUES (
+                        :ws_id, :email, :inv, 'pro', :period,
+                        :amt, 'USD', 'paid', 'Card on file', 'Pro Plan monthly subscription'
+                    )
+                """), {
+                    "ws_id": ws_id,
+                    "email": pw.get("owner_email"),
+                    "inv": inv_num,
+                    "period": period_lbl,
+                    "amt": amt,
+                })
+                conn.execute(text("""
+                    UPDATE workspaces
+                    SET next_billing_date = COALESCE(next_billing_date, :next_b),
+                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file (Pro Subscription)')
+                    WHERE id = :ws_id
+                """), {"ws_id": ws_id, "next_b": end_d.strftime("%Y-%m-%d")})
+
+        _BILLING_ADMIN_TABLES_READY = True
+    except Exception as e:
+        logger.warning(f"ensure_billing_and_admin_tables warning: {e}")
+
+
+def record_billing_payment(
+    workspace_id: str,
+    user_email: Optional[str] = None,
+    plan_tier: str = "pro",
+    billing_period: Optional[str] = None,
+    amount_usd: float = 49.00,
+    currency: str = "USD",
+    payment_status: str = "paid",
+    payment_method: str = "Card on file",
+    notes: str = "",
+    invoice_number: Optional[str] = None,
+    paid_at: Optional[str] = None,
+) -> Optional[int]:
+    """Insert a billing payment row and return its ID."""
+    ensure_billing_and_admin_tables()
+    today_d = date.today()
+    inv = (invoice_number or "").strip() or f"INV-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
+    period = (billing_period or "").strip() or f"{today_d.strftime('%b %d, %Y')} – {(today_d + timedelta(days=30)).strftime('%b %d, %Y')}"
+    try:
+        with engine.begin() as conn:
+            if paid_at:
+                res = conn.execute(text("""
+                    INSERT INTO billing_payments (
+                        workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                        amount_usd, currency, payment_status, payment_method, notes, paid_at
+                    ) VALUES (
+                        :ws_id, :email, :inv, :plan, :period,
+                        :amt, :curr, :status, :method, :notes, :paid_at
+                    )
+                """), {
+                    "ws_id": workspace_id,
+                    "email": (user_email or "").strip().lower() or None,
+                    "inv": inv,
+                    "plan": (plan_tier or "pro").strip().lower(),
+                    "period": period,
+                    "amt": float(amount_usd or 0.0),
+                    "curr": (currency or "USD").strip().upper(),
+                    "status": (payment_status or "paid").strip().lower(),
+                    "method": (payment_method or "Card on file").strip(),
+                    "notes": (notes or "").strip(),
+                    "paid_at": paid_at,
+                })
+            else:
+                res = conn.execute(text("""
+                    INSERT INTO billing_payments (
+                        workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                        amount_usd, currency, payment_status, payment_method, notes
+                    ) VALUES (
+                        :ws_id, :email, :inv, :plan, :period,
+                        :amt, :curr, :status, :method, :notes
+                    )
+                """), {
+                    "ws_id": workspace_id,
+                    "email": (user_email or "").strip().lower() or None,
+                    "inv": inv,
+                    "plan": (plan_tier or "pro").strip().lower(),
+                    "period": period,
+                    "amt": float(amount_usd or 0.0),
+                    "curr": (currency or "USD").strip().upper(),
+                    "status": (payment_status or "paid").strip().lower(),
+                    "method": (payment_method or "Card on file").strip(),
+                    "notes": (notes or "").strip(),
+                })
+            return res.lastrowid
+    except Exception as e:
+        logger.error(f"Error recording billing payment: {e}")
+        return None
+
+
+def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
+    """
+    Return current workspace plans, billing terms, contract usage, and past payments
+    for the Profile -> Billing view.
+    """
+    ensure_billing_and_admin_tables()
+    clean_email = (user_email or "").strip().lower()
+    sample_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+
+    workspaces_out: List[Dict[str, Any]] = []
+    payments_out: List[Dict[str, Any]] = []
+    total_paid = 0.0
+    pro_count = 0
+
+    try:
+        user_ws = get_user_workspaces(clean_email)
+        real_ws = [w for w in user_ws if w.get("id") not in sample_ids]
+        target_ws_list = real_ws if real_ws else user_ws
+        ws_ids = [w["id"] for w in target_ws_list if w.get("id")]
+
+        with engine.connect() as conn:
+            for w in target_ws_list:
+                wid = w["id"]
+                w_row = conn.execute(text("""
+                    SELECT id, name, vertical_id,
+                           COALESCE(plan_tier, 'free') AS plan_tier,
+                           COALESCE(billing_cycle, 'monthly') AS billing_cycle,
+                           custom_monthly_price,
+                           COALESCE(billing_status, 'active') AS billing_status,
+                           next_billing_date,
+                           payment_method_summary,
+                           billing_notes,
+                           created_at
+                    FROM workspaces
+                    WHERE id = :wid
+                    LIMIT 1
+                """), {"wid": wid}).mappings().first()
+                if not w_row:
+                    continue
+                wd = dict(w_row)
+                plan = str(wd.get("plan_tier") or "free").lower()
+                if plan == "pro":
+                    pro_count += 1
+                custom_p = wd.get("custom_monthly_price")
+                eff_price = float(custom_p) if custom_p is not None else (49.00 if plan == "pro" else 0.00)
+                wd["effective_monthly_price"] = eff_price
+                nb = wd.get("next_billing_date")
+                wd["next_billing_display"] = nb.strftime("%b %d, %Y") if isinstance(nb, (date, datetime)) else (str(nb)[:10] if nb else "—")
+
+                cnt_row = conn.execute(text("""
+                    SELECT
+                        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_count,
+                        SUM(CASE WHEN status = 'needs_review' THEN 1 ELSE 0 END) AS review_count
+                    FROM contracts
+                    WHERE workspace_id = :wid
+                """), {"wid": wid}).mappings().first()
+                wd["active_contracts_count"] = int((cnt_row or {}).get("active_count") or 0)
+                wd["review_contracts_count"] = int((cnt_row or {}).get("review_count") or 0)
+                wd["contract_limit"] = None if plan == "pro" else 5
+                workspaces_out.append(wd)
+
+            if ws_ids:
+                placeholders = ", ".join(f":w{i}" for i in range(len(ws_ids)))
+                p_params: Dict[str, Any] = {f"w{i}": wid for i, wid in enumerate(ws_ids)}
+                p_params["uemail"] = clean_email
+                p_rows = conn.execute(text(f"""
+                    SELECT bp.*, w.name AS workspace_name
+                    FROM billing_payments bp
+                    LEFT JOIN workspaces w ON bp.workspace_id = w.id
+                    WHERE bp.workspace_id IN ({placeholders}) OR LOWER(COALESCE(bp.user_email, '')) = :uemail
+                    ORDER BY bp.paid_at DESC, bp.id DESC
+                """), p_params).mappings().all()
+            else:
+                p_rows = conn.execute(text("""
+                    SELECT bp.*, w.name AS workspace_name
+                    FROM billing_payments bp
+                    LEFT JOIN workspaces w ON bp.workspace_id = w.id
+                    WHERE LOWER(COALESCE(bp.user_email, '')) = :uemail
+                    ORDER BY bp.paid_at DESC, bp.id DESC
+                """), {"uemail": clean_email}).mappings().all()
+
+            for pr in p_rows:
+                pd = dict(pr)
+                pd["amount_usd"] = float(pd.get("amount_usd") or 0.0)
+                if str(pd.get("payment_status") or "").lower() == "paid":
+                    total_paid += pd["amount_usd"]
+                pa = pd.get("paid_at")
+                pd["paid_at_display"] = pa.strftime("%b %d, %Y") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "Recent")
+                payments_out.append(pd)
+    except Exception as e:
+        logger.error(f"Error building user billing overview for {clean_email}: {e}")
+
+    return {
+        "workspaces": workspaces_out,
+        "payments": payments_out,
+        "total_paid_usd": round(total_paid, 2),
+        "active_pro_count": pro_count,
+    }
+
+
+def record_contact_inquiry(
+    sender_name: str,
+    sender_email: str,
+    topic: str,
+    routed_to_email: str,
+    message: str,
+    delivery_status: str = "queued",
+    provider_message_id: Optional[str] = None,
+) -> Optional[int]:
+    """Store a Contact Us submission or inbound support/billing email."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT INTO contact_inquiries (
+                    sender_name, sender_email, topic, routed_to_email, message,
+                    delivery_status, provider_message_id, inquiry_status
+                ) VALUES (
+                    :name, :email, :topic, :routed_to, :msg,
+                    :d_status, :msg_id, 'open'
+                )
+            """), {
+                "name": (sender_name or "").strip()[:255] or None,
+                "email": (sender_email or "").strip().lower()[:255],
+                "topic": (topic or "General Inquiry").strip()[:128],
+                "routed_to": (routed_to_email or "support@termpatrol.com").strip().lower()[:255],
+                "msg": (message or "").strip(),
+                "d_status": (delivery_status or "queued").strip()[:64],
+                "msg_id": (provider_message_id or "").strip()[:255] or None,
+            })
+            return res.lastrowid
+    except Exception as e:
+        logger.error(f"Error recording contact inquiry: {e}")
+        return None
+
+
+def update_contact_inquiry_delivery(
+    inquiry_id: int,
+    delivery_status: str,
+    provider_message_id: Optional[str] = None,
+) -> bool:
+    """Update delivery outcome after relaying Contact Us message."""
+    if not inquiry_id:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE contact_inquiries
+                SET delivery_status = :st,
+                    provider_message_id = COALESCE(:mid, provider_message_id)
+                WHERE id = :id
+            """), {
+                "id": inquiry_id,
+                "st": (delivery_status or "sent")[:64],
+                "mid": (provider_message_id or "").strip()[:255] or None,
+            })
+        return True
+    except Exception as e:
+        logger.warning(f"Error updating contact inquiry delivery #{inquiry_id}: {e}")
+        return False
+
+
+def update_contact_inquiry_status(inquiry_id: int, inquiry_status: str = "resolved") -> bool:
+    """Toggle inquiry_status ('open' / 'resolved') from the superuser Admin Console."""
+    ensure_billing_and_admin_tables()
+    clean_st = "resolved" if str(inquiry_status).lower() == "resolved" else "open"
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE contact_inquiries SET inquiry_status = :st WHERE id = :id"),
+                {"id": inquiry_id, "st": clean_st},
+            )
+        return True
+    except Exception as e:
+        logger.warning(f"Error updating inquiry #{inquiry_id} status: {e}")
+        return False
+
+
+def get_admin_universal_snapshot() -> Dict[str, Any]:
+    """
+    Universal Support Snapshot for `admin@termpatrol.com`:
+    Aggregates all users, workspaces, billing terms, contracts, payments, and support inquiries.
+    """
+    ensure_billing_and_admin_tables()
+    sample_ws_ids = {"ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic"}
+
+    workspaces_list: List[Dict[str, Any]] = []
+    users_list: List[Dict[str, Any]] = []
+    contracts_list: List[Dict[str, Any]] = []
+    payments_list: List[Dict[str, Any]] = []
+    inquiries_list: List[Dict[str, Any]] = []
+
+    mrr_usd = 0.0
+    total_revenue_usd = 0.0
+    pro_ws_count = 0
+    free_ws_count = 0
+    active_c_count = 0
+    review_c_count = 0
+    cancelled_c_count = 0
+    rejected_c_count = 0
+    open_inq_count = 0
+
+    try:
+        with engine.connect() as conn:
+            # 1. Workspaces + Members + Contract Counts + Billing Terms
+            ws_rows = conn.execute(text("""
+                SELECT w.id, w.name, w.vertical_id,
+                       COALESCE(w.plan_tier, 'free') AS plan_tier,
+                       COALESCE(w.billing_cycle, 'monthly') AS billing_cycle,
+                       w.custom_monthly_price,
+                       COALESCE(w.billing_status, 'active') AS billing_status,
+                       w.next_billing_date,
+                       w.payment_method_summary,
+                       w.billing_notes,
+                       w.created_at
+                FROM workspaces w
+                ORDER BY
+                    CASE WHEN w.id IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic') THEN 1 ELSE 0 END,
+                    w.created_at DESC
+            """)).mappings().all()
+
+            mem_rows = conn.execute(text("""
+                SELECT workspace_id, email, role, COALESCE(forwarding_verified, 0) AS forwarding_verified
+                FROM workspace_members
+                ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, id ASC
+            """)).mappings().all()
+            members_by_ws: Dict[str, List[Dict[str, Any]]] = {}
+            for mr in mem_rows:
+                members_by_ws.setdefault(mr["workspace_id"], []).append(dict(mr))
+
+            c_counts_rows = conn.execute(text("""
+                SELECT workspace_id,
+                       COUNT(*) AS total_cnt,
+                       SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_cnt,
+                       SUM(CASE WHEN status = 'needs_review' THEN 1 ELSE 0 END) AS review_cnt,
+                       SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_cnt,
+                       SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected_cnt
+                FROM contracts
+                GROUP BY workspace_id
+            """)).mappings().all()
+            counts_by_ws = {r["workspace_id"]: dict(r) for r in c_counts_rows}
+
+            ws_meta_map: Dict[str, Dict[str, Any]] = {}
+            for wr in ws_rows:
+                wd = dict(wr)
+                wid = wd["id"]
+                wd["is_sample"] = wid in sample_ws_ids
+                mems = members_by_ws.get(wid, [])
+                wd["members"] = mems
+                wd["member_emails"] = [m["email"] for m in mems if m.get("email")]
+                wd["owner_email"] = wd["member_emails"][0] if wd["member_emails"] else "—"
+                cnts = counts_by_ws.get(wid, {})
+                wd["total_contracts"] = int(cnts.get("total_cnt") or 0)
+                wd["active_contracts"] = int(cnts.get("active_cnt") or 0)
+                wd["review_contracts"] = int(cnts.get("review_cnt") or 0)
+                wd["cancelled_contracts"] = int(cnts.get("cancelled_cnt") or 0)
+                wd["rejected_contracts"] = int(cnts.get("rejected_cnt") or 0)
+
+                plan = str(wd.get("plan_tier") or "free").lower()
+                cp = wd.get("custom_monthly_price")
+                eff_rate = float(cp) if cp is not None else (49.00 if plan == "pro" else 0.00)
+                wd["effective_monthly_price"] = eff_rate
+                wd["custom_monthly_price_val"] = float(cp) if cp is not None else ""
+                nb = wd.get("next_billing_date")
+                wd["next_billing_ymd"] = nb.strftime("%Y-%m-%d") if isinstance(nb, (date, datetime)) else (str(nb)[:10] if nb else "")
+                wd["next_billing_display"] = nb.strftime("%b %d, %Y") if isinstance(nb, (date, datetime)) else (str(nb)[:10] if nb else "—")
+
+                if not wd["is_sample"]:
+                    if plan == "pro":
+                        pro_ws_count += 1
+                        if str(wd.get("billing_status") or "active").lower() not in ("cancelled", "comped"):
+                            mrr_usd += eff_rate
+                    else:
+                        free_ws_count += 1
+
+                ws_meta_map[wid] = wd
+                workspaces_list.append(wd)
+
+            # 2. All User Profiles + Member Accounts
+            prof_rows = conn.execute(text("""
+                SELECT email, full_name, company_name, phone, role_title, created_at
+                FROM user_profiles
+                ORDER BY created_at DESC
+            """)).mappings().all()
+            prof_by_email = {str(p["email"]).strip().lower(): dict(p) for p in prof_rows if p.get("email")}
+
+            all_emails_seen = list(prof_by_email.keys())
+            for mr in mem_rows:
+                em = str(mr.get("email") or "").strip().lower()
+                if em and em not in prof_by_email and em not in all_emails_seen:
+                    all_emails_seen.append(em)
+
+            for em in all_emails_seen:
+                if em in ("demo@termpatrol.com", "demo@contractwatchdog.com", "admin@contractwatchdog.com", "user@workspace.com"):
+                    continue
+                pinfo = prof_by_email.get(em, {"email": em, "full_name": "", "company_name": "", "phone": "", "role_title": ""})
+                user_ws_ids = [
+                    w["id"] for w in workspaces_list
+                    if not w["is_sample"] and em in [x.lower() for x in w["member_emails"]]
+                ]
+                users_list.append({
+                    "email": em,
+                    "full_name": pinfo.get("full_name") or em.split("@")[0],
+                    "company_name": pinfo.get("company_name") or "",
+                    "phone": pinfo.get("phone") or "",
+                    "role_title": pinfo.get("role_title") or "",
+                    "workspace_ids": user_ws_ids,
+                    "is_superuser": is_superuser_email(em),
+                })
+
+            # 3. All Contracts Across All Workspaces
+            c_rows = conn.execute(text("""
+                SELECT *
+                FROM contracts
+                ORDER BY
+                    CASE WHEN workspace_id IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic') THEN 1 ELSE 0 END,
+                    id DESC
+            """)).mappings().all()
+
+            for cr in c_rows:
+                cd = _hydrate_contract_record(dict(cr))
+                wid = cd.get("workspace_id", "")
+                wmeta = ws_meta_map.get(wid, {})
+                cd["workspace_name"] = wmeta.get("name") or wid
+                cd["owner_email"] = wmeta.get("owner_email") or "—"
+                cd["is_sample"] = bool(wmeta.get("is_sample"))
+                st = str(cd.get("status") or "").lower()
+                if not cd["is_sample"]:
+                    if st == "active":
+                        active_c_count += 1
+                    elif st == "needs_review":
+                        review_c_count += 1
+                    elif st == "cancelled":
+                        cancelled_c_count += 1
+                    elif st == "rejected":
+                        rejected_c_count += 1
+                contracts_list.append(cd)
+
+            # 4. All Payments
+            pay_rows = conn.execute(text("""
+                SELECT bp.*, w.name AS workspace_name
+                FROM billing_payments bp
+                LEFT JOIN workspaces w ON bp.workspace_id = w.id
+                ORDER BY bp.paid_at DESC, bp.id DESC
+            """)).mappings().all()
+            for pr in pay_rows:
+                pd = dict(pr)
+                pd["amount_usd"] = float(pd.get("amount_usd") or 0.0)
+                if str(pd.get("payment_status") or "").lower() == "paid":
+                    total_revenue_usd += pd["amount_usd"]
+                pa = pd.get("paid_at")
+                pd["paid_at_ymd"] = pa.strftime("%Y-%m-%d") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "")
+                pd["paid_at_display"] = pa.strftime("%b %d, %Y") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "Recent")
+                payments_list.append(pd)
+
+            # 5. All Contact & Support Inquiries
+            inq_rows = conn.execute(text("""
+                SELECT *
+                FROM contact_inquiries
+                ORDER BY created_at DESC, id DESC
+                LIMIT 200
+            """)).mappings().all()
+            for ir in inq_rows:
+                idict = dict(ir)
+                ca = idict.get("created_at")
+                idict["created_at_display"] = ca.strftime("%b %d, %Y %I:%M %p") if isinstance(ca, (date, datetime)) else (str(ca)[:16] if ca else "Recent")
+                if str(idict.get("inquiry_status") or "open").lower() == "open":
+                    open_inq_count += 1
+                inquiries_list.append(idict)
+
+    except Exception as e:
+        logger.error(f"Error building admin universal snapshot: {e}")
+
+    return {
+        "kpis": {
+            "total_users": len(users_list),
+            "total_workspaces": len([w for w in workspaces_list if not w["is_sample"]]),
+            "all_workspaces_including_demo": len(workspaces_list),
+            "pro_workspaces": pro_ws_count,
+            "free_workspaces": free_ws_count,
+            "mrr_usd": round(mrr_usd, 2),
+            "total_revenue_usd": round(total_revenue_usd, 2),
+            "total_contracts": active_c_count + review_c_count + cancelled_c_count + rejected_c_count,
+            "active_contracts": active_c_count,
+            "review_contracts": review_c_count,
+            "cancelled_contracts": cancelled_c_count,
+            "rejected_contracts": rejected_c_count,
+            "open_inquiries": open_inq_count,
+        },
+        "users": users_list,
+        "workspaces": workspaces_list,
+        "contracts": contracts_list,
+        "payments": payments_list,
+        "inquiries": inquiries_list,
+    }
+
+
+def admin_update_workspace_billing(workspace_id: str, updates: Dict[str, Any]) -> bool:
+    """Superuser update of any workspace's name, vertical, plan tier, custom rate, billing cycle, status, next billing date, payment method, and notes."""
+    if not workspace_id:
+        return False
+    ensure_billing_and_admin_tables()
+
+    clean_plan = "pro" if str(updates.get("plan_tier") or "free").lower() == "pro" else "free"
+    clean_cycle = (updates.get("billing_cycle") or "monthly").strip().lower()
+    clean_status = (updates.get("billing_status") or "active").strip().lower()
+    clean_name = (updates.get("name") or "").strip()
+    clean_vertical = (updates.get("vertical_id") or "").strip()
+    next_bill = sanitize_date_str(updates.get("next_billing_date"))
+    pay_method = (updates.get("payment_method_summary") or "").strip() or None
+    notes = (updates.get("billing_notes") or "").strip() or None
+
+    raw_custom = updates.get("custom_monthly_price")
+    custom_price: Optional[float] = None
+    if raw_custom not in (None, ""):
+        try:
+            custom_price = float(raw_custom)
+        except (ValueError, TypeError):
+            custom_price = None
+
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE workspaces
+                SET name = COALESCE(NULLIF(:name, ''), name),
+                    vertical_id = COALESCE(NULLIF(:vertical_id, ''), vertical_id),
+                    plan_tier = :plan_tier,
+                    billing_cycle = :billing_cycle,
+                    custom_monthly_price = :custom_monthly_price,
+                    billing_status = :billing_status,
+                    next_billing_date = :next_billing_date,
+                    payment_method_summary = :payment_method_summary,
+                    billing_notes = :billing_notes,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :ws_id
+            """), {
+                "ws_id": workspace_id,
+                "name": clean_name,
+                "vertical_id": clean_vertical,
+                "plan_tier": clean_plan,
+                "billing_cycle": clean_cycle,
+                "custom_monthly_price": custom_price,
+                "billing_status": clean_status,
+                "next_billing_date": next_bill,
+                "payment_method_summary": pay_method,
+                "billing_notes": notes,
+            })
+        return True
+    except Exception as e:
+        logger.error(f"Error in admin_update_workspace_billing for {workspace_id}: {e}")
+        return False
+
+
+def admin_update_any_contract(contract_id: int, updates: Dict[str, Any], admin_email: str = SUPERUSER_ADMIN_EMAIL) -> bool:
+    """
+    Superuser universal contract editor: allows admin@termpatrol.com to modify any field or status
+    (including restoring cancelled/rejected contracts) across any user's workspace.
+    """
+    existing = get_contract(contract_id)
+    if not existing:
+        return False
+
+    vendor_name = str(updates.get("vendor_name") if updates.get("vendor_name") is not None else (existing.get("vendor_name") or "")).strip()
+    contract_title = str(updates.get("contract_title") if updates.get("contract_title") is not None else (existing.get("contract_title") or "")).strip()
+    category = str(updates.get("category") if updates.get("category") is not None else (existing.get("category") or "General")).strip()
+
+    allowed_statuses = {"active", "needs_review", "cancelled", "rejected"}
+    new_status = str(updates.get("status") or existing.get("status") or "active").strip().lower()
+    if new_status not in allowed_statuses:
+        new_status = "active"
+
+    exp_date = sanitize_date_str(updates.get("expiration_or_renewal_date")) if "expiration_or_renewal_date" in updates else sanitize_date_str(existing.get("expiration_or_renewal_date"))
+
+    if "notice_period_days" in updates:
+        try:
+            notice_days = int(updates["notice_period_days"]) if updates["notice_period_days"] not in (None, "") else None
+        except (ValueError, TypeError):
+            notice_days = None
+    else:
+        notice_days = existing.get("notice_period_days")
+
+    if "calculated_cancellation_deadline" in updates and updates.get("calculated_cancellation_deadline"):
+        cancellation_deadline = sanitize_date_str(updates.get("calculated_cancellation_deadline"))
+    elif exp_date and notice_days is not None:
+        try:
+            exp_dt = datetime.strptime(exp_date, "%Y-%m-%d").date()
+            cancellation_deadline = (exp_dt - timedelta(days=notice_days)).strftime("%Y-%m-%d")
+        except Exception:
+            cancellation_deadline = sanitize_date_str(existing.get("calculated_cancellation_deadline"))
+    else:
+        cancellation_deadline = sanitize_date_str(updates.get("calculated_cancellation_deadline")) if "calculated_cancellation_deadline" in updates else sanitize_date_str(existing.get("calculated_cancellation_deadline"))
+
+    if "annual_spend_estimate" in updates:
+        try:
+            spend_estimate = float(updates["annual_spend_estimate"]) if updates["annual_spend_estimate"] not in (None, "") else None
+        except (ValueError, TypeError):
+            spend_estimate = None
+    else:
+        spend_estimate = existing.get("annual_spend_estimate")
+
+    if "auto_renewal_term_months" in updates:
+        try:
+            auto_months = int(updates["auto_renewal_term_months"]) if updates["auto_renewal_term_months"] not in (None, "") else None
+        except (ValueError, TypeError):
+            auto_months = None
+    else:
+        auto_months = existing.get("auto_renewal_term_months")
+
+    currency = str(updates.get("currency") or existing.get("currency") or "USD").strip().upper()
+    price_esc = updates.get("price_escalation_summary") if "price_escalation_summary" in updates else existing.get("price_escalation_summary")
+    how_change = updates.get("how_to_change_summary") if "how_to_change_summary" in updates else existing.get("how_to_change_summary")
+    conf_score = 1.0 if new_status == "active" else (existing.get("confidence_score") or 0.75)
+
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE contracts SET
+                    vendor_name = COALESCE(NULLIF(:vendor_name, ''), vendor_name),
+                    contract_title = :contract_title,
+                    category = :category,
+                    status = :status,
+                    expiration_or_renewal_date = :exp_date,
+                    notice_period_days = :notice_days,
+                    calculated_cancellation_deadline = :deadline,
+                    auto_renewal_term_months = :auto_months,
+                    annual_spend_estimate = :spend,
+                    currency = :currency,
+                    price_escalation_summary = :price_esc,
+                    how_to_change_summary = :how_change,
+                    confidence_score = :conf_score,
+                    is_valid_contract_or_renewal = :is_valid,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {
+                "id": contract_id,
+                "vendor_name": vendor_name,
+                "contract_title": contract_title or None,
+                "category": category or None,
+                "status": new_status,
+                "exp_date": exp_date,
+                "notice_days": notice_days,
+                "deadline": cancellation_deadline,
+                "auto_months": auto_months,
+                "spend": spend_estimate,
+                "currency": currency,
+                "price_esc": price_esc,
+                "how_change": how_change,
+                "conf_score": conf_score,
+                "is_valid": 0 if new_status == "rejected" else 1,
+            })
+
+        record_contract_history(
+            contract_id=contract_id,
+            workspace_id=existing.get("workspace_id", ""),
+            event_type="terms_update",
+            previous_expiration_date=existing.get("expiration_or_renewal_date"),
+            new_expiration_date=exp_date,
+            previous_cancellation_deadline=existing.get("calculated_cancellation_deadline"),
+            new_cancellation_deadline=cancellation_deadline,
+            previous_spend=existing.get("annual_spend_estimate"),
+            new_spend=spend_estimate,
+            previous_status=existing.get("status"),
+            new_status=new_status,
+            event_summary=f"Administrative support update by {admin_email} (status: {new_status}).",
+            source_sender_email=admin_email,
+        )
+        return True
+    except Exception as e:
+        logger.error(f"Error in admin_update_any_contract #{contract_id}: {e}")
+        return False
+
+
+def admin_create_contract_for_workspace(workspace_id: str, data: Dict[str, Any], admin_email: str = SUPERUSER_ADMIN_EMAIL) -> Optional[int]:
+    """Allow superuser support to manually create a contract record in any user's workspace."""
+    if not workspace_id or not data.get("vendor_name"):
+        return None
+    vendor = str(data.get("vendor_name")).strip()
+    title = str(data.get("contract_title") or "Service Agreement").strip()
+    exp_date = sanitize_date_str(data.get("expiration_or_renewal_date"))
+    try:
+        notice_days = int(data["notice_period_days"]) if data.get("notice_period_days") not in (None, "") else 30
+    except (ValueError, TypeError):
+        notice_days = 30
+
+    deadline = sanitize_date_str(data.get("calculated_cancellation_deadline"))
+    if not deadline and exp_date and notice_days is not None:
+        try:
+            deadline = (datetime.strptime(exp_date, "%Y-%m-%d").date() - timedelta(days=notice_days)).strftime("%Y-%m-%d")
+        except Exception:
+            deadline = None
+
+    try:
+        spend = float(data["annual_spend_estimate"]) if data.get("annual_spend_estimate") not in (None, "") else None
+    except (ValueError, TypeError):
+        spend = None
+
+    try:
+        auto_m = int(data["auto_renewal_term_months"]) if data.get("auto_renewal_term_months") not in (None, "") else 12
+    except (ValueError, TypeError):
+        auto_m = 12
+
+    st = str(data.get("status") or "active").strip().lower()
+    if st not in ("active", "needs_review", "cancelled", "rejected"):
+        st = "active"
+
+    fp_hash = hashlib.sha256(f"{workspace_id}|{vendor.lower()}|{title.lower()}|{datetime.now().timestamp()}".encode("utf-8")).hexdigest()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT INTO contracts (
+                    workspace_id, fingerprint_hash, status, vendor_name, contract_title, category,
+                    expiration_or_renewal_date, notice_period_days, calculated_cancellation_deadline,
+                    auto_renewal_term_months, annual_spend_estimate, currency,
+                    price_escalation_summary, how_to_change_summary, confidence_score,
+                    is_valid_contract_or_renewal, sender_email, email_subject
+                ) VALUES (
+                    :ws_id, :fp, :st, :vendor, :title, :cat,
+                    :exp, :notice, :dl,
+                    :auto_m, :spend, :curr,
+                    :esc, :how, :conf,
+                    1, :admin_em, :subj
+                )
+            """), {
+                "ws_id": workspace_id,
+                "fp": fp_hash,
+                "st": st,
+                "vendor": vendor,
+                "title": title,
+                "cat": str(data.get("category") or "General").strip(),
+                "exp": exp_date,
+                "notice": notice_days,
+                "dl": deadline,
+                "auto_m": auto_m,
+                "spend": spend,
+                "curr": str(data.get("currency") or "USD").strip().upper(),
+                "esc": (data.get("price_escalation_summary") or "").strip() or None,
+                "how": (data.get("how_to_change_summary") or "").strip() or None,
+                "conf": 1.0 if st == "active" else 0.75,
+                "admin_em": admin_email,
+                "subj": f"Support Entry: {vendor} - {title}",
+            })
+            new_id = res.lastrowid
+        if new_id:
+            record_contract_history(
+                contract_id=new_id,
+                workspace_id=workspace_id,
+                event_type="created",
+                new_expiration_date=exp_date,
+                new_cancellation_deadline=deadline,
+                new_spend=spend,
+                new_status=st,
+                event_summary=f"Created by administrative support ({admin_email}).",
+                source_sender_email=admin_email,
+            )
+        return new_id
+    except Exception as e:
+        logger.error(f"Error in admin_create_contract_for_workspace: {e}")
+        return None
+
+
+def admin_delete_contract(contract_id: int) -> bool:
+    """Permanently delete a contract row when requested by superuser support."""
+    if not contract_id:
+        return False
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM contract_history WHERE contract_id = :id"), {"id": contract_id})
+            conn.execute(text("DELETE FROM alert_logs WHERE contract_id = :id"), {"id": contract_id})
+            res = conn.execute(text("DELETE FROM contracts WHERE id = :id"), {"id": contract_id})
+            return (res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error deleting contract #{contract_id}: {e}")
+        return False
+
+
+def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
+    """Create or update a payment record in `billing_payments` from the Admin Universal View."""
+    ensure_billing_and_admin_tables()
+    payment_id = data.get("payment_id")
+    ws_id = (data.get("workspace_id") or "").strip()
+    if not ws_id:
+        return None
+    user_email = (data.get("user_email") or "").strip().lower() or None
+    plan_tier = (data.get("plan_tier") or "pro").strip().lower()
+    billing_period = (data.get("billing_period") or "").strip() or None
+    try:
+        amount_usd = float(data.get("amount_usd") if data.get("amount_usd") not in (None, "") else 49.00)
+    except (ValueError, TypeError):
+        amount_usd = 49.00
+    currency = (data.get("currency") or "USD").strip().upper()
+    payment_status = (data.get("payment_status") or "paid").strip().lower()
+    payment_method = (data.get("payment_method") or "Card on file").strip()
+    notes = (data.get("notes") or "").strip() or None
+    invoice_number = (data.get("invoice_number") or "").strip()
+    paid_at_raw = (data.get("paid_at") or "").strip() or None
+
+    if payment_id:
+        try:
+            pid = int(payment_id)
+            with engine.begin() as conn:
+                if paid_at_raw:
+                    conn.execute(text("""
+                        UPDATE billing_payments SET
+                            workspace_id = :ws_id,
+                            user_email = :email,
+                            invoice_number = COALESCE(NULLIF(:inv, ''), invoice_number),
+                            plan_tier = :plan,
+                            billing_period = :period,
+                            amount_usd = :amt,
+                            currency = :curr,
+                            payment_status = :st,
+                            payment_method = :method,
+                            notes = :notes,
+                            paid_at = :paid_at
+                        WHERE id = :id
+                    """), {
+                        "id": pid,
+                        "ws_id": ws_id,
+                        "email": user_email,
+                        "inv": invoice_number,
+                        "plan": plan_tier,
+                        "period": billing_period,
+                        "amt": amount_usd,
+                        "curr": currency,
+                        "st": payment_status,
+                        "method": payment_method,
+                        "notes": notes,
+                        "paid_at": paid_at_raw,
+                    })
+                else:
+                    conn.execute(text("""
+                        UPDATE billing_payments SET
+                            workspace_id = :ws_id,
+                            user_email = :email,
+                            invoice_number = COALESCE(NULLIF(:inv, ''), invoice_number),
+                            plan_tier = :plan,
+                            billing_period = :period,
+                            amount_usd = :amt,
+                            currency = :curr,
+                            payment_status = :st,
+                            payment_method = :method,
+                            notes = :notes
+                        WHERE id = :id
+                    """), {
+                        "id": pid,
+                        "ws_id": ws_id,
+                        "email": user_email,
+                        "inv": invoice_number,
+                        "plan": plan_tier,
+                        "period": billing_period,
+                        "amt": amount_usd,
+                        "curr": currency,
+                        "st": payment_status,
+                        "method": payment_method,
+                        "notes": notes,
+                    })
+            return pid
+        except Exception as e:
+            logger.error(f"Error updating payment #{payment_id}: {e}")
+            return None
+
+    return record_billing_payment(
+        workspace_id=ws_id,
+        user_email=user_email,
+        plan_tier=plan_tier,
+        billing_period=billing_period,
+        amount_usd=amount_usd,
+        currency=currency,
+        payment_status=payment_status,
+        payment_method=payment_method,
+        notes=notes or "",
+        invoice_number=invoice_number or None,
+        paid_at=paid_at_raw,
+    )
+
+
+def admin_delete_payment(payment_id: int) -> bool:
+    """Delete a billing payment record."""
+    if not payment_id:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("DELETE FROM billing_payments WHERE id = :id"), {"id": payment_id})
+            return (res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error deleting payment #{payment_id}: {e}")
+        return False

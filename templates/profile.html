@@ -1,16 +1,18 @@
 {% extends "base.html" %}
 
-{% block title %}{% if is_setup %}Complete Your Profile · TermPatrol{% else %}My Profile · TermPatrol{% endif %}{% endblock %}
+{% block title %}{% if is_setup %}Complete Your Profile · TermPatrol{% else %}Account & Billing · TermPatrol{% endif %}{% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto py-4 sm:py-8 space-y-6">
+{% set cur_tab = active_tab or 'profile' %}
+{% set b_data = billing_overview or {'workspaces': [], 'payments': [], 'total_paid_usd': 0, 'active_pro_count': 0} %}
+<div class="{% if is_setup %}max-w-2xl{% else %}max-w-4xl{% endif %} mx-auto py-4 sm:py-8 space-y-6">
 
-  <!-- Header Card -->
+  <!-- Header -->
   <div class="text-center space-y-2">
     {% if is_setup %}
     <div class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
       <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
-      <span>Step 1 of 2 · Account Setup</span>
+      <span>Step 1 of 2 &middot; Account Setup</span>
     </div>
     <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
       Welcome to TermPatrol
@@ -20,16 +22,54 @@
     </p>
     {% else %}
     <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-      User Profile
+      Account &amp; Billing
     </h1>
-    <p class="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-      Manage your personal details and contact information.
+    <p class="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
+      Manage your user profile, active subscription plans, and payment history.
     </p>
     {% endif %}
   </div>
 
-  <!-- Profile Form Card -->
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+  {% if not is_setup %}
+  <!-- ===================================================================== -->
+  <!-- PROFILE NAVIGATION TABS: USER PROFILE | BILLING                       -->
+  <!-- ===================================================================== -->
+  <div class="flex items-center justify-center">
+    <div class="inline-flex p-1.5 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300/80 dark:border-slate-800 shadow-inner gap-1">
+      <button
+        type="button"
+        id="tab-btn-profile"
+        onclick="switchProfileTab('profile')"
+        class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center space-x-2 {% if cur_tab != 'billing' %}bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+        </svg>
+        <span>User Profile</span>
+      </button>
+
+      <button
+        type="button"
+        id="tab-btn-billing"
+        onclick="switchProfileTab('billing')"
+        class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center space-x-2 {% if cur_tab == 'billing' %}bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white{% endif %}">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+        </svg>
+        <span>Billing</span>
+      </button>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: USER PROFILE                                                   -->
+  <!-- ===================================================================== -->
+  <div id="panel-profile" class="{% if (not is_setup) and cur_tab == 'billing' %}hidden {% endif %}bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+
+    <div class="border-b border-slate-100 dark:border-slate-800 pb-4">
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">Personal &amp; Organization Details</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Keep your contact profile accurate for renewal alerts and workspace notifications.</p>
+    </div>
 
     <form method="POST" action="/profile" class="space-y-5">
       <input type="hidden" name="is_setup" value="{% if is_setup %}1{% else %}0{% endif %}">
@@ -119,12 +159,12 @@
           <button 
             type="submit" 
             class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center space-x-1.5">
-            <span>Save & Continue</span>
+            <span>Save &amp; Continue</span>
             <span>&rarr;</span>
           </button>
         {% else %}
-          <a href="/dashboard" class="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
-            &larr; Back to Dashboard
+          <a href="{% if is_superuser %}/admin{% else %}/dashboard{% endif %}" class="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
+            &larr; Back to {% if is_superuser %}Admin Console{% else %}Dashboard{% endif %}
           </a>
           <button 
             type="submit" 
@@ -135,8 +175,249 @@
       </div>
 
     </form>
+  </div>
+
+  {% if not is_setup %}
+  <!-- ===================================================================== -->
+  <!-- TAB 2: BILLING (CURRENT PLAN, USAGE & PAST PAYMENTS)                  -->
+  <!-- ===================================================================== -->
+  <div id="panel-billing" class="{% if cur_tab != 'billing' %}hidden {% endif %}space-y-6">
+
+    <!-- Current Plans Per Workspace -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Current Plan &amp; Subscription Terms</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Active subscription plan, contract limits, and renewal schedule for your workspace(s).</p>
+        </div>
+        <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">
+          Lifetime Paid: <span class="font-extrabold text-emerald-600 dark:text-emerald-400">${{ "%.2f"|format(b_data.total_paid_usd or 0) }} USD</span>
+        </div>
+      </div>
+
+      {% if b_data.workspaces %}
+      <div class="space-y-4">
+        {% for ws in b_data.workspaces %}
+        {% set is_pro = (ws.plan_tier|lower == 'pro') %}
+        <div class="p-5 rounded-2xl border {% if is_pro %}border-indigo-300 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20{% else %}border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40{% endif %} space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-base text-slate-900 dark:text-white">{{ ws.name }}</span>
+                {% if is_pro %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
+                  ⭐ Pro Plan
+                </span>
+                {% else %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                  Starter Free Plan
+                </span>
+                {% endif %}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if ws.billing_status == 'active' or ws.billing_status == 'comped' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif ws.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
+                  {{ (ws.billing_status or 'active')|replace('_', ' ')|title }}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">Workspace ID: {{ ws.id }}</p>
+            </div>
+
+            <div class="text-left sm:text-right">
+              <div class="text-2xl font-extrabold text-slate-900 dark:text-white">
+                ${{ "%.2f"|format(ws.effective_monthly_price or 0) }}
+                <span class="text-xs font-normal text-slate-500">/ {{ ws.billing_cycle or 'month' }}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                {% if is_pro %}
+                  Next billing date: <strong>{{ ws.next_billing_display }}</strong>
+                {% else %}
+                  Free forever &middot; Up to 5 active contracts
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Usage & Payment Method Bar -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-xs">
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Monitored Contracts</span>
+              <span class="font-bold text-slate-900 dark:text-white">
+                {% if is_pro %}
+                  {{ ws.active_contracts_count }} Active (Unlimited)
+                {% else %}
+                  {{ ws.active_contracts_count }} of 5 Free Slots Used
+                {% endif %}
+              </span>
+            </div>
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Payment Method</span>
+              <span class="font-semibold text-slate-800 dark:text-slate-200">
+                {{ ws.payment_method_summary or ('Card on file' if is_pro else 'No card required') }}
+              </span>
+            </div>
+            <div class="flex sm:justify-end items-center">
+              {% if is_pro %}
+              <form method="POST" action="/workspaces/{{ ws.id }}/downgrade?next=billing" onsubmit="return confirm('Switch {{ ws.name }} to the Free Starter tier ($0/mo)?');">
+                <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  Switch to Free Tier
+                </button>
+              </form>
+              {% else %}
+              <form method="POST" action="/workspaces/{{ ws.id }}/upgrade?next=billing">
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
+                  Upgrade to Pro ($49/mo) &rarr;
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if ws.billing_notes %}
+          <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+            <strong>Billing Terms Note:</strong> {{ ws.billing_notes }}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        No active workspaces found yet. <a href="/onboarding" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Create your first workspace &rarr;</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Past Payments & Invoices -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-4">
+      <div class="border-b border-slate-100 dark:border-slate-800 pb-4">
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Past Payments &amp; Invoices</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Complete billing history across your workspaces. For billing questions, contact <a href="mailto:billing@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">billing@termpatrol.com</a>.</p>
+      </div>
+
+      {% if b_data.payments %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <th class="py-3 pr-4">Invoice</th>
+              <th class="py-3 px-3">Date</th>
+              <th class="py-3 px-3">Workspace &amp; Period</th>
+              <th class="py-3 px-3">Method</th>
+              <th class="py-3 px-3">Amount</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 pl-3 text-right">Receipt</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            {% for pay in b_data.payments %}
+            {% set pst = (pay.payment_status or 'paid')|lower %}
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+              <td class="py-3.5 pr-4 font-mono font-bold text-slate-900 dark:text-white">{{ pay.invoice_number }}</td>
+              <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ pay.paid_at_display }}</td>
+              <td class="py-3.5 px-3">
+                <div class="font-semibold text-slate-900 dark:text-white">{{ pay.workspace_name or pay.workspace_id }}</div>
+                <div class="text-[11px] text-slate-500">{{ (pay.plan_tier or 'pro')|upper }} Plan &middot; {{ pay.billing_period or 'Monthly' }}</div>
+              </td>
+              <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300">{{ pay.payment_method or 'Card on file' }}</td>
+              <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">${{ "%.2f"|format(pay.amount_usd or 0) }} {{ pay.currency or 'USD' }}</td>
+              <td class="py-3.5 px-3">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if pst == 'paid' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif pst == 'refunded' %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% elif pst == 'failed' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300{% endif %}">
+                  {{ pst|title }}
+                </span>
+              </td>
+              <td class="py-3.5 pl-3 text-right">
+                <button
+                  type="button"
+                  onclick='openReceiptModal({{ pay.invoice_number|tojson }}, {{ pay.paid_at_display|tojson }}, {{ (pay.workspace_name or pay.workspace_id)|tojson }}, {{ (pay.billing_period or "Monthly Subscription")|tojson }}, {{ "%.2f"|format(pay.amount_usd or 0)|tojson }}, {{ (pay.payment_status or "paid")|title|tojson }}, {{ (pay.payment_method or "Card on file")|tojson }}, {{ (pay.notes or "")|tojson }})'
+                  class="px-3 py-1 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition">
+                  View
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="py-8 text-center space-y-2">
+        <div class="text-sm font-semibold text-slate-700 dark:text-slate-300">No past payments recorded</div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+          You are currently using the Free Starter plan ($0/month). When you upgrade to Pro, your monthly invoices and payment receipts will appear right here.
+        </p>
+      </div>
+      {% endif %}
+    </div>
 
   </div>
+
+  <!-- Receipt Modal -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">TermPatrol Billing Receipt</div>
+          <h3 id="rcpt-inv" class="text-lg font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">INV-0000</h3>
+        </div>
+        <button type="button" onclick="document.getElementById('receipt-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm">
+        <div class="flex justify-between"><span class="text-slate-500">Date</span><span id="rcpt-date" class="font-semibold text-slate-900 dark:text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Account</span><span class="font-mono text-slate-800 dark:text-slate-200">{{ user_email }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Workspace</span><span id="rcpt-ws" class="font-semibold text-slate-900 dark:text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Billing Period</span><span id="rcpt-period" class="text-slate-700 dark:text-slate-300"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Payment Method</span><span id="rcpt-method" class="text-slate-700 dark:text-slate-300"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Status</span><span id="rcpt-status" class="font-bold text-emerald-600 dark:text-emerald-400"></span></div>
+        <div class="flex justify-between pt-3 border-t border-slate-200 dark:border-slate-800 text-base">
+          <span class="font-bold text-slate-900 dark:text-white">Total</span>
+          <span id="rcpt-amount" class="font-extrabold text-slate-900 dark:text-white"></span>
+        </div>
+        <p id="rcpt-notes" class="text-xs text-slate-500 italic pt-1"></p>
+      </div>
+      <div class="pt-2 flex justify-end gap-2">
+        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Print / Save PDF</button>
+        <button type="button" onclick="document.getElementById('receipt-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchProfileTab(tabName) {
+      const profPanel = document.getElementById('panel-profile');
+      const billPanel = document.getElementById('panel-billing');
+      const profBtn = document.getElementById('tab-btn-profile');
+      const billBtn = document.getElementById('tab-btn-billing');
+      const activeCls = 'px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center space-x-2 bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm';
+      const inactiveCls = 'px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center space-x-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+
+      if (tabName === 'billing') {
+        profPanel.classList.add('hidden');
+        billPanel.classList.remove('hidden');
+        billBtn.className = activeCls;
+        profBtn.className = inactiveCls;
+      } else {
+        billPanel.classList.add('hidden');
+        profPanel.classList.remove('hidden');
+        profBtn.className = activeCls;
+        billBtn.className = inactiveCls;
+      }
+      try {
+        const u = new URL(window.location);
+        u.searchParams.set('tab', tabName);
+        window.history.replaceState({}, '', u);
+      } catch (e) {}
+    }
+
+    function openReceiptModal(inv, dt, ws, period, amt, st, method, notes) {
+      document.getElementById('rcpt-inv').textContent = inv;
+      document.getElementById('rcpt-date').textContent = dt;
+      document.getElementById('rcpt-ws').textContent = ws;
+      document.getElementById('rcpt-period').textContent = period;
+      document.getElementById('rcpt-amount').textContent = '$' + amt + ' USD';
+      document.getElementById('rcpt-status').textContent = st;
+      document.getElementById('rcpt-method').textContent = method;
+      document.getElementById('rcpt-notes').textContent = notes || '';
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+  </script>
+  {% endif %}
 
 </div>
 {% endblock %}

@@ -192,7 +192,7 @@ def generate_calendar_ics(contract: Dict[str, Any], target_email: str) -> str:
         flags_text = str(flags)
 
     now_utc = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
-    clean_target_email = (target_email or "alerts@termpatrol.com").strip().lower()
+    clean_target_email = (target_email or "support@termpatrol.com").strip().lower()
 
     description_lines = [
         f"CRITICAL CONTRACT CANCELLATION REMINDER",
@@ -223,7 +223,7 @@ DTSTART:{rem_ymd}T090000
 DTEND:{rem_ymd}T093000
 SUMMARY:🚨 Contract Cancellation Reminder: {vendor_name} (Cutoff: {readable_deadline})
 DESCRIPTION:{description}
-ORGANIZER;CN=TermPatrol:mailto:alerts@termpatrol.com
+ORGANIZER;CN=TermPatrol:mailto:support@termpatrol.com
 ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN={clean_target_email}:mailto:{clean_target_email}
 STATUS:CONFIRMED
 TRANSP:OPAQUE
@@ -331,7 +331,7 @@ def setup_calendar_reminder_for_contract(
 
     clean_email = (target_email or "").strip().lower()
     if not clean_email or "@" not in clean_email:
-        clean_email = contract.get("sender_email") or "alerts@termpatrol.com"
+        clean_email = contract.get("sender_email") or "support@termpatrol.com"
 
     ws_id = workspace_id or contract.get("workspace_id")
     api_sync_status = "simulated"

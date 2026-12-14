@@ -1,11 +1,16 @@
 import os
 import re
+import hmac
 import json
 import hashlib
+import imaplib
+import smtplib
 import logging
 import urllib.parse
 import urllib.request
 import urllib.error
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from datetime import datetime, date, timezone, timedelta
 from flask import (
     Flask,
@@ -70,6 +75,19 @@ from db import (
     get_workspace_member_forwarding_records,
     is_workspace_forwarding_fully_verified,
     remove_workspace_member_email,
+    SUPERUSER_ADMIN_EMAIL,
+    is_superuser_email,
+    get_user_billing_overview,
+    record_contact_inquiry,
+    update_contact_inquiry_delivery,
+    update_contact_inquiry_status,
+    get_admin_universal_snapshot,
+    admin_update_workspace_billing,
+    admin_update_any_contract,
+    admin_create_contract_for_workspace,
+    admin_delete_contract,
+    admin_save_payment,
+    admin_delete_payment,
 )
 from calendar_service import (
     auto_setup_critical_contract_calendar_reminders,
@@ -97,6 +115,12 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("TOKEN_ENC
 
 @app.context_processor
 def inject_plan_defaults():
+    active_ws = session.get("active_workspace_id")
+    if session.get("user_email") and active_ws:
+        try:
+            return {"plan_tier": get_workspace_plan(active_ws)}
+        except Exception:
+            pass
     return {"plan_tier": "free"}
 
 
@@ -410,11 +434,133 @@ def terms_page():
     return render_template("terms.html", active_nav="terms")
 
 
+def _resolve_contact_recipient(topic: str) -> str:
+    """
+    Route Contact Us inquiries to the appropriate official @termpatrol.com mailbox:
+    - "Pro Plan & Pricing" -> billing@termpatrol.com
+    - "Forwarding & Account Setup", "Contract Extraction Feedback",
+      "Privacy & Security", "General Inquiry" -> support@termpatrol.com
+    """
+    t = (topic or "").strip().lower()
+    if "pro plan" in t or "pricing" in t or "billing" in t:
+        return "billing@termpatrol.com"
+    return "support@termpatrol.com"
+
+
+def _dispatch_contact_email(
+    sender_name: str,
+    sender_email: str,
+    topic: str,
+    recipient_email: str,
+    message: str,
+) -> tuple[bool, str]:
+    """
+    Dispatch Contact Us message to billing@termpatrol.com or support@termpatrol.com.
+    Uses configured SMTP credentials if present, and/or Cloudflare Email Relay (relay.termpatrol.com).
+    """
+    clean_sender_name = (sender_name or "Website Visitor").strip()
+    clean_sender_email = (sender_email or "").strip()
+    clean_topic = (topic or "General Inquiry").strip()
+    clean_recipient = (recipient_email or "support@termpatrol.com").strip().lower()
+    subject = f"[TermPatrol · {clean_topic}] Message from {clean_sender_name} <{clean_sender_email}>"
+
+    text_body = (
+        f"New TermPatrol Contact Us Submission\n"
+        f"====================================\n"
+        f"Routed To : {clean_recipient}\n"
+        f"Topic     : {clean_topic}\n"
+        f"From      : {clean_sender_name} <{clean_sender_email}>\n"
+        f"Timestamp : {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}\n\n"
+        f"Message:\n"
+        f"--------\n"
+        f"{message}\n"
+    )
+    escaped_msg = (
+        message.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", "<br>")
+    )
+    html_body = (
+        f"<div style='font-family:sans-serif;max-width:600px;color:#0f172a;'>"
+        f"<h2 style='margin:0 0 12px;color:#4f46e5;'>TermPatrol Contact Us Inquiry</h2>"
+        f"<p style='font-size:13px;color:#475569;margin:4px 0;'><strong>Routed Mailbox:</strong> {clean_recipient}</p>"
+        f"<p style='font-size:13px;color:#475569;margin:4px 0;'><strong>Topic:</strong> {clean_topic}</p>"
+        f"<p style='font-size:13px;color:#475569;margin:4px 0;'><strong>Sender:</strong> {clean_sender_name} &lt;{clean_sender_email}&gt;</p>"
+        f"<hr style='border:none;border-top:1px solid #e2e8f0;margin:16px 0;'>"
+        f"<div style='font-size:14px;line-height:1.6;color:#1e293b;'>{escaped_msg}</div>"
+        f"</div>"
+    )
+
+    # 1. Optional direct SMTP delivery if SMTP credentials are configured
+    smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = os.environ.get("SMTP_PASSWORD") or ""
+    if smtp_host and smtp_user and smtp_pass:
+        try:
+            smtp_port = int(os.environ.get("SMTP_PORT") or 465)
+            mime_msg = MIMEMultipart("alternative")
+            mime_msg["Subject"] = subject
+            mime_msg["From"] = f"TermPatrol Contact <{smtp_user}>"
+            mime_msg["To"] = clean_recipient
+            mime_msg["Reply-To"] = clean_sender_email
+            mime_msg.attach(MIMEText(text_body, "plain", "utf-8"))
+            mime_msg.attach(MIMEText(html_body, "html", "utf-8"))
+            if smtp_port == 465:
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as srv:
+                    srv.login(smtp_user, smtp_pass)
+                    srv.sendmail(smtp_user, [clean_recipient], mime_msg.as_string())
+            else:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as srv:
+                    srv.starttls()
+                    srv.login(smtp_user, smtp_pass)
+                    srv.sendmail(smtp_user, [clean_recipient], mime_msg.as_string())
+            return True, f"smtp:{smtp_host}"
+        except Exception as smtp_err:
+            logger.warning(f"Direct SMTP contact dispatch failed, falling back to Cloudflare relay: {smtp_err}")
+
+    # 2. Cloudflare Email Service Relay (relay.termpatrol.com/send-email)
+    relay_url = (os.environ.get("EMAIL_RELAY_URL") or "https://relay.termpatrol.com/send-email").strip()
+    relay_secret = (os.environ.get("EMAIL_RELAY_SECRET") or "").strip()
+    if relay_url and relay_secret:
+        try:
+            payload_bytes = json.dumps({
+                "from": {"email": "contact@mail.termpatrol.com", "name": "TermPatrol Contact Form"},
+                "to": clean_recipient,
+                "replyTo": clean_sender_email,
+                "subject": subject,
+                "text": text_body,
+                "html": html_body,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                relay_url,
+                data=payload_bytes,
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {relay_secret}",
+                    "User-Agent": "TermPatrol-Server/1.0",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8") or "{}")
+                if resp.status in (200, 201, 202) and resp_data.get("success"):
+                    msg_id = str(resp_data.get("messageId") or "cf_relay_ok")
+                    logger.info(f"Contact email relayed to {clean_recipient} (messageId={msg_id})")
+                    return True, msg_id
+        except Exception as relay_err:
+            logger.warning(f"Cloudflare email relay dispatch notice for {clean_recipient}: {relay_err}")
+            return False, str(relay_err)
+
+    return False, "relay_unconfigured"
+
+
 @app.route("/contact", methods=["GET", "POST"])
 def contact_page():
-    """Contact Us page with interactive inquiry submission."""
+    """Contact Us page with topic-based routing to billing@termpatrol.com and support@termpatrol.com."""
     submitted = False
     submitted_name = ""
+    routed_to = ""
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
         email = (request.form.get("email") or "").strip()
@@ -423,35 +569,60 @@ def contact_page():
         if not email or "@" not in email or not message:
             flash("Please provide a valid email address and message so our team can follow up.", "error")
         else:
-            logger.info(f"Contact inquiry received from {name or 'Visitor'} <{email}> [{topic}]: {message[:300]}")
+            routed_to = _resolve_contact_recipient(topic)
+            logger.info(f"Contact inquiry from {name or 'Visitor'} <{email}> [{topic} -> {routed_to}]: {message[:300]}")
+            inq_id = record_contact_inquiry(
+                sender_name=name,
+                sender_email=email,
+                topic=topic,
+                routed_to_email=routed_to,
+                message=message,
+                delivery_status="sending",
+            )
+            sent_ok, mid_or_err = _dispatch_contact_email(
+                sender_name=name,
+                sender_email=email,
+                topic=topic,
+                recipient_email=routed_to,
+                message=message,
+            )
+            if inq_id:
+                update_contact_inquiry_delivery(
+                    inquiry_id=inq_id,
+                    delivery_status="sent" if sent_ok else "stored",
+                    provider_message_id=mid_or_err if sent_ok else None,
+                )
             submitted = True
             submitted_name = name or email.split("@")[0]
-            flash("Thank you for reaching out! Our team has received your message and will respond within 1 business day.", "success")
+            flash(f"Thank you for reaching out! Your message has been sent to {routed_to} and our team will respond within 1 business day.", "success")
     return render_template(
         "contact.html",
         active_nav="contact",
         submitted=submitted,
         submitted_name=submitted_name,
+        routed_to=routed_to,
     )
 
 
 # ---------------------------------------------------------------------------
 # Task 7 Authentication & Multi-Email Session Routes
 # ---------------------------------------------------------------------------
-# Authentication Routes (OAuth-Only: Google Workspace & Microsoft 365)
+# Authentication Routes (OAuth: Google Workspace & Microsoft 365 + Superuser Admin)
 # ---------------------------------------------------------------------------
 @app.route("/auth/login", methods=["GET"])
 def auth_login():
     """
-    Strict OAuth Sign-In Entry Point (Google Workspace & Microsoft 365).
+    Strict OAuth Sign-In Entry Point (Google Workspace & Microsoft 365) + Superuser Admin Support Sign-In.
     Accepts vertical query parameter from 'Start Free Contract Review' or 'Sign-in'.
     """
     vertical_id = (request.args.get("vertical") or "general_b2b").strip()
     if vertical_id not in VERTICAL_CONFIGS:
         vertical_id = "general_b2b"
 
-    # If already logged in, redirect directly to dashboard
+    # If already logged in, route superuser to /admin and regular users to /dashboard
     if session.get("user_email"):
+        if is_superuser_email(session.get("user_email")):
+            return redirect(url_for("admin_universal_view"))
         return redirect(url_for("dashboard"))
 
     return render_template(
@@ -460,6 +631,78 @@ def auth_login():
         vertical_id=vertical_id,
         vertical=VERTICAL_CONFIGS[vertical_id],
     )
+
+
+def _verify_superuser_admin_credentials(email: str, password: str) -> bool:
+    """
+    Authenticate `admin@termpatrol.com` via either:
+    1) Explicit `ADMIN_SUPERUSER_PASSWORD` environment secret (constant-time digest comparison), OR
+    2) Live SSL/TLS mailbox login for `admin@termpatrol.com` against IONOS IMAP/SMTP.
+    """
+    clean_email = (email or "").strip().lower()
+    if not is_superuser_email(clean_email) or not password:
+        return False
+
+    configured_secret = os.environ.get("ADMIN_SUPERUSER_PASSWORD") or ""
+    if configured_secret and hmac.compare_digest(password.encode("utf-8"), configured_secret.encode("utf-8")):
+        return True
+
+    imap_host = (os.environ.get("ADMIN_IMAP_HOST") or "imap.ionos.com").strip()
+    try:
+        with imaplib.IMAP4_SSL(imap_host, 993, timeout=8) as imap_conn:
+            typ, _ = imap_conn.login(clean_email, password)
+            if typ == "OK":
+                return True
+    except Exception as imap_err:
+        logger.info(f"Superuser IMAP auth attempt notice for {clean_email} ({imap_host}): {imap_err}")
+
+    smtp_host = (os.environ.get("ADMIN_SMTP_HOST") or "smtp.ionos.com").strip()
+    try:
+        with smtplib.SMTP_SSL(smtp_host, 465, timeout=8) as smtp_conn:
+            code, _ = smtp_conn.login(clean_email, password)
+            if int(code) in (235, 250):
+                return True
+    except Exception as smtp_err:
+        logger.info(f"Superuser SMTP auth attempt notice for {clean_email} ({smtp_host}): {smtp_err}")
+
+    return False
+
+
+@app.route("/auth/admin-login", methods=["POST"])
+def auth_admin_login():
+    """
+    Direct sign-in endpoint exclusively for platform superuser `admin@termpatrol.com`.
+    """
+    email = (request.form.get("email") or "").strip().lower()
+    password = request.form.get("password") or ""
+
+    if not is_superuser_email(email):
+        flash("Administrator Support Sign-In is restricted exclusively to admin@termpatrol.com.", "error")
+        return redirect(url_for("auth_login"))
+
+    if not _verify_superuser_admin_credentials(email, password):
+        flash("Invalid password for admin@termpatrol.com. Please use your admin@termpatrol.com mailbox password (or sign in via Google/Microsoft OAuth).", "error")
+        return redirect(url_for("auth_login"))
+
+    session.clear()
+    session["user_email"] = SUPERUSER_ADMIN_EMAIL
+    session["user_name"] = "TermPatrol Admin"
+    session["full_name"] = "TermPatrol Admin"
+    session["is_superuser"] = True
+
+    existing_prof = get_user_profile(SUPERUSER_ADMIN_EMAIL)
+    if not existing_prof or not existing_prof.get("full_name"):
+        save_user_profile(
+            email=SUPERUSER_ADMIN_EMAIL,
+            full_name="TermPatrol Admin",
+            company_name="TermPatrol",
+            phone="",
+            role_title="Platform Superuser",
+        )
+
+    logger.info(f"Superuser {SUPERUSER_ADMIN_EMAIL} signed in via /auth/admin-login")
+    flash(f"Signed in as Superuser Administrator ({SUPERUSER_ADMIN_EMAIL}).", "success")
+    return redirect(url_for("admin_universal_view"))
 
 
 @app.route("/auth/google", methods=["GET"])
@@ -497,6 +740,11 @@ def auth_google():
     mock_email = (request.args.get("email") or f"user@workspace.com").strip().lower()
     session["user_email"] = mock_email
     logger.info(f"User authenticated with Google: {mock_email}")
+    if is_superuser_email(mock_email):
+        session["user_name"] = "TermPatrol Admin"
+        session["full_name"] = "TermPatrol Admin"
+        session["is_superuser"] = True
+        return redirect(url_for("admin_universal_view"))
 
     profile = get_user_profile(mock_email)
     if not profile or not profile.get("full_name"):
@@ -546,6 +794,11 @@ def auth_microsoft():
     mock_email = (request.args.get("email") or f"user@enterprise.onmicrosoft.com").strip().lower()
     session["user_email"] = mock_email
     logger.info(f"User authenticated with Microsoft: {mock_email}")
+    if is_superuser_email(mock_email):
+        session["user_name"] = "TermPatrol Admin"
+        session["full_name"] = "TermPatrol Admin"
+        session["is_superuser"] = True
+        return redirect(url_for("admin_universal_view"))
 
     profile = get_user_profile(mock_email)
     if not profile or not profile.get("full_name"):
@@ -814,6 +1067,23 @@ def auth_callback(provider: str = "google"):
         return redirect(url_for("workspace_email_setup", workspace_id=target_ws_id))
 
     session["user_email"] = email
+    if is_superuser_email(email):
+        admin_display = full_name or "TermPatrol Admin"
+        session["user_name"] = admin_display
+        session["full_name"] = admin_display
+        session["is_superuser"] = True
+        existing_prof = get_user_profile(email)
+        if not existing_prof or not existing_prof.get("full_name"):
+            save_user_profile(
+                email=email,
+                full_name=admin_display,
+                company_name="TermPatrol",
+                phone="",
+                role_title="Platform Superuser",
+            )
+        flash(f"Signed in as Superuser Administrator ({email}).", "success")
+        return redirect(url_for("admin_universal_view"))
+
     session["login_forwarding_check_pending"] = True
     session["forwarding_checked_workspaces"] = []
 
@@ -910,6 +1180,8 @@ def user_profile():
         return redirect(url_for("auth_login"))
 
     is_setup = request.args.get("setup") == "1" or request.form.get("is_setup") == "1"
+    active_tab = "billing" if (request.args.get("tab") or "").strip().lower() == "billing" else "profile"
+    is_super = is_superuser_email(user_email)
     vertical_id = (request.args.get("vertical") or request.form.get("vertical") or "general_b2b").strip()
     if vertical_id not in VERTICAL_CONFIGS:
         vertical_id = "general_b2b"
@@ -935,9 +1207,12 @@ def user_profile():
             return render_template(
                 "profile.html",
                 active_nav="profile",
+                active_tab="profile",
                 profile=profile,
                 user_email=user_email,
                 is_setup=is_setup,
+                is_superuser=is_super,
+                billing_overview=None if is_setup else get_user_billing_overview(user_email),
                 vertical_id=vertical_id,
             )
 
@@ -952,6 +1227,8 @@ def user_profile():
         session["full_name"] = full_name
 
         if is_setup:
+            if is_super:
+                return redirect(url_for("admin_universal_view"))
             workspaces = get_user_workspaces(user_email)
             if not workspaces:
                 flash(f"Welcome, {full_name}! Please set up your first workspace to start monitoring contracts.", "info")
@@ -962,15 +1239,18 @@ def user_profile():
             return redirect(url_for("dashboard", workspace_id=primary_ws_id))
 
         flash("Profile updated successfully.", "success")
-        return redirect(url_for("user_profile"))
+        return redirect(url_for("user_profile", tab="profile"))
 
     profile = get_user_profile(user_email) or {"email": user_email}
     return render_template(
         "profile.html",
         active_nav="profile",
+        active_tab=active_tab,
         profile=profile,
         user_email=user_email,
         is_setup=is_setup,
+        is_superuser=is_super,
+        billing_overview=None if is_setup else get_user_billing_overview(user_email),
         vertical_id=vertical_id,
     )
 
@@ -1042,6 +1322,11 @@ def dashboard():
         flash("Please sign in with Google or Microsoft to view your dashboard.", "info")
         return redirect(url_for("auth_login"))
 
+    is_super = is_superuser_email(user_email)
+    requested_ws_id = request.args.get("workspace_id")
+    if is_super and not requested_ws_id:
+        return redirect(url_for("admin_universal_view"))
+
     # 3. Retrieve workspaces scoped to this authenticated user
     user_workspaces = get_user_workspaces(user_email)
     if not user_workspaces:
@@ -1050,7 +1335,6 @@ def dashboard():
 
     # 4. Resolve requested workspace and enforce access scoping
     # If no workspace requested, show the workspace associated with the login email address by default (user_workspaces[0])
-    requested_ws_id = request.args.get("workspace_id")
     if requested_ws_id:
         if not can_user_access_workspace(user_email, requested_ws_id):
             flash(f"Access denied: You are not authorized to view workspace '{requested_ws_id}'.", "error")
@@ -1064,7 +1348,7 @@ def dashboard():
     # After the 24-month historical scan runs (when trigger_scan != '1'), force the user to complete
     # and verify email forwarding for EVERY email listed in the workspace before unlocking the dashboard.
     sample_ws_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
-    if requested_ws_id not in sample_ws_ids and request.args.get("trigger_scan") != "1":
+    if (not is_super) and requested_ws_id not in sample_ws_ids and request.args.get("trigger_scan") != "1":
         if not is_workspace_forwarding_fully_verified(requested_ws_id):
             return redirect(url_for("workspace_email_setup", workspace_id=requested_ws_id))
 
@@ -1186,7 +1470,7 @@ def api_background_forwarding_check(workspace_id: str):
     session["login_forwarding_check_pending"] = False
     session.modified = True
 
-    if not res.get("all_verified"):
+    if not res.get("all_verified") and not is_superuser_email(user_email):
         missing_list = res.get("revoked_emails") or res.get("unverified_emails") or []
         if missing_list:
             joined = ", ".join(missing_list)
@@ -1856,12 +2140,17 @@ def upgrade_workspace_tier(workspace_id: str):
         flash("You do not have permission to manage subscriptions for this workspace.", "error")
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
-    success = set_workspace_plan(workspace_id, "pro")
+    success = set_workspace_plan(workspace_id, "pro", user_email=user_email)
     if success:
         flash("🎉 Successfully upgraded to Pro Plan! You now have unlimited contracts, certified mail cancellation instructions, and multi-location monitoring.", "success")
     else:
         flash("Could not update subscription plan. Please try again.", "error")
 
+    next_dest = (request.args.get("next") or "").strip().lower()
+    if next_dest == "billing":
+        return redirect(url_for("user_profile", tab="billing"))
+    if next_dest == "admin":
+        return redirect(url_for("admin_universal_view", tab="workspaces"))
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
@@ -1877,12 +2166,17 @@ def downgrade_workspace_tier(workspace_id: str):
         flash("You do not have permission to manage subscriptions for this workspace.", "error")
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
-    success = set_workspace_plan(workspace_id, "free")
+    success = set_workspace_plan(workspace_id, "free", user_email=user_email)
     if success:
         flash("Workspace subscription plan switched to Free Starter.", "info")
     else:
         flash("Could not update subscription plan. Please try again.", "error")
 
+    next_dest = (request.args.get("next") or "").strip().lower()
+    if next_dest == "billing":
+        return redirect(url_for("user_profile", tab="billing"))
+    if next_dest == "admin":
+        return redirect(url_for("admin_universal_view", tab="workspaces"))
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
@@ -1951,7 +2245,7 @@ def download_contract_calendar_ics(contract_id: int):
             flash(f"No calendar reminder available for {contract.get('vendor_name')}: {reason}.", "info")
             return redirect(url_for("dashboard", workspace_id=contract.get("workspace_id")))
 
-    target_email = session.get("user_email") or contract.get("calendar_reminder_target_email") or "alerts@termpatrol.com"
+    target_email = session.get("user_email") or contract.get("calendar_reminder_target_email") or "support@termpatrol.com"
     ics_body = generate_calendar_ics(contract, target_email=target_email)
 
     clean_vendor = re.sub(r"[^\w\-_]", "_", contract.get("vendor_name") or "Contract")
@@ -2525,6 +2819,218 @@ def refresh_workspace_data():
 
     flash("Contracts refreshed successfully.", "success")
     return redirect(url_for("dashboard", workspace_id=target_ws))
+
+
+# ---------------------------------------------------------------------------
+# Inbound Support & Billing Email Webhook (billing@, support@, hello@, admin@)
+# ---------------------------------------------------------------------------
+@app.route("/api/webhooks/inbound-support-email", methods=["POST"])
+def inbound_support_email_webhook():
+    """
+    Receives inbound emails addressed to billing@termpatrol.com, support@termpatrol.com,
+    hello@termpatrol.com, or admin@termpatrol.com via Cloudflare Email Routing.
+    Avoids duplicate rows when our own Contact Us relay (contact@mail.termpatrol.com) delivers,
+    and records genuine external inbound emails into `contact_inquiries`.
+    """
+    content_type = (request.headers.get("Content-Type") or "").lower()
+    envelope_from = (request.headers.get("X-Envelope-From") or "").strip().lower()
+    envelope_to = (request.headers.get("X-Envelope-To") or "support@termpatrol.com").strip().lower()
+
+    payload = None
+    if "message/rfc822" in content_type or "text/plain" in content_type or "application/octet-stream" in content_type:
+        raw_mime = request.get_data()
+        if raw_mime:
+            payload = convert_raw_mime_to_payload(
+                raw_mime,
+                envelope_from=envelope_from,
+                envelope_to=envelope_to,
+            )
+    else:
+        payload = request.get_json(force=True, silent=True)
+
+    if not payload:
+        return jsonify({"status": "ignored", "reason": "empty_payload"}), 200
+
+    try:
+        parsed = parse_inbound_email(payload)
+    except Exception as parse_err:
+        logger.warning(f"Inbound support email parse notice: {parse_err}")
+        return jsonify({"status": "parse_error", "error": str(parse_err)}), 200
+
+    sender_email = (parsed.get("sender_email") or envelope_from or "").strip().lower()
+    if sender_email == "contact@mail.termpatrol.com" or "cf-bounce.mail.termpatrol.com" in envelope_from:
+        logger.info(f"Inbound relay delivery confirmed at {envelope_to} from {sender_email}")
+        return jsonify({"status": "relay_delivered", "to": envelope_to}), 200
+
+    subject = (parsed.get("subject") or f"Inbound Email to {envelope_to}").strip()
+    body_text = (parsed.get("clean_body") or parsed.get("combined_text") or "(No text content)").strip()
+    from_header = str(payload.get("From") or sender_email)
+    sender_name = from_header.split("<")[0].strip().strip('"') if "<" in from_header else ""
+
+    inq_id = record_contact_inquiry(
+        sender_name=sender_name,
+        sender_email=sender_email or "unknown@external",
+        topic=subject[:120],
+        routed_to_email=envelope_to or "support@termpatrol.com",
+        message=body_text[:8000],
+        delivery_status="inbound_received",
+    )
+    return jsonify({"status": "recorded", "inquiry_id": inq_id, "routed_to": envelope_to}), 200
+
+
+# ---------------------------------------------------------------------------
+# Superuser Admin Universal View (Exclusively for admin@termpatrol.com)
+# ---------------------------------------------------------------------------
+def _guard_superuser():
+    """Return a redirect/403 response unless signed in as `admin@termpatrol.com`."""
+    user_email = session.get("user_email")
+    if not user_email:
+        if request.is_json or request.headers.get("Accept") == "application/json":
+            return jsonify({"error": "Authentication required (admin@termpatrol.com)"}), 401
+        flash("Please sign in as admin@termpatrol.com to access the Admin Universal View.", "info")
+        return redirect(url_for("auth_login"))
+    if not is_superuser_email(user_email):
+        if request.is_json or request.headers.get("Accept") == "application/json":
+            return jsonify({"error": "Superuser privileges (admin@termpatrol.com) required"}), 403
+        flash("Access denied: Superuser administrative privileges (admin@termpatrol.com) are required.", "error")
+        return redirect(url_for("dashboard"))
+    return None
+
+
+@app.route("/admin", methods=["GET"])
+def admin_universal_view():
+    """
+    Separate Admin Universal View for `admin@termpatrol.com`:
+    Displays and allows editing of all users' workspaces, billing terms, contracts, payments, and inquiries.
+    """
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    active_tab = (request.args.get("tab") or "workspaces").strip().lower()
+    if active_tab not in ("workspaces", "contracts", "payments", "inquiries"):
+        active_tab = "workspaces"
+
+    snapshot = get_admin_universal_snapshot()
+    return render_template(
+        "admin.html",
+        active_nav="admin",
+        active_tab=active_tab,
+        snapshot=snapshot,
+        all_verticals=VERTICAL_CONFIGS,
+    )
+
+
+@app.route("/admin/workspaces/<workspace_id>/update-billing", methods=["POST"])
+def admin_update_workspace_billing_action(workspace_id: str):
+    """Superuser action: update any workspace's plan, custom monthly rate, billing status, next billing date, or notes."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    ok = admin_update_workspace_billing(workspace_id.strip(), request.form.to_dict())
+    if ok:
+        flash(f"Updated workspace & billing terms for '{workspace_id}'.", "success")
+    else:
+        flash(f"Could not update billing terms for '{workspace_id}'.", "error")
+    return redirect(url_for("admin_universal_view", tab="workspaces"))
+
+
+@app.route("/admin/contracts/<int:contract_id>/update", methods=["POST"])
+def admin_update_contract_action(contract_id: int):
+    """Superuser action: update any contract field, dates, spend, or status across any user workspace."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    ok = admin_update_any_contract(
+        contract_id=contract_id,
+        updates=request.form.to_dict(),
+        admin_email=session.get("user_email") or SUPERUSER_ADMIN_EMAIL,
+    )
+    if ok:
+        flash(f"Updated Contract #{contract_id}.", "success")
+    else:
+        flash(f"Could not update Contract #{contract_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="contracts"))
+
+
+@app.route("/admin/contracts/create", methods=["POST"])
+def admin_create_contract_action():
+    """Superuser action: manually create a contract inside any user's workspace."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    ws_id = (request.form.get("workspace_id") or "").strip()
+    new_id = admin_create_contract_for_workspace(
+        workspace_id=ws_id,
+        data=request.form.to_dict(),
+        admin_email=session.get("user_email") or SUPERUSER_ADMIN_EMAIL,
+    )
+    if new_id:
+        flash(f"Created Contract #{new_id} in workspace '{ws_id}'.", "success")
+    else:
+        flash("Could not create contract. Please check workspace and vendor name.", "error")
+    return redirect(url_for("admin_universal_view", tab="contracts"))
+
+
+@app.route("/admin/contracts/<int:contract_id>/delete", methods=["POST"])
+def admin_delete_contract_action(contract_id: int):
+    """Superuser action: permanently delete a contract row."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    if admin_delete_contract(contract_id):
+        flash(f"Deleted Contract #{contract_id}.", "info")
+    else:
+        flash(f"Could not delete Contract #{contract_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="contracts"))
+
+
+@app.route("/admin/payments/save", methods=["POST"])
+def admin_save_payment_action():
+    """Superuser action: record a new payment or update an existing payment entry."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    saved_id = admin_save_payment(request.form.to_dict())
+    if saved_id:
+        flash(f"Saved payment entry (#{saved_id}).", "success")
+    else:
+        flash("Could not save payment entry. Please verify workspace selection.", "error")
+    return redirect(url_for("admin_universal_view", tab="payments"))
+
+
+@app.route("/admin/payments/<int:payment_id>/delete", methods=["POST"])
+def admin_delete_payment_action(payment_id: int):
+    """Superuser action: delete a billing payment ledger record."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    if admin_delete_payment(payment_id):
+        flash(f"Removed payment entry #{payment_id}.", "info")
+    else:
+        flash(f"Could not remove payment entry #{payment_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="payments"))
+
+
+@app.route("/admin/inquiries/<int:inquiry_id>/status", methods=["POST"])
+def admin_update_inquiry_status_action(inquiry_id: int):
+    """Superuser action: mark a Contact/Support inquiry resolved or reopen it."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    new_status = (request.form.get("status") or "resolved").strip().lower()
+    if update_contact_inquiry_status(inquiry_id, new_status):
+        flash(f"Marked inquiry #{inquiry_id} as {new_status}.", "success")
+    else:
+        flash(f"Could not update inquiry #{inquiry_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="inquiries"))
 
 
 if __name__ == "__main__":

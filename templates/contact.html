@@ -30,26 +30,26 @@
 
         <div class="space-y-4 text-xs sm:text-sm">
           <div class="space-y-1">
-            <div class="font-bold text-slate-800 dark:text-slate-200">Product &amp; Setup Support</div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Help with Gmail or Outlook forwarding rules, contract scans, and calendar reminders.</p>
+            <div class="font-bold text-slate-800 dark:text-slate-200">Product, Setup, Privacy &amp; Legal Support</div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Help with Gmail or Outlook forwarding rules, contract extraction feedback, privacy requests, and Terms of Use.</p>
             <a href="mailto:support@termpatrol.com" class="inline-block font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
               support@termpatrol.com
             </a>
           </div>
 
           <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1">
-            <div class="font-bold text-slate-800 dark:text-slate-200">Billing &amp; Enterprise Plans</div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Questions on Pro Plan workspaces, team onboarding, or portfolio pricing.</p>
+            <div class="font-bold text-slate-800 dark:text-slate-200">Pro Plan, Pricing &amp; Billing</div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Questions on Pro Plan workspaces, team onboarding, invoices, or portfolio pricing.</p>
             <a href="mailto:billing@termpatrol.com" class="inline-block font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
               billing@termpatrol.com
             </a>
           </div>
 
           <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1">
-            <div class="font-bold text-slate-800 dark:text-slate-200">Privacy &amp; Legal</div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Data protection inquiries, security questionnaires, and Terms of Use.</p>
-            <a href="mailto:privacy@termpatrol.com" class="inline-block font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-              privacy@termpatrol.com
+            <div class="font-bold text-slate-800 dark:text-slate-200">General Inquiries &amp; Partnerships</div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Say hello, request a walkthrough, or explore partnership opportunities.</p>
+            <a href="mailto:hello@termpatrol.com" class="inline-block font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+              hello@termpatrol.com
             </a>
           </div>
         </div>
@@ -73,7 +73,7 @@
           Message Received, {{ submitted_name }}!
         </h3>
         <p class="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-          Thank you for contacting TermPatrol. Our team has logged your inquiry and will follow up with you shortly.
+          Thank you for contacting TermPatrol. Our team has logged your inquiry{% if routed_to %} and sent it to <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{{ routed_to }}</span>{% endif %}, and will follow up with you shortly.
         </p>
         <div class="pt-2">
           <a href="/" class="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition shadow-sm">
