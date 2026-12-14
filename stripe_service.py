@@ -164,7 +164,8 @@ def verify_and_activate_checkout_session(
     if sess.payment_status not in ("paid", "no_payment_required") and sess.status != "complete":
         return {"ok": False, "error": f"Checkout session not paid (status={sess.status}, payment_status={sess.payment_status})."}
 
-    meta = dict(sess.metadata or {})
+    raw_meta = getattr(sess, "metadata", None)
+    meta = raw_meta.to_dict() if hasattr(raw_meta, "to_dict") else (dict(raw_meta) if isinstance(raw_meta, dict) else {})
     customer_id = sess.customer if isinstance(sess.customer, str) else getattr(sess.customer, "id", None)
     user_email = (
         expected_email
@@ -192,7 +193,7 @@ def verify_and_activate_checkout_session(
         pi = getattr(inv_obj, "payment_intent", None)
         pi_id = pi if isinstance(pi, str) else getattr(pi, "id", None)
 
-    payment_method_label = "Stripe (Test Sandbox)" if is_stripe_test_mode() else "Stripe Card"
+    payment_method_label = "Card on file"
     record_stripe_payment_idempotent(
         user_email=user_email,
         amount_usd=amount_usd,
@@ -205,6 +206,7 @@ def verify_and_activate_checkout_session(
         stripe_payment_intent_id=pi_id,
         notes="Stripe Checkout Pro subscription",
     )
+    sync_user_card_from_stripe(user_email)
     return {
         "ok": True,
         "user_email": user_email,
