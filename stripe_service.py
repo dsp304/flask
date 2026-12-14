@@ -417,3 +417,80 @@ def finalize_validated_card_on_file(
     except Exception as e:
         logger.error(f"Stripe card verification error for {clean_email}: {e}")
         return {"ok": False, "error": str(e)}
+
+
+def charge_customer_card_off_session(
+    user_email: str,
+    amount_usd: float,
+    description: str = "TermPatrol Pro Plan Subscription",
+) -> Dict[str, Any]:
+    """
+    Create and confirm a Stripe PaymentIntent using the user's saved Stripe Customer & Card on file
+    so admin-triggered payments appear in Stripe Dashboard -> Payments.
+    """
+    from db import get_user_stripe_info, save_user_stripe_ids
+
+    if not is_stripe_configured():
+        return {"ok": False, "skipped": True, "error": "Stripe is not configured."}
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email or amount_usd <= 0:
+        return {"ok": False, "skipped": True, "error": "Invalid user or amount."}
+
+    _init_stripe()
+    info = get_user_stripe_info(clean_email) or {}
+    cid = (info.get("stripe_customer_id") or "").strip()
+    pm_id = (info.get("stripe_payment_method_id") or "").strip()
+
+    if not cid:
+        try:
+            search = stripe.Customer.list(email=clean_email, limit=1)
+            if search and search.data:
+                cid = search.data[0].id
+                save_user_stripe_ids(clean_email, stripe_customer_id=cid)
+        except Exception:
+            pass
+
+    if not cid:
+        return {"ok": False, "no_card": True, "error": "No Stripe customer/card on file for this user."}
+
+    if not pm_id:
+        try:
+            cust = stripe.Customer.retrieve(cid)
+            inv_set = getattr(cust, "invoice_settings", None)
+            default_pm = getattr(inv_set, "default_payment_method", None) if inv_set else None
+            if default_pm:
+                pm_id = default_pm if isinstance(default_pm, str) else default_pm.id
+            else:
+                pms = stripe.PaymentMethod.list(customer=cid, type="card", limit=1)
+                if pms and pms.data:
+                    pm_id = pms.data[0].id
+            if pm_id:
+                save_user_stripe_ids(clean_email, stripe_payment_method_id=pm_id)
+        except Exception as pm_err:
+            logger.warning(f"Stripe PM lookup notice for {clean_email}: {pm_err}")
+
+    if not pm_id:
+        return {"ok": False, "no_card": True, "error": "No saved credit card on file in Stripe for this user."}
+
+    try:
+        pi = stripe.PaymentIntent.create(
+            amount=int(round(float(amount_usd) * 100)),
+            currency="usd",
+            customer=cid,
+            payment_method=pm_id,
+            off_session=True,
+            confirm=True,
+            description=description,
+            metadata={"user_email": clean_email, "source": "termpatrol_admin"},
+        )
+        return {
+            "ok": True,
+            "payment_intent_id": pi.id,
+            "status": pi.status,
+            "customer_id": cid,
+            "payment_method_id": pm_id,
+        }
+    except Exception as e:
+        logger.error(f"Stripe off-session charge failed for {clean_email}: {e}")
+        return {"ok": False, "error": str(e)}

@@ -3194,12 +3194,18 @@ def admin_save_payment_action():
         plan_note = ""
         if str(form_data.get("payment_status") or "paid").lower() == "paid" and str(form_data.get("plan_tier") or "pro").lower() == "pro":
             plan_note = f" User plan set to Pro at {amt_disp}/mo."
+        stripe_note = ""
+        if form_data.get("_stripe_charged"):
+            stripe_note = " Charged card via Stripe."
+        elif form_data.get("_stripe_no_card"):
+            stripe_note = " (Recorded locally — no Stripe card on file yet; add card in Edit Billing to charge via Stripe.)"
         flash(
-            f"Saved payment entry (#{saved_id}) for {target_email}.{plan_note}",
+            f"Saved payment entry (#{saved_id}) for {target_email}.{plan_note}{stripe_note}",
             "success",
         )
     else:
-        flash("Could not save payment entry. Please select a valid user email.", "error")
+        err_msg = form_data.get("_stripe_error") or "Please select a valid user email."
+        flash(f"Could not process payment: {err_msg}", "error")
     return redirect(url_for("admin_universal_view", tab="payments"))
 
 

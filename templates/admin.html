@@ -508,8 +508,21 @@
             <input type="text" id="ub-card-name" placeholder="Full name on card" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
           </div>
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Card Details (Number, Expiry MM/YY, CVC, ZIP) &middot; Validated by Stripe</label>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Card Details (Number, Expiry MM/YY, CVC) &middot; Validated by Stripe</label>
             <div id="ub-stripe-card-element" class="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Country *</label>
+              <select id="ub-card-country" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+                <option value="US">United States (ZIP)</option>
+                <option value="CA">Canada (Postal Code)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Postal / ZIP Code *</label>
+              <input type="text" id="ub-card-postal" maxlength="12" placeholder="12345 or M5V 2T6" class="w-full px-3 py-2 rounded-xl font-mono uppercase bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+            </div>
           </div>
           <div id="ub-card-error" class="hidden text-[11px] font-semibold text-rose-600 dark:text-rose-400"></div>
         </div>
@@ -730,6 +743,7 @@
       const elements = stripeClient.elements();
       stripeCardElement = elements.create('card', {
         disableLink: true,
+        hidePostalCode: true,
         style: {
           base: {
             fontSize: '13px',
@@ -801,7 +815,7 @@
 
   function toggleFreePlanFields() {
     const isFree = (document.getElementById('ub-plan').value || 'free').toLowerCase() === 'free';
-    const ids = ['ub-price', 'ub-cycle', 'ub-status', 'ub-next-date', 'ub-notes', 'ub-record-pay', 'ub-card-toggle-btn', 'ub-card-name'];
+    const ids = ['ub-price', 'ub-cycle', 'ub-status', 'ub-next-date', 'ub-notes', 'ub-record-pay', 'ub-card-toggle-btn', 'ub-card-name', 'ub-card-country', 'ub-card-postal'];
     ids.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -852,6 +866,7 @@
     document.getElementById('ub-card-inputs').classList.add('hidden');
     document.getElementById('ub-card-action').value = '';
     document.getElementById('ub-card-name').value = fullName || '';
+    document.getElementById('ub-card-postal').value = '';
     document.getElementById('ub-stripe-setup-intent-id').value = '';
     document.getElementById('ub-stripe-pm-id').value = '';
     document.getElementById('ub-card-error').classList.add('hidden');
@@ -876,10 +891,17 @@
         const errBox = document.getElementById('ub-card-error');
         const submitBtn = document.getElementById('ub-submit-btn');
         const cardName = (document.getElementById('ub-card-name').value || '').trim();
+        const cardCountry = (document.getElementById('ub-card-country').value || 'US').trim();
+        const cardPostal = (document.getElementById('ub-card-postal').value || '').trim().toUpperCase();
         const userEmail = (document.getElementById('ub-email').value || '').trim();
 
         if (!cardName) {
           errBox.textContent = 'Please enter the cardholder full name.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (!cardPostal || cardPostal.length < 3) {
+          errBox.textContent = 'Please enter a valid US ZIP or Canadian Postal Code.';
           errBox.classList.remove('hidden');
           return;
         }
@@ -906,7 +928,11 @@
           const result = await stripeClient.confirmCardSetup(siData.client_secret, {
             payment_method: {
               card: stripeCardElement,
-              billing_details: { name: cardName, email: userEmail }
+              billing_details: {
+                name: cardName,
+                email: userEmail,
+                address: { postal_code: cardPostal, country: cardCountry }
+              }
             }
           });
           if (result.error) {

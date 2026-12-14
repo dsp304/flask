@@ -6585,6 +6585,27 @@ def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
             logger.error(f"Error updating payment #{payment_id}: {e}")
             return None
     else:
+        stripe_pi_id: Optional[str] = None
+        if payment_status == "paid" and amount_usd > 0:
+            try:
+                from stripe_service import is_stripe_configured, charge_customer_card_off_session
+                if is_stripe_configured():
+                    ch_res = charge_customer_card_off_session(
+                        user_email=user_email,
+                        amount_usd=amount_usd,
+                        description=notes or f"TermPatrol {plan_tier.title()} Plan",
+                    )
+                    if ch_res.get("ok"):
+                        stripe_pi_id = ch_res.get("payment_intent_id")
+                        data["_stripe_charged"] = True
+                    elif not ch_res.get("no_card") and not ch_res.get("skipped"):
+                        data["_stripe_error"] = ch_res.get("error") or "Stripe charge declined."
+                        return None
+                    else:
+                        data["_stripe_no_card"] = True
+            except Exception as st_err:
+                logger.warning(f"Stripe charge hook notice for {user_email}: {st_err}")
+
         saved_pid = record_billing_payment(
             workspace_id=ws_id,
             user_email=user_email,
@@ -6598,6 +6619,14 @@ def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
             invoice_number=invoice_number or None,
             paid_at=paid_at_raw,
         )
+        if saved_pid and stripe_pi_id:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("""
+                        UPDATE billing_payments SET stripe_payment_intent_id = :pi WHERE id = :id
+                    """), {"pi": stripe_pi_id, "id": saved_pid})
+            except Exception:
+                pass
 
     # A paid Pro payment updates the user's plan to Pro and sets their recurring billing rate to amount_usd
     if saved_pid and payment_status == "paid":
