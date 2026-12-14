@@ -66,6 +66,8 @@ from db import (
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
     get_workspace_plan,
+    get_user_plan,
+    set_user_plan,
     set_workspace_plan,
     get_contract_history,
     cancel_contract,
@@ -82,6 +84,7 @@ from db import (
     update_contact_inquiry_delivery,
     update_contact_inquiry_status,
     get_admin_universal_snapshot,
+    admin_update_user_billing,
     admin_update_workspace_billing,
     admin_update_any_contract,
     admin_create_contract_for_workspace,
@@ -115,10 +118,16 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("TOKEN_ENC
 
 @app.context_processor
 def inject_plan_defaults():
+    user_email = session.get("user_email")
     active_ws = session.get("active_workspace_id")
-    if session.get("user_email") and active_ws:
+    if user_email:
         try:
-            return {"plan_tier": get_workspace_plan(active_ws)}
+            u_plan = get_user_plan(user_email)
+            if u_plan == "pro":
+                return {"plan_tier": "pro"}
+            if active_ws:
+                return {"plan_tier": get_workspace_plan(active_ws)}
+            return {"plan_tier": u_plan}
         except Exception:
             pass
     return {"plan_tier": "free"}
@@ -197,7 +206,8 @@ def render_dashboard_view(workspace_id: str, is_demo: bool = False, user_workspa
 
     plan_tier = "free"
     if not is_demo and current_workspace:
-        plan_tier = current_workspace.get("plan_tier") or get_workspace_plan(workspace_id) or "free"
+        u_plan = get_user_plan(primary_login_email) if session.get("user_email") else "free"
+        plan_tier = "pro" if u_plan == "pro" else (current_workspace.get("plan_tier") or get_workspace_plan(workspace_id) or "free")
 
     active_contracts, review_contracts = get_dashboard_contracts(workspace_id)
     cancelled_contracts = get_cancelled_contracts(workspace_id)
@@ -2128,6 +2138,36 @@ def edit_workspace_settings(workspace_id: str):
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
+@app.route("/billing/upgrade", methods=["POST"])
+def upgrade_user_tier():
+    """Upgrade the signed-in user to Pro Plan."""
+    user_email = session.get("user_email")
+    if not user_email:
+        flash("Please sign in to manage your billing plan.", "info")
+        return redirect(url_for("auth_login"))
+
+    if set_user_plan(user_email, "pro"):
+        flash("🎉 Successfully upgraded to Pro Plan! You now have unlimited contracts and full monitoring across your account.", "success")
+    else:
+        flash("Could not update subscription plan. Please try again.", "error")
+    return redirect(url_for("user_profile", tab="billing"))
+
+
+@app.route("/billing/downgrade", methods=["POST"])
+def downgrade_user_tier():
+    """Switch the signed-in user to Free Starter tier."""
+    user_email = session.get("user_email")
+    if not user_email:
+        flash("Please sign in to manage your billing plan.", "info")
+        return redirect(url_for("auth_login"))
+
+    if set_user_plan(user_email, "free"):
+        flash("Your subscription plan has been switched to Free Starter.", "info")
+    else:
+        flash("Could not update subscription plan. Please try again.", "error")
+    return redirect(url_for("user_profile", tab="billing"))
+
+
 @app.route("/workspaces/<workspace_id>/upgrade", methods=["POST"])
 def upgrade_workspace_tier(workspace_id: str):
     """Upgrade workspace to Pro tier ($49/month)."""
@@ -2907,9 +2947,11 @@ def admin_universal_view():
     if denied is not None:
         return denied
 
-    active_tab = (request.args.get("tab") or "workspaces").strip().lower()
-    if active_tab not in ("workspaces", "contracts", "payments", "inquiries"):
-        active_tab = "workspaces"
+    active_tab = (request.args.get("tab") or "users").strip().lower()
+    if active_tab == "workspaces":
+        active_tab = "users"
+    if active_tab not in ("users", "contracts", "payments", "inquiries"):
+        active_tab = "users"
 
     snapshot = get_admin_universal_snapshot()
     return render_template(
@@ -2919,6 +2961,22 @@ def admin_universal_view():
         snapshot=snapshot,
         all_verticals=VERTICAL_CONFIGS,
     )
+
+
+@app.route("/admin/users/update-billing", methods=["POST"])
+def admin_update_user_billing_action():
+    """Superuser action: update any user's plan, custom monthly rate, billing status, next billing date, or notes."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    target_email = (request.form.get("email") or "").strip().lower()
+    ok = admin_update_user_billing(target_email, request.form.to_dict())
+    if ok:
+        flash(f"Updated billing terms for user '{target_email}'.", "success")
+    else:
+        flash(f"Could not update billing terms for '{target_email}'.", "error")
+    return redirect(url_for("admin_universal_view", tab="users"))
 
 
 @app.route("/admin/workspaces/<workspace_id>/update-billing", methods=["POST"])
@@ -2999,17 +3057,21 @@ def admin_save_payment_action():
     form_data = request.form.to_dict()
     saved_id = admin_save_payment(form_data)
     if saved_id:
-        target_ws = form_data.get("_resolved_workspace_id") or form_data.get("workspace_id")
-        ws_row = get_workspace(target_ws) if target_ws else None
+        target_email = (form_data.get("user_email") or "").strip().lower()
+        amt_str = form_data.get("amount_usd") or "49.00"
+        try:
+            amt_disp = f"${float(amt_str):.2f}"
+        except Exception:
+            amt_disp = f"${amt_str}"
         plan_note = ""
-        if ws_row and str(ws_row.get("plan_tier")).lower() == "pro":
-            plan_note = " Workspace is now on the Pro plan."
+        if str(form_data.get("payment_status") or "paid").lower() == "paid" and str(form_data.get("plan_tier") or "pro").lower() == "pro":
+            plan_note = f" User plan set to Pro at {amt_disp}/mo."
         flash(
-            f"Saved payment entry (#{saved_id}) for workspace '{(ws_row or {}).get('name') or target_ws}'.{plan_note}",
+            f"Saved payment entry (#{saved_id}) for {target_email}.{plan_note}",
             "success",
         )
     else:
-        flash("Could not save payment entry. Please verify workspace selection.", "error")
+        flash("Could not save payment entry. Please select a valid user email.", "error")
     return redirect(url_for("admin_universal_view", tab="payments"))
 
 

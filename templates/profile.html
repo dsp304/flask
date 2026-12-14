@@ -4,7 +4,8 @@
 
 {% block content %}
 {% set cur_tab = active_tab or 'profile' %}
-{% set b_data = billing_overview or {'workspaces': [], 'payments': [], 'total_paid_usd': 0, 'active_pro_count': 0} %}
+{% set b_data = billing_overview or {'user': {}, 'payments': [], 'total_paid_usd': 0, 'active_pro_count': 0} %}
+{% set u_bill = b_data.user or {} %}
 <div class="{% if is_setup %}max-w-2xl{% else %}max-w-4xl{% endif %} mx-auto py-4 sm:py-8 space-y-6">
 
   <!-- Header -->
@@ -179,117 +180,107 @@
 
   {% if not is_setup %}
   <!-- ===================================================================== -->
-  <!-- TAB 2: BILLING (CURRENT PLAN, USAGE & PAST PAYMENTS)                  -->
+  <!-- TAB 2: BILLING (USER-LEVEL PLAN, RECURRING RATE & PAST PAYMENTS)      -->
   <!-- ===================================================================== -->
   <div id="panel-billing" class="{% if cur_tab != 'billing' %}hidden {% endif %}space-y-6">
 
-    <!-- Current Plans Per Workspace -->
+    <!-- Current User Subscription & Recurring Billing Rate -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Current Plan &amp; Subscription Terms</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Active subscription plan, contract limits, and renewal schedule for your workspace(s).</p>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Current Plan &amp; Billing Terms</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Active subscription plan, recurring billing rate, and renewal schedule for <span class="font-mono font-semibold text-slate-700 dark:text-slate-200">{{ user_email }}</span>.</p>
         </div>
         <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">
           Lifetime Paid: <span class="font-extrabold text-emerald-600 dark:text-emerald-400">${{ "%.2f"|format(b_data.total_paid_usd or 0) }} USD</span>
         </div>
       </div>
 
-      {% if b_data.workspaces %}
-      <div class="space-y-4">
-        {% for ws in b_data.workspaces %}
-        {% set is_pro = (ws.plan_tier|lower == 'pro') %}
-        <div class="p-5 rounded-2xl border {% if is_pro %}border-indigo-300 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20{% else %}border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40{% endif %} space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-bold text-base text-slate-900 dark:text-white">{{ ws.name }}</span>
-                {% if is_pro %}
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
-                  ⭐ Pro Plan
-                </span>
-                {% else %}
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                  Starter Free Plan
-                </span>
-                {% endif %}
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if ws.billing_status == 'active' or ws.billing_status == 'comped' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif ws.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
-                  {{ (ws.billing_status or 'active')|replace('_', ' ')|title }}
-                </span>
-              </div>
-              <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">Workspace ID: {{ ws.id }}</p>
+      {% set is_pro = ((u_bill.plan_tier or 'free')|lower == 'pro') %}
+      <div class="p-5 rounded-2xl border {% if is_pro %}border-indigo-300 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20{% else %}border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40{% endif %} space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-base text-slate-900 dark:text-white">{{ u_bill.full_name or profile.full_name or user_email }}</span>
+              {% if is_pro %}
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
+                ⭐ Pro Plan
+              </span>
+              {% else %}
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                Starter Free Plan
+              </span>
+              {% endif %}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if u_bill.billing_status == 'active' or u_bill.billing_status == 'comped' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif u_bill.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
+                {{ (u_bill.billing_status or 'active')|replace('_', ' ')|title }}
+              </span>
             </div>
-
-            <div class="text-left sm:text-right">
-              <div class="text-2xl font-extrabold text-slate-900 dark:text-white">
-                ${{ "%.2f"|format(ws.effective_monthly_price or 0) }}
-                <span class="text-xs font-normal text-slate-500">/ {{ ws.billing_cycle or 'month' }}</span>
-              </div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                {% if is_pro %}
-                  Next billing date: <strong>{{ ws.next_billing_display }}</strong>
-                {% else %}
-                  Free forever &middot; Up to 5 active contracts
-                {% endif %}
-              </div>
-            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ user_email }}</p>
           </div>
 
-          <!-- Usage & Payment Method Bar -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-xs">
-            <div>
-              <span class="text-slate-500 dark:text-slate-400 block">Monitored Contracts</span>
-              <span class="font-bold text-slate-900 dark:text-white">
-                {% if is_pro %}
-                  {{ ws.active_contracts_count }} Active (Unlimited)
-                {% else %}
-                  {{ ws.active_contracts_count }} of 5 Free Slots Used
-                {% endif %}
-              </span>
+          <div class="text-left sm:text-right">
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white">
+              ${{ "%.2f"|format(u_bill.effective_monthly_price or 0) }}
+              <span class="text-xs font-normal text-slate-500">/ {{ u_bill.billing_cycle or 'monthly' }}</span>
             </div>
-            <div>
-              <span class="text-slate-500 dark:text-slate-400 block">Payment Method</span>
-              <span class="font-semibold text-slate-800 dark:text-slate-200">
-                {{ ws.payment_method_summary or ('Card on file' if is_pro else 'No card required') }}
-              </span>
-            </div>
-            <div class="flex sm:justify-end items-center">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">
               {% if is_pro %}
-              <form method="POST" action="/workspaces/{{ ws.id }}/downgrade?next=billing" onsubmit="return confirm('Switch {{ ws.name }} to the Free Starter tier ($0/mo)?');">
-                <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                  Switch to Free Tier
-                </button>
-              </form>
+                <span class="font-semibold text-indigo-600 dark:text-indigo-400">This amount will be billed going forward.</span> &middot; Next billing: <strong>{{ u_bill.next_billing_display }}</strong>
               {% else %}
-              <form method="POST" action="/workspaces/{{ ws.id }}/upgrade?next=billing">
-                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
-                  Upgrade to Pro ($49/mo) &rarr;
-                </button>
-              </form>
+                Free forever &middot; Up to 5 active contracts
               {% endif %}
             </div>
           </div>
-
-          {% if ws.billing_notes %}
-          <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
-            <strong>Billing Terms Note:</strong> {{ ws.billing_notes }}
-          </div>
-          {% endif %}
         </div>
-        {% endfor %}
+
+        <!-- Usage & Payment Method Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-xs">
+          <div>
+            <span class="text-slate-500 dark:text-slate-400 block">Monitored Contracts</span>
+            <span class="font-bold text-slate-900 dark:text-white">
+              {% if is_pro %}
+                {{ u_bill.active_contracts_count or 0 }} Active (Unlimited)
+              {% else %}
+                {{ u_bill.active_contracts_count or 0 }} of 5 Free Slots Used
+              {% endif %}
+            </span>
+          </div>
+          <div>
+            <span class="text-slate-500 dark:text-slate-400 block">Payment Method</span>
+            <span class="font-semibold text-slate-800 dark:text-slate-200">
+              {{ u_bill.payment_method_summary or ('Card on file' if is_pro else 'No card required') }}
+            </span>
+          </div>
+          <div class="flex sm:justify-end items-center">
+            {% if is_pro %}
+            <form method="POST" action="/billing/downgrade" onsubmit="return confirm('Switch your account to the Free Starter tier ($0/mo)?');">
+              <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                Switch to Free Tier
+              </button>
+            </form>
+            {% else %}
+            <form method="POST" action="/billing/upgrade">
+              <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
+                Upgrade to Pro ($49/mo) &rarr;
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if u_bill.billing_notes %}
+        <div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+          <strong>Billing Terms Note:</strong> {{ u_bill.billing_notes }}
+        </div>
+        {% endif %}
       </div>
-      {% else %}
-      <div class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-        No active workspaces found yet. <a href="/onboarding" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Create your first workspace &rarr;</a>
-      </div>
-      {% endif %}
     </div>
 
     <!-- Past Payments & Invoices -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-4">
       <div class="border-b border-slate-100 dark:border-slate-800 pb-4">
         <h2 class="text-lg font-bold text-slate-900 dark:text-white">Past Payments &amp; Invoices</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Complete billing history across your workspaces. For billing questions, contact <a href="mailto:billing@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">billing@termpatrol.com</a>.</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Complete billing history for <span class="font-mono">{{ user_email }}</span>. For billing questions, contact <a href="mailto:billing@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">billing@termpatrol.com</a>.</p>
       </div>
 
       {% if b_data.payments %}
@@ -299,7 +290,7 @@
             <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <th class="py-3 pr-4">Invoice</th>
               <th class="py-3 px-3">Date</th>
-              <th class="py-3 px-3">Workspace &amp; Period</th>
+              <th class="py-3 px-3">Plan &amp; Period</th>
               <th class="py-3 px-3">Method</th>
               <th class="py-3 px-3">Amount</th>
               <th class="py-3 px-3">Status</th>
@@ -313,8 +304,8 @@
               <td class="py-3.5 pr-4 font-mono font-bold text-slate-900 dark:text-white">{{ pay.invoice_number }}</td>
               <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ pay.paid_at_display }}</td>
               <td class="py-3.5 px-3">
-                <div class="font-semibold text-slate-900 dark:text-white">{{ pay.workspace_name or pay.workspace_id }}</div>
-                <div class="text-[11px] text-slate-500">{{ (pay.plan_tier or 'pro')|upper }} Plan &middot; {{ pay.billing_period or 'Monthly' }}</div>
+                <div class="font-semibold text-slate-900 dark:text-white">{{ (pay.plan_tier or 'pro')|upper }} Plan</div>
+                <div class="text-[11px] text-slate-500">{{ pay.billing_period or 'Monthly' }}</div>
               </td>
               <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300">{{ pay.payment_method or 'Card on file' }}</td>
               <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">${{ "%.2f"|format(pay.amount_usd or 0) }} {{ pay.currency or 'USD' }}</td>
@@ -326,7 +317,7 @@
               <td class="py-3.5 pl-3 text-right">
                 <button
                   type="button"
-                  onclick='openReceiptModal({{ pay.invoice_number|tojson }}, {{ pay.paid_at_display|tojson }}, {{ (pay.workspace_name or pay.workspace_id)|tojson }}, {{ (pay.billing_period or "Monthly Subscription")|tojson }}, {{ "%.2f"|format(pay.amount_usd or 0)|tojson }}, {{ (pay.payment_status or "paid")|title|tojson }}, {{ (pay.payment_method or "Card on file")|tojson }}, {{ (pay.notes or "")|tojson }})'
+                  onclick='openReceiptModal({{ pay.invoice_number|tojson }}, {{ pay.paid_at_display|tojson }}, {{ (pay.user_email or user_email)|tojson }}, {{ (pay.billing_period or "Monthly Subscription")|tojson }}, {{ "%.2f"|format(pay.amount_usd or 0)|tojson }}, {{ (pay.payment_status or "paid")|title|tojson }}, {{ (pay.payment_method or "Card on file")|tojson }}, {{ (pay.notes or "")|tojson }})'
                   class="px-3 py-1 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition">
                   View
                 </button>
@@ -360,8 +351,7 @@
       </div>
       <div class="space-y-3 text-xs sm:text-sm">
         <div class="flex justify-between"><span class="text-slate-500">Date</span><span id="rcpt-date" class="font-semibold text-slate-900 dark:text-white"></span></div>
-        <div class="flex justify-between"><span class="text-slate-500">Account</span><span class="font-mono text-slate-800 dark:text-slate-200">{{ user_email }}</span></div>
-        <div class="flex justify-between"><span class="text-slate-500">Workspace</span><span id="rcpt-ws" class="font-semibold text-slate-900 dark:text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Account</span><span id="rcpt-ws" class="font-mono text-slate-800 dark:text-slate-200"></span></div>
         <div class="flex justify-between"><span class="text-slate-500">Billing Period</span><span id="rcpt-period" class="text-slate-700 dark:text-slate-300"></span></div>
         <div class="flex justify-between"><span class="text-slate-500">Payment Method</span><span id="rcpt-method" class="text-slate-700 dark:text-slate-300"></span></div>
         <div class="flex justify-between"><span class="text-slate-500">Status</span><span id="rcpt-status" class="font-bold text-emerald-600 dark:text-emerald-400"></span></div>

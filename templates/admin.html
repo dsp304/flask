@@ -3,7 +3,7 @@
 {% block title %}Admin Universal View · TermPatrol{% endblock %}
 
 {% block content %}
-{% set cur_tab = active_tab or 'workspaces' %}
+{% set cur_tab = active_tab or 'users' %}
 {% set kpis = snapshot.kpis %}
 <div class="space-y-6 py-2">
 
@@ -19,7 +19,7 @@
         Admin Universal View
       </h1>
       <p class="text-xs sm:text-sm text-slate-300">
-        Signed in as <code class="font-mono text-emerald-300 font-bold">{{ session.get('user_email') }}</code> &middot; Full visibility and edit control across all user workspaces, contracts, billing terms, payments, and support inquiries.
+        Signed in as <code class="font-mono text-emerald-300 font-bold">{{ session.get('user_email') }}</code> &middot; Full visibility and edit control across all users, billing tiers, payments, contracts, and support inquiries.
       </p>
     </div>
 
@@ -44,15 +44,15 @@
   <!-- ===================================================================== -->
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
-      <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Users &amp; Workspaces</div>
+      <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Registered Users</div>
       <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">{{ kpis.total_users }}</div>
-      <div class="text-xs text-slate-500 mt-1">{{ kpis.total_workspaces }} customer workspaces</div>
+      <div class="text-xs text-slate-500 mt-1">{{ kpis.pro_users }} Pro &middot; {{ kpis.free_users }} Free</div>
     </div>
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
       <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Subscriptions &amp; MRR</div>
       <div class="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">${{ "%.2f"|format(kpis.mrr_usd) }}<span class="text-xs font-normal text-slate-500">/mo</span></div>
-      <div class="text-xs text-slate-500 mt-1">{{ kpis.pro_workspaces }} Pro &middot; {{ kpis.free_workspaces }} Free</div>
+      <div class="text-xs text-slate-500 mt-1">{{ kpis.pro_users }} Pro &middot; {{ kpis.free_users }} Free</div>
     </div>
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
@@ -69,12 +69,12 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- ADMIN NAVIGATION TABS + DEMO FILTER TOGGLE                            -->
+  <!-- ADMIN NAVIGATION TABS + DEMO CONTRACT FILTER TOGGLE                   -->
   <!-- ===================================================================== -->
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div class="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-200/70 dark:bg-slate-900 border border-slate-300/80 dark:border-slate-800">
-      <button type="button" id="adm-tab-workspaces" onclick="switchAdminTab('workspaces')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
-        🏢 Workspaces &amp; Billing ({{ kpis.total_workspaces }})
+      <button type="button" id="adm-tab-users" onclick="switchAdminTab('users')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
+        👤 Users &amp; Billing ({{ kpis.total_users }})
       </button>
       <button type="button" id="adm-tab-contracts" onclick="switchAdminTab('contracts')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
         📄 All Contracts ({{ kpis.total_contracts }})
@@ -87,26 +87,26 @@
       </button>
     </div>
 
-    <label class="inline-flex items-center space-x-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+    <label id="demo-toggle-wrapper" class="inline-flex items-center space-x-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
       <input type="checkbox" id="show-sample-toggle" onchange="applyAdminFilters()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-      <span>Include seeded demo workspaces</span>
+      <span>Include seeded demo contracts</span>
     </label>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- PANEL 1: WORKSPACES & BILLING TERMS (ALL USERS)                       -->
+  <!-- PANEL 1: USERS & BILLING TERMS (USER-LEVEL ONLY)                      -->
   <!-- ===================================================================== -->
-  <div id="adm-panel-workspaces" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+  <div id="adm-panel-users" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
-        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">All User Workspaces &amp; Billing Terms</h2>
-        <p class="text-xs text-slate-500">Modify plan tiers, custom monthly pricing, billing status, next billing dates, or jump into any workspace dashboard.</p>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Users &amp; Billing Terms</h2>
+        <p class="text-xs text-slate-500">Manage user-level Pro or Free tier plans, custom monthly rates, billing status, and next billing dates.</p>
       </div>
       <input
         type="search"
-        id="ws-search-input"
+        id="user-search-input"
         oninput="applyAdminFilters()"
-        placeholder="Search user email or workspace..."
+        placeholder="Search user name, email, or plan..."
         class="w-full sm:w-64 px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
     </div>
 
@@ -114,53 +114,40 @@
       <table class="w-full text-left text-xs">
         <thead>
           <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
-            <th class="py-3 pr-3">Workspace</th>
-            <th class="py-3 px-3">Authorized User Email(s)</th>
-            <th class="py-3 px-3">Vertical</th>
+            <th class="py-3 pr-3">User</th>
+            <th class="py-3 px-3">Company &amp; Role</th>
             <th class="py-3 px-3">Contracts</th>
             <th class="py-3 px-3">Plan &amp; Rate</th>
             <th class="py-3 px-3">Billing Status &amp; Next Date</th>
+            <th class="py-3 px-3">Total Paid</th>
             <th class="py-3 pl-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-          {% for ws in snapshot.workspaces %}
-          {% set is_pro = (ws.plan_tier|lower == 'pro') %}
+          {% for u in snapshot.users %}
+          {% set is_pro = (u.plan_tier|lower == 'pro') %}
           <tr
-            class="adm-ws-row hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition"
-            data-is-sample="{{ '1' if ws.is_sample else '0' }}"
-            data-search="{{ (ws.name ~ ' ' ~ ws.id ~ ' ' ~ (ws.member_emails|join(' ')) ~ ' ' ~ ws.plan_tier)|lower }}">
+            class="adm-user-row hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition"
+            data-search="{{ (u.full_name ~ ' ' ~ u.email ~ ' ' ~ u.company_name ~ ' ' ~ u.plan_tier)|lower }}">
             <td class="py-3.5 pr-3">
               <div class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span>{{ ws.name }}</span>
-                {% if ws.is_sample %}
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">DEMO</span>
+                <span>{{ u.full_name }}</span>
+                {% if u.is_superuser %}
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">SUPERUSER</span>
                 {% endif %}
               </div>
-              <div class="font-mono text-[11px] text-slate-400">{{ ws.id }}</div>
+              <div class="font-mono text-[11px] text-slate-500">{{ u.email }}</div>
             </td>
-            <td class="py-3.5 px-3">
-              {% if ws.members %}
-                <div class="space-y-1">
-                  {% for m in ws.members %}
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-slate-800 dark:text-slate-200">{{ m.email }}</span>
-                    {% if m.forwarding_verified %}
-                    <span class="text-emerald-600 font-bold" title="Forwarding verified">&check;</span>
-                    {% endif %}
-                  </div>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <span class="text-slate-400">—</span>
+            <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300">
+              <div class="font-medium">{{ u.company_name or '—' }}</div>
+              {% if u.role_title %}
+              <div class="text-[11px] text-slate-400">{{ u.role_title }}</div>
               {% endif %}
             </td>
-            <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300">{{ all_verticals.get(ws.vertical_id, {}).get('display_name', ws.vertical_id) }}</td>
             <td class="py-3.5 px-3 whitespace-nowrap">
-              <span class="font-bold text-emerald-700 dark:text-emerald-400">{{ ws.active_contracts }} active</span>
+              <span class="font-bold text-emerald-700 dark:text-emerald-400">{{ u.active_contracts }} active</span>
               <span class="text-slate-400">&middot;</span>
-              <span class="text-amber-700 dark:text-amber-400">{{ ws.review_contracts }} review</span>
-              <div class="text-[10px] text-slate-400">{{ ws.cancelled_contracts }} ended &middot; {{ ws.rejected_contracts }} rejected</div>
+              <span class="text-amber-700 dark:text-amber-400">{{ u.review_contracts }} review</span>
             </td>
             <td class="py-3.5 px-3 whitespace-nowrap">
               <div>
@@ -170,32 +157,37 @@
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">FREE</span>
                 {% endif %}
               </div>
-              <div class="font-bold text-slate-900 dark:text-white mt-1">${{ "%.2f"|format(ws.effective_monthly_price) }} / {{ ws.billing_cycle }}</div>
+              <div class="font-bold text-slate-900 dark:text-white mt-1">${{ "%.2f"|format(u.effective_monthly_price) }} / {{ u.billing_cycle }}</div>
             </td>
             <td class="py-3.5 px-3 whitespace-nowrap">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if ws.billing_status in ('active', 'comped') %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif ws.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
-                {{ ws.billing_status|replace('_', ' ')|title }}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if u.billing_status in ('active', 'comped') %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif u.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
+                {{ u.billing_status|replace('_', ' ')|title }}
               </span>
-              <div class="text-[11px] text-slate-500 mt-1">Next: {{ ws.next_billing_display }}</div>
+              <div class="text-[11px] text-slate-500 mt-1">Next: {{ u.next_billing_display }}</div>
+            </td>
+            <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+              ${{ "%.2f"|format(u.total_paid_usd or 0) }}
             </td>
             <td class="py-3.5 pl-3 text-right whitespace-nowrap space-x-1.5">
               <button
                 type="button"
-                onclick='openWorkspaceBillingModal({{ ws.id|tojson }}, {{ ws.name|tojson }}, {{ ws.vertical_id|tojson }}, {{ ws.plan_tier|tojson }}, {{ ws.billing_cycle|tojson }}, {{ ws.custom_monthly_price_val|tojson }}, {{ ws.billing_status|tojson }}, {{ ws.next_billing_ymd|tojson }}, {{ (ws.payment_method_summary or "")|tojson }}, {{ (ws.billing_notes or "")|tojson }})'
+                onclick='openUserBillingModal({{ u.email|tojson }}, {{ u.full_name|tojson }}, {{ u.company_name|tojson }}, {{ u.plan_tier|tojson }}, {{ u.billing_cycle|tojson }}, {{ u.custom_monthly_price_val|tojson }}, {{ u.billing_status|tojson }}, {{ u.next_billing_ymd|tojson }}, {{ (u.payment_method_summary or "")|tojson }}, {{ (u.billing_notes or "")|tojson }})'
                 class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-bold transition">
                 Edit Billing
               </button>
               <button
                 type="button"
-                onclick='openPaymentModal({workspace_id: {{ ws.id|tojson }}, user_email: {{ (ws.owner_email if ws.owner_email != "—" else "")|tojson }}, plan_tier: {{ ws.plan_tier|tojson }}, amount_usd: {{ ws.effective_monthly_price|tojson }}})'
+                onclick='openPaymentModal({user_email: {{ u.email|tojson }}, plan_tier: "pro", amount_usd: {{ (u.effective_monthly_price if is_pro else 49.00)|tojson }}})'
                 class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold transition">
                 + Pay
               </button>
+              {% if u.primary_workspace_id %}
               <a
-                href="/dashboard?workspace_id={{ ws.id }}"
+                href="/dashboard?workspace_id={{ u.primary_workspace_id }}"
                 class="inline-block px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition">
                 Dashboard &nearr;
               </a>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}
@@ -306,13 +298,13 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- PANEL 3: ALL PAYMENTS & BILLING LEDGER                                -->
+  <!-- PANEL 3: ALL PAYMENTS & BILLING LEDGER (USER-LEVEL)                   -->
   <!-- ===================================================================== -->
   <div id="adm-panel-payments" class="hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">All Payments &amp; Invoices</h2>
-        <p class="text-xs text-slate-500">Record offline payments, adjust billing periods, or issue refunds across any user workspace.</p>
+        <p class="text-xs text-slate-500">Record user-level payments, set Pro rates (e.g. $45/mo), adjust billing periods, or issue refunds.</p>
       </div>
       <button
         type="button"
@@ -329,7 +321,7 @@
           <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
             <th class="py-3 pr-3">Invoice</th>
             <th class="py-3 px-3">Date</th>
-            <th class="py-3 px-3">Workspace &amp; User</th>
+            <th class="py-3 px-3">User Email</th>
             <th class="py-3 px-3">Plan &amp; Period</th>
             <th class="py-3 px-3">Amount</th>
             <th class="py-3 px-3">Status</th>
@@ -343,8 +335,7 @@
             <td class="py-3.5 pr-3 font-mono font-bold text-slate-900 dark:text-white">{{ p.invoice_number }}</td>
             <td class="py-3.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{{ p.paid_at_display }}</td>
             <td class="py-3.5 px-3">
-              <div class="font-semibold text-slate-900 dark:text-white">{{ p.workspace_name or p.workspace_id }}</div>
-              <div class="font-mono text-[11px] text-slate-500">{{ p.user_email or p.workspace_id }}</div>
+              <div class="font-mono font-semibold text-slate-900 dark:text-white">{{ p.user_email or '—' }}</div>
             </td>
             <td class="py-3.5 px-3">
               <div class="font-bold text-slate-800 dark:text-slate-200">{{ (p.plan_tier or 'pro')|upper }} &middot; {{ p.payment_method or 'Card on file' }}</div>
@@ -359,7 +350,7 @@
             <td class="py-3.5 pl-3 text-right whitespace-nowrap space-x-1">
               <button
                 type="button"
-                onclick='openPaymentModal({payment_id: {{ p.id }}, workspace_id: {{ p.workspace_id|tojson }}, user_email: {{ (p.user_email or "")|tojson }}, invoice_number: {{ p.invoice_number|tojson }}, plan_tier: {{ (p.plan_tier or "pro")|tojson }}, billing_period: {{ (p.billing_period or "")|tojson }}, amount_usd: {{ p.amount_usd|tojson }}, payment_status: {{ pst|tojson }}, payment_method: {{ (p.payment_method or "Card on file")|tojson }}, paid_at: {{ (p.paid_at_ymd or "")|tojson }}, notes: {{ (p.notes or "")|tojson }}})'
+                onclick='openPaymentModal({payment_id: {{ p.id }}, user_email: {{ (p.user_email or "")|tojson }}, invoice_number: {{ p.invoice_number|tojson }}, plan_tier: {{ (p.plan_tier or "pro")|tojson }}, billing_period: {{ (p.billing_period or "")|tojson }}, amount_usd: {{ p.amount_usd|tojson }}, payment_status: {{ pst|tojson }}, payment_method: {{ (p.payment_method or "Card on file")|tojson }}, paid_at: {{ (p.paid_at_ymd or "")|tojson }}, notes: {{ (p.notes or "")|tojson }}})'
                 class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold transition">
                 Edit
               </button>
@@ -423,46 +414,47 @@
 </div>
 
 <!-- ======================================================================= -->
-<!-- MODAL 1: EDIT WORKSPACE & BILLING TERMS                                 -->
+<!-- MODAL 1: EDIT USER BILLING TERMS                                        -->
 <!-- ======================================================================= -->
-<div id="ws-billing-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+<div id="user-billing-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
   <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5">
     <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-      <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Edit Workspace &amp; Billing Terms</h3>
-      <button type="button" onclick="document.getElementById('ws-billing-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Edit User Billing Terms</h3>
+      <button type="button" onclick="document.getElementById('user-billing-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
     </div>
 
-    <form id="ws-billing-form" method="POST" action="" class="space-y-4 text-xs">
+    <form id="user-billing-form" method="POST" action="/admin/users/update-billing" class="space-y-4 text-xs">
+      <div>
+        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">User Email</label>
+        <input type="email" name="email" id="ub-email" readonly class="w-full px-3 py-2 rounded-xl font-mono bg-slate-100 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-not-allowed" />
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Workspace Name</label>
-          <input type="text" name="name" id="wb-name" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
+          <input type="text" name="full_name" id="ub-name" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Vertical</label>
-          <select name="vertical_id" id="wb-vertical" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
-            {% for vid, vcfg in all_verticals.items() %}
-            <option value="{{ vid }}">{{ vcfg.display_name }}</option>
-            {% endfor %}
-          </select>
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Company</label>
+          <input type="text" name="company_name" id="ub-company" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Plan Tier</label>
-          <select name="plan_tier" id="wb-plan" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+          <select name="plan_tier" id="ub-plan" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="free">Free Starter ($0)</option>
             <option value="pro">Pro Plan ($49)</option>
           </select>
         </div>
         <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Custom Rate ($ USD)</label>
-          <input type="number" step="0.01" min="0" name="custom_monthly_price" id="wb-price" placeholder="Default ($0 / $49)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Recurring Rate ($ USD)</label>
+          <input type="number" step="0.01" min="0" name="custom_monthly_price" id="ub-price" placeholder="Default ($0 / $49)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
         </div>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing Cycle</label>
-          <select name="billing_cycle" id="wb-cycle" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+          <select name="billing_cycle" id="ub-cycle" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="monthly">Monthly</option>
             <option value="annual">Annual</option>
             <option value="custom">Custom</option>
@@ -473,7 +465,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing Status</label>
-          <select name="billing_status" id="wb-status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+          <select name="billing_status" id="ub-status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="active">Active</option>
             <option value="trialing">Trialing</option>
             <option value="comped">Comped (Complimentary Pro)</option>
@@ -483,23 +475,23 @@
         </div>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Next Billing Date</label>
-          <input type="date" name="next_billing_date" id="wb-next-date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          <input type="date" name="next_billing_date" id="ub-next-date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
         </div>
       </div>
 
       <div>
         <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Payment Method Summary</label>
-        <input type="text" name="payment_method_summary" id="wb-method" placeholder="e.g. Visa ending in 4242, ACH Invoice, or Comped" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+        <input type="text" name="payment_method_summary" id="ub-method" placeholder="e.g. Visa ending in 4242, ACH Invoice, or Comped" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
       </div>
 
       <div>
         <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing &amp; Support Notes (Visible on User Billing Tab)</label>
-        <textarea name="billing_notes" id="wb-notes" rows="2" placeholder="Optional custom billing terms or enterprise agreement notes..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"></textarea>
+        <textarea name="billing_notes" id="ub-notes" rows="2" placeholder="Optional custom billing terms or agreement notes..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"></textarea>
       </div>
 
       <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
-        <button type="button" onclick="document.getElementById('ws-billing-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
-        <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm">Save Billing Terms</button>
+        <button type="button" onclick="document.getElementById('user-billing-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
+        <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm">Save User Billing Terms</button>
       </div>
     </form>
   </div>
@@ -598,31 +590,34 @@
 </div>
 
 <!-- ======================================================================= -->
-<!-- MODAL 3: RECORD OR EDIT PAYMENT                                         -->
+<!-- MODAL 3: RECORD OR EDIT PAYMENT (USER-LEVEL)                            -->
 <!-- ======================================================================= -->
 <div id="admin-payment-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
   <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5">
     <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-      <h3 id="ap-modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white">Record / Edit Payment</h3>
+      <h3 id="ap-modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white">Record / Edit User Payment</h3>
       <button type="button" onclick="document.getElementById('admin-payment-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
     </div>
 
     <form method="POST" action="/admin/payments/save" class="space-y-4 text-xs">
       <input type="hidden" name="payment_id" id="ap-id" value="" />
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Workspace *</label>
-          <select name="workspace_id" id="ap-workspace" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
-            {% for ws in snapshot.workspaces %}
-            <option value="{{ ws.id }}" data-members="{{ (ws.member_emails|join(',')|lower) }}">{{ ws.name }} ({{ ws.member_emails|join(', ') or '—' }})</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">User Email</label>
-          <input type="email" name="user_email" id="ap-email" placeholder="customer@company.com" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
-        </div>
+      <div>
+        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">User Email *</label>
+        <input
+          type="email"
+          name="user_email"
+          id="ap-email"
+          list="admin-user-emails-list"
+          required
+          placeholder="customer@company.com"
+          class="w-full px-3 py-2 rounded-xl font-mono bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+        <datalist id="admin-user-emails-list">
+          {% for u in snapshot.users %}
+          <option value="{{ u.email }}">{{ u.full_name }} ({{ u.plan_tier|upper }})</option>
+          {% endfor %}
+        </datalist>
+        <p class="text-[11px] text-slate-400 mt-1">Saving a Paid Pro payment automatically activates Pro for this user and sets their recurring rate to the amount below.</p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -683,7 +678,7 @@
 </div>
 
 <script>
-  const ADMIN_TABS = ['workspaces', 'contracts', 'payments', 'inquiries'];
+  const ADMIN_TABS = ['users', 'contracts', 'payments', 'inquiries'];
 
   function switchAdminTab(tab) {
     ADMIN_TABS.forEach(t => {
@@ -698,6 +693,10 @@
         btn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
       }
     });
+    const demoToggle = document.getElementById('demo-toggle-wrapper');
+    if (demoToggle) {
+      demoToggle.classList.toggle('hidden', tab !== 'contracts');
+    }
     try {
       const u = new URL(window.location);
       u.searchParams.set('tab', tab);
@@ -707,14 +706,13 @@
 
   function applyAdminFilters() {
     const includeSample = document.getElementById('show-sample-toggle').checked;
-    const wsQuery = (document.getElementById('ws-search-input').value || '').trim().toLowerCase();
+    const uQuery = (document.getElementById('user-search-input').value || '').trim().toLowerCase();
     const cQuery = (document.getElementById('contract-search-input').value || '').trim().toLowerCase();
     const cStatus = document.getElementById('contract-status-filter').value;
 
-    document.querySelectorAll('.adm-ws-row').forEach(row => {
-      const isSample = row.getAttribute('data-is-sample') === '1';
+    document.querySelectorAll('.adm-user-row').forEach(row => {
       const hay = row.getAttribute('data-search') || '';
-      const show = (includeSample || !isSample) && (!wsQuery || hay.indexOf(wsQuery) !== -1);
+      const show = !uQuery || hay.indexOf(uQuery) !== -1;
       row.classList.toggle('hidden', !show);
     });
 
@@ -729,18 +727,18 @@
     });
   }
 
-  function openWorkspaceBillingModal(wsId, name, verticalId, plan, cycle, customPrice, status, nextDate, method, notes) {
-    document.getElementById('ws-billing-form').action = '/admin/workspaces/' + encodeURIComponent(wsId) + '/update-billing';
-    document.getElementById('wb-name').value = name || '';
-    document.getElementById('wb-vertical').value = verticalId || 'general_b2b';
-    document.getElementById('wb-plan').value = (plan || 'free').toLowerCase();
-    document.getElementById('wb-cycle').value = (cycle || 'monthly').toLowerCase();
-    document.getElementById('wb-price').value = (customPrice !== '' && customPrice !== null && customPrice !== undefined) ? customPrice : '';
-    document.getElementById('wb-status').value = (status || 'active').toLowerCase();
-    document.getElementById('wb-next-date').value = nextDate || '';
-    document.getElementById('wb-method').value = method || '';
-    document.getElementById('wb-notes').value = notes || '';
-    document.getElementById('ws-billing-modal').classList.remove('hidden');
+  function openUserBillingModal(email, fullName, companyName, plan, cycle, customPrice, status, nextDate, method, notes) {
+    document.getElementById('ub-email').value = email || '';
+    document.getElementById('ub-name').value = fullName || '';
+    document.getElementById('ub-company').value = companyName || '';
+    document.getElementById('ub-plan').value = (plan || 'free').toLowerCase();
+    document.getElementById('ub-cycle').value = (cycle || 'monthly').toLowerCase();
+    document.getElementById('ub-price').value = (customPrice !== '' && customPrice !== null && customPrice !== undefined) ? customPrice : '';
+    document.getElementById('ub-status').value = (status || 'active').toLowerCase();
+    document.getElementById('ub-next-date').value = nextDate || '';
+    document.getElementById('ub-method').value = method || '';
+    document.getElementById('ub-notes').value = notes || '';
+    document.getElementById('user-billing-modal').classList.remove('hidden');
   }
 
   function openEditContractModal(id, vendor, title, category, status, exp, notice, deadline, months, spend, currency, esc, how) {
@@ -783,9 +781,8 @@
 
   function openPaymentModal(prefill) {
     const p = prefill || {};
-    document.getElementById('ap-modal-title').textContent = p.payment_id ? ('Edit Payment ' + (p.invoice_number || '')) : 'Record Payment';
+    document.getElementById('ap-modal-title').textContent = p.payment_id ? ('Edit Payment ' + (p.invoice_number || '')) : 'Record User Payment';
     document.getElementById('ap-id').value = p.payment_id || '';
-    if (p.workspace_id) document.getElementById('ap-workspace').value = p.workspace_id;
     document.getElementById('ap-email').value = p.user_email || '';
     document.getElementById('ap-invoice').value = p.invoice_number || '';
     document.getElementById('ap-amount').value = (p.amount_usd !== undefined && p.amount_usd !== null) ? p.amount_usd : '49.00';
@@ -799,21 +796,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', function() {
-    const apEmail = document.getElementById('ap-email');
-    if (apEmail) {
-      const syncWorkspaceToEmail = function() {
-        const em = (apEmail.value || '').trim().toLowerCase();
-        if (!em) return;
-        const sel = document.getElementById('ap-workspace');
-        const opts = Array.from(sel.options);
-        const cur = opts.find(o => o.value === sel.value);
-        if (cur && (cur.getAttribute('data-members') || '').split(',').includes(em)) return;
-        const match = opts.find(o => (o.getAttribute('data-members') || '').split(',').includes(em) && !/^ws_(default|apex_property_management|nexus_it_solutions|metro_health_clinic)$/.test(o.value));
-        if (match) sel.value = match.value;
-      };
-      apEmail.addEventListener('input', syncWorkspaceToEmail);
-      apEmail.addEventListener('change', syncWorkspaceToEmail);
-    }
     switchAdminTab({{ cur_tab|tojson }});
     applyAdminFilters();
   });
