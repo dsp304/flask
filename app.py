@@ -2218,8 +2218,7 @@ def upgrade_user_tier():
         return redirect(url_for("auth_login"))
 
     if is_stripe_configured():
-        force_new = (request.form.get("use_new_card") == "1" or request.args.get("new_card") == "1")
-        return _start_stripe_checkout_for_user(user_email, force_new_card=force_new)
+        return _start_stripe_checkout_for_user(user_email, force_new_card=True)
 
     if set_user_plan(user_email, "pro"):
         flash("🎉 Successfully upgraded to Pro Plan! You now have unlimited contracts and full monitoring across your account.", "success")
@@ -2316,8 +2315,7 @@ def upgrade_workspace_tier(workspace_id: str):
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
     if is_stripe_configured():
-        force_new = (request.form.get("use_new_card") == "1" or request.args.get("new_card") == "1")
-        return _start_stripe_checkout_for_user(user_email, workspace_id=workspace_id, force_new_card=force_new)
+        return _start_stripe_checkout_for_user(user_email, workspace_id=workspace_id, force_new_card=True)
 
     success = set_workspace_plan(workspace_id, "pro", user_email=user_email)
     if success:
