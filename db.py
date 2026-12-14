@@ -5014,20 +5014,22 @@ def ensure_billing_and_admin_tables() -> None:
             """))
 
             ws_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM workspaces")).fetchall()]
-            if "plan_tier" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN plan_tier VARCHAR(32) NOT NULL DEFAULT 'free';"))
-            if "billing_cycle" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_cycle VARCHAR(32) NOT NULL DEFAULT 'monthly';"))
-            if "custom_monthly_price" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN custom_monthly_price DECIMAL(10, 2) NULL;"))
-            if "billing_status" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_status VARCHAR(32) NOT NULL DEFAULT 'active';"))
-            if "next_billing_date" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN next_billing_date DATE NULL;"))
-            if "payment_method_summary" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN payment_method_summary VARCHAR(128) NULL;"))
-            if "billing_notes" not in ws_cols:
-                conn.execute(text("ALTER TABLE workspaces ADD COLUMN billing_notes TEXT NULL;"))
+            billing_col_ddl = {
+                "plan_tier": "VARCHAR(32) NOT NULL DEFAULT 'free'",
+                "billing_cycle": "VARCHAR(32) NOT NULL DEFAULT 'monthly'",
+                "custom_monthly_price": "DECIMAL(10, 2) NULL",
+                "billing_status": "VARCHAR(32) NOT NULL DEFAULT 'active'",
+                "next_billing_date": "DATE NULL",
+                "payment_method_summary": "VARCHAR(128) NULL",
+                "billing_notes": "TEXT NULL",
+            }
+            for col_name, col_ddl in billing_col_ddl.items():
+                if col_name not in ws_cols:
+                    try:
+                        conn.execute(text(f"ALTER TABLE workspaces ADD COLUMN {col_name} {col_ddl};"))
+                    except Exception as col_err:
+                        # Another gunicorn worker may have added it concurrently (MySQL 1060)
+                        logger.info(f"Billing column {col_name} migration skipped: {col_err}")
 
             # Backfill initial Pro subscription payment for any real Pro workspace with 0 payment rows
             pro_ws_rows = conn.execute(text("""
@@ -5067,6 +5069,46 @@ def ensure_billing_and_admin_tables() -> None:
                         payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file (Pro Subscription)')
                     WHERE id = :ws_id
                 """), {"ws_id": ws_id, "next_b": end_d.strftime("%Y-%m-%d")})
+
+        # Reconcile: re-point payments whose user email isn't a member of the recorded workspace
+        try:
+            with engine.begin() as conn:
+                mis_rows = conn.execute(text("""
+                    SELECT bp.id, bp.workspace_id, bp.user_email
+                    FROM billing_payments bp
+                    WHERE bp.user_email IS NOT NULL AND bp.user_email <> ''
+                      AND NOT EXISTS (
+                          SELECT 1 FROM workspace_members wm
+                          WHERE wm.workspace_id = bp.workspace_id AND LOWER(TRIM(wm.email)) = LOWER(TRIM(bp.user_email))
+                      )
+                """)).mappings().all()
+            for mr in mis_rows:
+                new_ws = _resolve_workspace_for_user_email(mr["workspace_id"], mr["user_email"])
+                if new_ws and new_ws != mr["workspace_id"]:
+                    with engine.begin() as conn:
+                        conn.execute(text("UPDATE billing_payments SET workspace_id = :w WHERE id = :id"),
+                                     {"w": new_ws, "id": mr["id"]})
+
+            # Reconcile: a newer paid Pro payment than the last workspace update means Pro should be active
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    UPDATE workspaces w
+                    JOIN (
+                        SELECT workspace_id, MAX(id) AS last_id FROM billing_payments GROUP BY workspace_id
+                    ) lp ON lp.workspace_id = w.id
+                    JOIN billing_payments bp ON bp.id = lp.last_id
+                    SET w.plan_tier = 'pro',
+                        w.billing_status = 'active',
+                        w.next_billing_date = COALESCE(w.next_billing_date, DATE_ADD(CURDATE(), INTERVAL 30 DAY)),
+                        w.payment_method_summary = COALESCE(NULLIF(w.payment_method_summary, ''), 'Card on file')
+                    WHERE LOWER(COALESCE(w.plan_tier, 'free')) <> 'pro'
+                      AND LOWER(bp.plan_tier) = 'pro'
+                      AND LOWER(bp.payment_status) = 'paid'
+                      AND w.id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+                      AND bp.created_at > COALESCE(w.updated_at, '1970-01-01')
+                """))
+        except Exception as rec_err:
+            logger.warning(f"Billing reconcile notice: {rec_err}")
 
         _BILLING_ADMIN_TABLES_READY = True
     except Exception as e:
@@ -5828,6 +5870,11 @@ def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
     user_email = (data.get("user_email") or "").strip().lower() or None
     plan_tier = (data.get("plan_tier") or "pro").strip().lower()
     billing_period = (data.get("billing_period") or "").strip() or None
+
+    # If the entered user email is not a member of the selected workspace, attach the payment
+    # to the workspace that email actually belongs to (prefers owned, non-demo workspaces).
+    ws_id = _resolve_workspace_for_user_email(ws_id, user_email)
+    data["_resolved_workspace_id"] = ws_id
     try:
         amount_usd = float(data.get("amount_usd") if data.get("amount_usd") not in (None, "") else 49.00)
     except (ValueError, TypeError):
@@ -5839,6 +5886,7 @@ def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
     invoice_number = (data.get("invoice_number") or "").strip()
     paid_at_raw = (data.get("paid_at") or "").strip() or None
 
+    saved_pid: Optional[int] = None
     if payment_id:
         try:
             pid = int(payment_id)
@@ -5899,24 +5947,71 @@ def admin_save_payment(data: Dict[str, Any]) -> Optional[int]:
                         "method": payment_method,
                         "notes": notes,
                     })
-            return pid
+            saved_pid = pid
         except Exception as e:
             logger.error(f"Error updating payment #{payment_id}: {e}")
             return None
+    else:
+        saved_pid = record_billing_payment(
+            workspace_id=ws_id,
+            user_email=user_email,
+            plan_tier=plan_tier,
+            billing_period=billing_period,
+            amount_usd=amount_usd,
+            currency=currency,
+            payment_status=payment_status,
+            payment_method=payment_method,
+            notes=notes or "",
+            invoice_number=invoice_number or None,
+            paid_at=paid_at_raw,
+        )
 
-    return record_billing_payment(
-        workspace_id=ws_id,
-        user_email=user_email,
-        plan_tier=plan_tier,
-        billing_period=billing_period,
-        amount_usd=amount_usd,
-        currency=currency,
-        payment_status=payment_status,
-        payment_method=payment_method,
-        notes=notes or "",
-        invoice_number=invoice_number or None,
-        paid_at=paid_at_raw,
-    )
+    # A paid Pro payment activates Pro on the workspace immediately (admin + user views read plan_tier live).
+    if saved_pid and payment_status == "paid" and plan_tier == "pro":
+        _activate_workspace_pro(ws_id, amount_usd, payment_method)
+    return saved_pid
+
+
+def _resolve_workspace_for_user_email(workspace_id: str, user_email: Optional[str]) -> str:
+    """Return a workspace the given email belongs to; keep workspace_id if the email is already a member."""
+    if not user_email:
+        return workspace_id
+    sample_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT workspace_id, role FROM workspace_members
+                WHERE LOWER(TRIM(email)) = :email
+            """), {"email": user_email.strip().lower()}).mappings().all()
+        ids = [r["workspace_id"] for r in rows if r["workspace_id"] not in sample_ids]
+        if not ids or workspace_id in ids:
+            return workspace_id
+        owned = [r["workspace_id"] for r in rows if r["workspace_id"] in ids and str(r["role"]).lower() == "owner"]
+        return (owned or ids)[0]
+    except Exception as e:
+        logger.warning(f"Workspace resolution by email failed for {user_email}: {e}")
+        return workspace_id
+
+
+def _activate_workspace_pro(workspace_id: str, amount_usd: float, payment_method: str) -> bool:
+    """Set a workspace to Pro / active after a paid Pro payment is recorded."""
+    try:
+        next_bill = (date.today() + timedelta(days=30)).strftime("%Y-%m-%d")
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE workspaces
+                SET plan_tier = 'pro',
+                    billing_status = 'active',
+                    billing_cycle = COALESCE(NULLIF(billing_cycle, ''), 'monthly'),
+                    next_billing_date = COALESCE(next_billing_date, :next_bill),
+                    payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), :method),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {"id": workspace_id, "next_bill": next_bill, "method": (payment_method or "Card on file")[:128]})
+        return True
+    except Exception as e:
+        logger.error(f"Error activating Pro on workspace {workspace_id}: {e}")
+        return False
 
 
 def admin_delete_payment(payment_id: int) -> bool:

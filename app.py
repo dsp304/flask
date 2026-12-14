@@ -2996,9 +2996,18 @@ def admin_save_payment_action():
     if denied is not None:
         return denied
 
-    saved_id = admin_save_payment(request.form.to_dict())
+    form_data = request.form.to_dict()
+    saved_id = admin_save_payment(form_data)
     if saved_id:
-        flash(f"Saved payment entry (#{saved_id}).", "success")
+        target_ws = form_data.get("_resolved_workspace_id") or form_data.get("workspace_id")
+        ws_row = get_workspace(target_ws) if target_ws else None
+        plan_note = ""
+        if ws_row and str(ws_row.get("plan_tier")).lower() == "pro":
+            plan_note = " Workspace is now on the Pro plan."
+        flash(
+            f"Saved payment entry (#{saved_id}) for workspace '{(ws_row or {}).get('name') or target_ws}'.{plan_note}",
+            "success",
+        )
     else:
         flash("Could not save payment entry. Please verify workspace selection.", "error")
     return redirect(url_for("admin_universal_view", tab="payments"))
