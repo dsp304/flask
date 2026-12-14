@@ -344,7 +344,7 @@ def create_card_setup_intent(user_email: str, full_name: str = "") -> Dict[str, 
     try:
         si = stripe.SetupIntent.create(
             customer=customer_id,
-            payment_method_types=["card"],
+            automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
             usage="off_session",
             metadata={"user_email": clean_email},
         )
