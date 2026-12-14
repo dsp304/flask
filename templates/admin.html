@@ -729,6 +729,7 @@
     if (!stripeCardElement) {
       const elements = stripeClient.elements();
       stripeCardElement = elements.create('card', {
+        disableLink: true,
         style: {
           base: {
             fontSize: '13px',
