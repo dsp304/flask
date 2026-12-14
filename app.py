@@ -80,6 +80,7 @@ from db import (
     SUPERUSER_ADMIN_EMAIL,
     is_superuser_email,
     get_user_billing_overview,
+    get_user_stripe_info,
     record_contact_inquiry,
     update_contact_inquiry_delivery,
     update_contact_inquiry_status,
@@ -110,6 +111,15 @@ from forwarding_service import (
 from parser import parse_inbound_email, convert_raw_mime_to_payload
 from extractor import extract_contract_from_text, ContractExtractionResult
 from verticals import VERTICAL_CONFIGS
+from stripe_service import (
+    is_stripe_configured,
+    is_stripe_test_mode,
+    create_pro_checkout_session,
+    verify_and_activate_checkout_session,
+    create_customer_portal_session,
+    cancel_user_stripe_subscription,
+    process_stripe_webhook,
+)
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
@@ -120,17 +130,21 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("TOKEN_ENC
 def inject_plan_defaults():
     user_email = session.get("user_email")
     active_ws = session.get("active_workspace_id")
+    stripe_ctx = {
+        "stripe_enabled": is_stripe_configured(),
+        "stripe_test_mode": is_stripe_test_mode(),
+    }
     if user_email:
         try:
             u_plan = get_user_plan(user_email)
             if u_plan == "pro":
-                return {"plan_tier": "pro"}
+                return {"plan_tier": "pro", **stripe_ctx}
             if active_ws:
-                return {"plan_tier": get_workspace_plan(active_ws)}
-            return {"plan_tier": u_plan}
+                return {"plan_tier": get_workspace_plan(active_ws), **stripe_ctx}
+            return {"plan_tier": u_plan, **stripe_ctx}
         except Exception:
             pass
-    return {"plan_tier": "free"}
+    return {"plan_tier": "free", **stripe_ctx}
 
 
 # Initialize database tables on application start
@@ -2138,13 +2152,46 @@ def edit_workspace_settings(workspace_id: str):
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
+def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str] = None):
+    """Redirect signed-in user to Stripe Checkout (or fallback when Stripe keys aren't set)."""
+    s_info = get_user_stripe_info(user_email)
+    custom_p = s_info.get("custom_monthly_price")
+    price_usd = float(custom_p) if custom_p is not None and float(custom_p) > 0 else 49.00
+    cycle = s_info.get("billing_cycle") or "monthly"
+    full_name = session.get("user_name") or s_info.get("full_name") or user_email.split("@")[0]
+
+    base_success = url_for("stripe_checkout_success", _external=True)
+    if workspace_id:
+        success_url = f"{base_success}?session_id={{CHECKOUT_SESSION_ID}}&workspace_id={urllib.parse.quote(workspace_id)}"
+        cancel_url = url_for("stripe_checkout_cancel", workspace_id=workspace_id, _external=True)
+    else:
+        success_url = f"{base_success}?session_id={{CHECKOUT_SESSION_ID}}"
+        cancel_url = url_for("stripe_checkout_cancel", _external=True)
+
+    checkout_url, err = create_pro_checkout_session(
+        user_email=user_email,
+        full_name=full_name,
+        success_url=success_url,
+        cancel_url=cancel_url,
+        price_usd=price_usd,
+        billing_cycle=cycle,
+    )
+    if checkout_url:
+        return redirect(checkout_url, code=303)
+    flash(f"Could not start Stripe Checkout: {err or 'Unknown error'}", "error")
+    return redirect(url_for("user_profile", tab="billing"))
+
+
 @app.route("/billing/upgrade", methods=["POST"])
 def upgrade_user_tier():
-    """Upgrade the signed-in user to Pro Plan."""
+    """Upgrade the signed-in user to Pro Plan (via Stripe Checkout when configured)."""
     user_email = session.get("user_email")
     if not user_email:
         flash("Please sign in to manage your billing plan.", "info")
         return redirect(url_for("auth_login"))
+
+    if is_stripe_configured():
+        return _start_stripe_checkout_for_user(user_email)
 
     if set_user_plan(user_email, "pro"):
         flash("🎉 Successfully upgraded to Pro Plan! You now have unlimited contracts and full monitoring across your account.", "success")
@@ -2155,12 +2202,13 @@ def upgrade_user_tier():
 
 @app.route("/billing/downgrade", methods=["POST"])
 def downgrade_user_tier():
-    """Switch the signed-in user to Free Starter tier."""
+    """Switch the signed-in user to Free Starter tier and cancel any active Stripe subscription."""
     user_email = session.get("user_email")
     if not user_email:
         flash("Please sign in to manage your billing plan.", "info")
         return redirect(url_for("auth_login"))
 
+    cancel_user_stripe_subscription(user_email)
     if set_user_plan(user_email, "free"):
         flash("Your subscription plan has been switched to Free Starter.", "info")
     else:
@@ -2168,9 +2216,68 @@ def downgrade_user_tier():
     return redirect(url_for("user_profile", tab="billing"))
 
 
+@app.route("/billing/stripe/success", methods=["GET"])
+def stripe_checkout_success():
+    """Stripe Checkout success callback: verifies session, records payment, and activates Pro."""
+    session_id = (request.args.get("session_id") or "").strip()
+    ws_id = (request.args.get("workspace_id") or "").strip()
+    user_email = session.get("user_email")
+    if not session_id:
+        flash("Missing Stripe checkout session ID.", "error")
+        return redirect(url_for("user_profile", tab="billing"))
+
+    res = verify_and_activate_checkout_session(session_id, expected_email=user_email)
+    if res.get("ok"):
+        amt = res.get("amount_usd", 49.00)
+        flash(f"🎉 Payment confirmed via Stripe (${amt:.2f})! Your account is now on the Pro Plan.", "success")
+    else:
+        flash(f"Stripe verification notice: {res.get('error', 'Could not verify payment.')}", "error")
+
+    if ws_id:
+        return redirect(url_for("dashboard", workspace_id=ws_id))
+    return redirect(url_for("user_profile", tab="billing"))
+
+
+@app.route("/billing/stripe/cancel", methods=["GET"])
+def stripe_checkout_cancel():
+    """Stripe Checkout cancellation redirect."""
+    ws_id = (request.args.get("workspace_id") or "").strip()
+    flash("Stripe checkout was cancelled. Your plan was not changed and no charge was made.", "info")
+    if ws_id:
+        return redirect(url_for("dashboard", workspace_id=ws_id))
+    return redirect(url_for("user_profile", tab="billing"))
+
+
+@app.route("/billing/stripe/portal", methods=["POST"])
+def stripe_customer_portal():
+    """Open Stripe Billing Portal so the user can manage cards, view Stripe invoices, or cancel."""
+    user_email = session.get("user_email")
+    if not user_email:
+        flash("Please sign in to manage billing.", "info")
+        return redirect(url_for("auth_login"))
+
+    portal_url, err = create_customer_portal_session(
+        user_email=user_email,
+        return_url=url_for("user_profile", tab="billing", _external=True),
+    )
+    if portal_url:
+        return redirect(portal_url, code=303)
+    flash(f"Stripe Customer Portal unavailable: {err or 'No Stripe customer yet.'}", "info")
+    return redirect(url_for("user_profile", tab="billing"))
+
+
+@app.route("/api/webhooks/stripe", methods=["POST"])
+def stripe_webhook_endpoint():
+    """Stripe Webhook receiver for checkout.session.completed, invoice.paid, invoice.payment_failed, and subscription deletion."""
+    payload_bytes = request.get_data()
+    sig_header = request.headers.get("Stripe-Signature") or ""
+    status_code, body = process_stripe_webhook(payload_bytes, sig_header)
+    return jsonify(body), status_code
+
+
 @app.route("/workspaces/<workspace_id>/upgrade", methods=["POST"])
 def upgrade_workspace_tier(workspace_id: str):
-    """Upgrade workspace to Pro tier ($49/month)."""
+    """Upgrade user/workspace to Pro tier ($49/month) via Stripe Checkout when configured."""
     user_email = session.get("user_email")
     if not user_email:
         flash("Please sign in to manage your workspace plan.", "info")
@@ -2179,6 +2286,9 @@ def upgrade_workspace_tier(workspace_id: str):
     if not can_user_access_workspace(user_email, workspace_id) and workspace_id != "ws_default":
         flash("You do not have permission to manage subscriptions for this workspace.", "error")
         return redirect(url_for("dashboard", workspace_id=workspace_id))
+
+    if is_stripe_configured():
+        return _start_stripe_checkout_for_user(user_email, workspace_id=workspace_id)
 
     success = set_workspace_plan(workspace_id, "pro", user_email=user_email)
     if success:
@@ -2190,13 +2300,13 @@ def upgrade_workspace_tier(workspace_id: str):
     if next_dest == "billing":
         return redirect(url_for("user_profile", tab="billing"))
     if next_dest == "admin":
-        return redirect(url_for("admin_universal_view", tab="workspaces"))
+        return redirect(url_for("admin_universal_view", tab="users"))
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
 @app.route("/workspaces/<workspace_id>/downgrade", methods=["POST"])
 def downgrade_workspace_tier(workspace_id: str):
-    """Downgrade workspace to Free Starter tier."""
+    """Downgrade workspace to Free Starter tier and cancel any Stripe subscription."""
     user_email = session.get("user_email")
     if not user_email:
         flash("Please sign in to manage your workspace plan.", "info")
@@ -2206,6 +2316,7 @@ def downgrade_workspace_tier(workspace_id: str):
         flash("You do not have permission to manage subscriptions for this workspace.", "error")
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
+    cancel_user_stripe_subscription(user_email)
     success = set_workspace_plan(workspace_id, "free", user_email=user_email)
     if success:
         flash("Workspace subscription plan switched to Free Starter.", "info")

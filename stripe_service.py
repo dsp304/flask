@@ -1,0 +1,325 @@
+"""
+Stripe Billing Integration Service for TermPatrol.
+Supports Test Sandbox & Live modes via STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, and STRIPE_WEBHOOK_SECRET.
+"""
+
+import os
+import logging
+from typing import Optional, Dict, Any, Tuple
+from datetime import datetime, timezone
+
+import stripe
+
+logger = logging.getLogger("termpatrol.stripe")
+
+
+def is_stripe_configured() -> bool:
+    """Return True if STRIPE_SECRET_KEY is configured."""
+    return bool((os.environ.get("STRIPE_SECRET_KEY") or "").strip())
+
+
+def is_stripe_test_mode() -> bool:
+    """Return True if using a Stripe sk_test_ sandbox key."""
+    key = (os.environ.get("STRIPE_SECRET_KEY") or "").strip()
+    return key.startswith("sk_test_") or key.startswith("rk_test_")
+
+
+def _init_stripe() -> str:
+    key = (os.environ.get("STRIPE_SECRET_KEY") or "").strip()
+    stripe.api_key = key
+    return key
+
+
+def get_or_create_stripe_customer(user_email: str, full_name: str = "") -> Optional[str]:
+    """Retrieve existing Stripe Customer ID for user_email or create a new Stripe Customer."""
+    from db import get_user_stripe_info, save_user_stripe_ids
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email or not is_stripe_configured():
+        return None
+
+    _init_stripe()
+    info = get_user_stripe_info(clean_email)
+    existing_cid = (info.get("stripe_customer_id") or "").strip()
+    if existing_cid:
+        try:
+            cust = stripe.Customer.retrieve(existing_cid)
+            if not getattr(cust, "deleted", False):
+                return existing_cid
+        except Exception:
+            pass
+
+    try:
+        search = stripe.Customer.list(email=clean_email, limit=1)
+        if search and search.data:
+            cid = search.data[0].id
+            save_user_stripe_ids(clean_email, stripe_customer_id=cid)
+            return cid
+    except Exception as list_err:
+        logger.warning(f"Stripe customer lookup notice for {clean_email}: {list_err}")
+
+    try:
+        cust = stripe.Customer.create(
+            email=clean_email,
+            name=(full_name or clean_email.split("@")[0]).strip(),
+            metadata={"user_email": clean_email, "source": "termpatrol"},
+        )
+        save_user_stripe_ids(clean_email, stripe_customer_id=cust.id)
+        return cust.id
+    except Exception as create_err:
+        logger.error(f"Stripe customer creation failed for {clean_email}: {create_err}")
+        return None
+
+
+def create_pro_checkout_session(
+    user_email: str,
+    full_name: str,
+    success_url: str,
+    cancel_url: str,
+    price_usd: Optional[float] = None,
+    billing_cycle: str = "monthly",
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Create a Stripe Checkout Session (subscription mode) for TermPatrol Pro.
+    Returns (checkout_url, error_message).
+    """
+    if not is_stripe_configured():
+        return None, "Stripe is not configured yet (missing STRIPE_SECRET_KEY)."
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return None, "User email is required for Stripe Checkout."
+
+    _init_stripe()
+    customer_id = get_or_create_stripe_customer(clean_email, full_name=full_name)
+    if not customer_id:
+        return None, "Could not initialize Stripe customer profile."
+
+    amount_usd = float(price_usd) if price_usd is not None and float(price_usd) > 0 else 49.00
+    unit_amount_cents = int(round(amount_usd * 100))
+    interval = "year" if str(billing_cycle or "").lower() == "annual" else "month"
+
+    # Use pre-configured STRIPE_PRO_PRICE_ID only when using standard $49/mo pricing
+    env_price_id = (os.environ.get("STRIPE_PRO_PRICE_ID") or "").strip()
+    if env_price_id and abs(amount_usd - 49.00) < 0.01 and interval == "month":
+        line_items = [{"price": env_price_id, "quantity": 1}]
+    else:
+        line_items = [{
+            "price_data": {
+                "currency": "usd",
+                "unit_amount": unit_amount_cents,
+                "recurring": {"interval": interval},
+                "product_data": {
+                    "name": "TermPatrol Pro Plan",
+                    "description": "Unlimited vendor contracts, certified mail cancellation instructions, and automated renewal alerts.",
+                },
+            },
+            "quantity": 1,
+        }]
+
+    try:
+        sess = stripe.checkout.Session.create(
+            mode="subscription",
+            customer=customer_id,
+            line_items=line_items,
+            success_url=success_url,
+            cancel_url=cancel_url,
+            allow_promotion_codes=True,
+            metadata={"user_email": clean_email, "plan_tier": "pro", "amount_usd": f"{amount_usd:.2f}"},
+            subscription_data={"metadata": {"user_email": clean_email, "plan_tier": "pro"}},
+        )
+        return sess.url, None
+    except Exception as e:
+        logger.error(f"Stripe Checkout session creation failed for {clean_email}: {e}")
+        return None, str(e)
+
+
+def verify_and_activate_checkout_session(
+    session_id: str,
+    expected_email: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Verify a completed Stripe Checkout Session, save subscription ID, record payment idempotently,
+    and activate Pro on the user's account.
+    """
+    from db import (
+        save_user_stripe_ids,
+        record_stripe_payment_idempotent,
+        get_user_by_stripe_customer_id,
+    )
+
+    if not is_stripe_configured() or not session_id:
+        return {"ok": False, "error": "Stripe not configured or missing session_id."}
+
+    _init_stripe()
+    try:
+        sess = stripe.checkout.Session.retrieve(
+            session_id,
+            expand=["subscription", "invoice", "invoice.payment_intent"],
+        )
+    except Exception as e:
+        logger.error(f"Failed retrieving Stripe session {session_id}: {e}")
+        return {"ok": False, "error": str(e)}
+
+    if sess.payment_status not in ("paid", "no_payment_required") and sess.status != "complete":
+        return {"ok": False, "error": f"Checkout session not paid (status={sess.status}, payment_status={sess.payment_status})."}
+
+    meta = dict(sess.metadata or {})
+    customer_id = sess.customer if isinstance(sess.customer, str) else getattr(sess.customer, "id", None)
+    user_email = (
+        expected_email
+        or meta.get("user_email")
+        or (sess.customer_details.email if getattr(sess, "customer_details", None) else None)
+        or (get_user_by_stripe_customer_id(customer_id) if customer_id else None)
+        or ""
+    ).strip().lower()
+
+    if not user_email:
+        return {"ok": False, "error": "Could not resolve user email from Stripe session."}
+
+    sub_obj = sess.subscription
+    sub_id = sub_obj if isinstance(sub_obj, str) else getattr(sub_obj, "id", None)
+    save_user_stripe_ids(user_email, stripe_customer_id=customer_id, stripe_subscription_id=sub_id)
+
+    amount_total_cents = getattr(sess, "amount_total", None)
+    amount_usd = float(amount_total_cents) / 100.0 if amount_total_cents is not None else float(meta.get("amount_usd") or 49.00)
+
+    inv_obj = sess.invoice
+    inv_id = inv_obj if isinstance(inv_obj, str) else getattr(inv_obj, "id", None)
+    inv_num = getattr(inv_obj, "number", None) if not isinstance(inv_obj, str) else None
+    pi_id = None
+    if inv_obj and not isinstance(inv_obj, str):
+        pi = getattr(inv_obj, "payment_intent", None)
+        pi_id = pi if isinstance(pi, str) else getattr(pi, "id", None)
+
+    payment_method_label = "Stripe (Test Sandbox)" if is_stripe_test_mode() else "Stripe Card"
+    record_stripe_payment_idempotent(
+        user_email=user_email,
+        amount_usd=amount_usd,
+        plan_tier="pro",
+        payment_status="paid",
+        payment_method=payment_method_label,
+        invoice_number=inv_num,
+        stripe_checkout_session_id=sess.id,
+        stripe_invoice_id=inv_id,
+        stripe_payment_intent_id=pi_id,
+        notes="Stripe Checkout Pro subscription",
+    )
+    return {
+        "ok": True,
+        "user_email": user_email,
+        "amount_usd": amount_usd,
+        "customer_id": customer_id,
+        "subscription_id": sub_id,
+    }
+
+
+def create_customer_portal_session(user_email: str, return_url: str) -> Tuple[Optional[str], Optional[str]]:
+    """Create a Stripe Billing Portal session so the user can manage cards, invoices, or cancel."""
+    from db import get_user_stripe_info
+
+    if not is_stripe_configured():
+        return None, "Stripe is not configured."
+
+    clean_email = (user_email or "").strip().lower()
+    info = get_user_stripe_info(clean_email)
+    cid = (info.get("stripe_customer_id") or "").strip()
+    if not cid:
+        return None, "No Stripe customer record found for this account yet."
+
+    _init_stripe()
+    try:
+        portal = stripe.billing_portal.Session.create(customer=cid, return_url=return_url)
+        return portal.url, None
+    except Exception as e:
+        logger.error(f"Stripe Portal error for {clean_email}: {e}")
+        return None, str(e)
+
+
+def cancel_user_stripe_subscription(user_email: str) -> bool:
+    """Cancel any active Stripe subscription for user_email when downgrading to Free."""
+    from db import get_user_stripe_info, save_user_stripe_ids
+
+    if not is_stripe_configured():
+        return False
+    info = get_user_stripe_info(user_email)
+    sub_id = (info.get("stripe_subscription_id") or "").strip()
+    if not sub_id:
+        return False
+    _init_stripe()
+    try:
+        stripe.Subscription.cancel(sub_id)
+        save_user_stripe_ids(user_email, stripe_subscription_id="")
+        return True
+    except Exception as e:
+        logger.warning(f"Stripe subscription cancellation notice for {user_email}: {e}")
+        return False
+
+
+def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, Dict[str, Any]]:
+    """Verify and process incoming Stripe webhook events."""
+    from db import (
+        get_user_by_stripe_customer_id,
+        save_user_stripe_ids,
+        record_stripe_payment_idempotent,
+        set_user_plan,
+        update_user_billing_status,
+    )
+
+    if not is_stripe_configured():
+        return 400, {"error": "Stripe not configured"}
+
+    _init_stripe()
+    wh_secret = (os.environ.get("STRIPE_WEBHOOK_SECRET") or "").strip()
+    try:
+        if wh_secret:
+            event = stripe.Webhook.construct_event(payload_bytes, sig_header, wh_secret)
+        else:
+            import json
+            event = stripe.Event.construct_from(json.loads(payload_bytes.decode("utf-8")), stripe.api_key)
+    except Exception as e:
+        logger.warning(f"Stripe webhook signature/parse failed: {e}")
+        return 400, {"error": str(e)}
+
+    etype = event.get("type")
+    obj = (event.get("data") or {}).get("object") or {}
+    logger.info(f"Stripe webhook received: {etype}")
+
+    if etype == "checkout.session.completed":
+        sess_id = obj.get("id")
+        if sess_id:
+            verify_and_activate_checkout_session(sess_id)
+    elif etype in ("invoice.paid", "invoice.payment_succeeded"):
+        cid = obj.get("customer")
+        user_email = (obj.get("customer_email") or get_user_by_stripe_customer_id(cid) or "").strip().lower()
+        if user_email:
+            amt_cents = obj.get("amount_paid") or obj.get("amount_due") or 4900
+            amt_usd = float(amt_cents) / 100.0
+            sub_id = obj.get("subscription")
+            if cid or sub_id:
+                save_user_stripe_ids(user_email, stripe_customer_id=cid, stripe_subscription_id=sub_id)
+            if amt_usd > 0:
+                record_stripe_payment_idempotent(
+                    user_email=user_email,
+                    amount_usd=amt_usd,
+                    plan_tier="pro",
+                    payment_status="paid",
+                    payment_method="Stripe (Test Sandbox)" if is_stripe_test_mode() else "Stripe Card",
+                    invoice_number=obj.get("number"),
+                    stripe_invoice_id=obj.get("id"),
+                    stripe_payment_intent_id=obj.get("payment_intent"),
+                    notes="Stripe recurring subscription invoice",
+                )
+    elif etype == "invoice.payment_failed":
+        cid = obj.get("customer")
+        user_email = (obj.get("customer_email") or get_user_by_stripe_customer_id(cid) or "").strip().lower()
+        if user_email:
+            update_user_billing_status(user_email, "past_due")
+    elif etype == "customer.subscription.deleted":
+        cid = obj.get("customer")
+        user_email = (get_user_by_stripe_customer_id(cid) or "").strip().lower()
+        if user_email:
+            save_user_stripe_ids(user_email, stripe_subscription_id="")
+            set_user_plan(user_email, "free", record_payment=False)
+
+    return 200, {"received": True, "type": etype}

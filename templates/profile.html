@@ -251,7 +251,14 @@
               {{ u_bill.payment_method_summary or ('Card on file' if is_pro else 'No card required') }}
             </span>
           </div>
-          <div class="flex sm:justify-end items-center">
+          <div class="flex flex-wrap sm:justify-end items-center gap-2">
+            {% if stripe_enabled and u_bill.stripe_customer_id %}
+            <form method="POST" action="/billing/stripe/portal">
+              <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-slate-800 hover:bg-indigo-600 text-white transition">
+                Manage Card &amp; Invoices (Stripe) &nearr;
+              </button>
+            </form>
+            {% endif %}
             {% if is_pro %}
             <form method="POST" action="/billing/downgrade" onsubmit="return confirm('Switch your account to the Free Starter tier ($0/mo)?');">
               <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
@@ -261,7 +268,7 @@
             {% else %}
             <form method="POST" action="/billing/upgrade">
               <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
-                Upgrade to Pro ($49/mo) &rarr;
+                {% if stripe_enabled %}Upgrade to Pro via Stripe (${{ "%.0f"|format(u_bill.custom_monthly_price or 49) }}/mo){% else %}Upgrade to Pro (${{ "%.0f"|format(u_bill.custom_monthly_price or 49) }}/mo){% endif %} &rarr;
               </button>
             </form>
             {% endif %}

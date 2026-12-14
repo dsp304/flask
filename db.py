@@ -5253,6 +5253,30 @@ def ensure_billing_and_admin_tables() -> None:
                     except Exception as col_err:
                         logger.info(f"User profile billing column {col_name} migration skipped: {col_err}")
 
+            up_stripe_cols = {
+                "stripe_customer_id": "VARCHAR(128) NULL",
+                "stripe_subscription_id": "VARCHAR(128) NULL",
+            }
+            for col_name, col_ddl in up_stripe_cols.items():
+                if col_name not in up_cols:
+                    try:
+                        conn.execute(text(f"ALTER TABLE user_profiles ADD COLUMN {col_name} {col_ddl};"))
+                    except Exception as col_err:
+                        logger.info(f"User stripe column {col_name} migration skipped: {col_err}")
+
+            bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
+            bp_stripe_cols = {
+                "stripe_payment_intent_id": "VARCHAR(128) NULL",
+                "stripe_invoice_id": "VARCHAR(128) NULL",
+                "stripe_checkout_session_id": "VARCHAR(128) NULL",
+            }
+            for col_name, col_ddl in bp_stripe_cols.items():
+                if col_name not in bp_cols:
+                    try:
+                        conn.execute(text(f"ALTER TABLE billing_payments ADD COLUMN {col_name} {col_ddl};"))
+                    except Exception as col_err:
+                        logger.info(f"Payment stripe column {col_name} migration skipped: {col_err}")
+
             # Allow user-level payments without requiring a workspace_id
             try:
                 conn.execute(text("ALTER TABLE billing_payments MODIFY COLUMN workspace_id VARCHAR(128) NULL DEFAULT '';"))
@@ -5581,7 +5605,9 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
                        COALESCE(billing_status, 'active') AS billing_status,
                        next_billing_date,
                        payment_method_summary,
-                       billing_notes
+                       billing_notes,
+                       stripe_customer_id,
+                       stripe_subscription_id
                 FROM user_profiles
                 WHERE LOWER(TRIM(email)) = :email
                 LIMIT 1
@@ -6608,3 +6634,190 @@ def admin_delete_payment(payment_id: int) -> bool:
     except Exception as e:
         logger.error(f"Error deleting payment #{payment_id}: {e}")
         return False
+
+
+def get_user_stripe_info(user_email: str) -> Dict[str, Any]:
+    """Return Stripe customer/subscription IDs and current billing settings for a user."""
+    ensure_billing_and_admin_tables()
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return {}
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(text("""
+                SELECT email, full_name, plan_tier, billing_cycle, custom_monthly_price,
+                       billing_status, stripe_customer_id, stripe_subscription_id
+                FROM user_profiles
+                WHERE LOWER(TRIM(email)) = :email
+                LIMIT 1
+            """), {"email": clean_email}).mappings().first()
+            return dict(row) if row else {}
+    except Exception as e:
+        logger.warning(f"Error reading Stripe info for {clean_email}: {e}")
+        return {}
+
+
+def save_user_stripe_ids(
+    user_email: str,
+    stripe_customer_id: Optional[str] = None,
+    stripe_subscription_id: Optional[str] = None,
+) -> bool:
+    """Persist Stripe customer and/or subscription ID onto user_profiles."""
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        return False
+    ensure_billing_and_admin_tables()
+    _ensure_user_profile_row(clean_email)
+    try:
+        with engine.begin() as conn:
+            if stripe_customer_id is not None and stripe_subscription_id is not None:
+                conn.execute(text("""
+                    UPDATE user_profiles
+                    SET stripe_customer_id = NULLIF(:cid, ''),
+                        stripe_subscription_id = NULLIF(:sid, ''),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE LOWER(TRIM(email)) = :email
+                """), {"email": clean_email, "cid": stripe_customer_id, "sid": stripe_subscription_id})
+            elif stripe_customer_id is not None:
+                conn.execute(text("""
+                    UPDATE user_profiles
+                    SET stripe_customer_id = NULLIF(:cid, ''),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE LOWER(TRIM(email)) = :email
+                """), {"email": clean_email, "cid": stripe_customer_id})
+            elif stripe_subscription_id is not None:
+                conn.execute(text("""
+                    UPDATE user_profiles
+                    SET stripe_subscription_id = NULLIF(:sid, ''),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE LOWER(TRIM(email)) = :email
+                """), {"email": clean_email, "sid": stripe_subscription_id})
+        return True
+    except Exception as e:
+        logger.error(f"Error saving Stripe IDs for {clean_email}: {e}")
+        return False
+
+
+def get_user_by_stripe_customer_id(customer_id: Optional[str]) -> Optional[str]:
+    """Resolve user_email from a Stripe customer ID."""
+    cid = (customer_id or "").strip()
+    if not cid:
+        return None
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(text("""
+                SELECT email FROM user_profiles
+                WHERE stripe_customer_id = :cid
+                LIMIT 1
+            """), {"cid": cid}).first()
+            return str(row[0]).strip().lower() if row and row[0] else None
+    except Exception:
+        return None
+
+
+def update_user_billing_status(user_email: str, billing_status: str) -> bool:
+    """Update billing_status on user_profiles and their workspaces."""
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return False
+    clean_st = (billing_status or "active").strip().lower()
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE user_profiles SET billing_status = :st, updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(email)) = :email
+            """), {"email": clean_email, "st": clean_st})
+            conn.execute(text("""
+                UPDATE workspaces w
+                JOIN workspace_members wm ON w.id = wm.workspace_id
+                SET w.billing_status = :st, w.updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(wm.email)) = :email
+                  AND w.id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+            """), {"email": clean_email, "st": clean_st})
+        return True
+    except Exception as e:
+        logger.warning(f"Error updating billing status for {clean_email}: {e}")
+        return False
+
+
+def record_stripe_payment_idempotent(
+    user_email: str,
+    amount_usd: float,
+    plan_tier: str = "pro",
+    payment_status: str = "paid",
+    payment_method: str = "Stripe",
+    invoice_number: Optional[str] = None,
+    stripe_checkout_session_id: Optional[str] = None,
+    stripe_invoice_id: Optional[str] = None,
+    stripe_payment_intent_id: Optional[str] = None,
+    notes: str = "Stripe subscription payment",
+) -> Optional[int]:
+    """
+    Record a Stripe payment idempotently (deduplicated by stripe_invoice_id / stripe_checkout_session_id)
+    and activate Pro at the paid amount.
+    """
+    ensure_billing_and_admin_tables()
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return None
+
+    try:
+        with engine.connect() as conn:
+            if stripe_invoice_id:
+                existing = conn.execute(text("""
+                    SELECT id FROM billing_payments WHERE stripe_invoice_id = :inv_id LIMIT 1
+                """), {"inv_id": stripe_invoice_id}).first()
+                if existing:
+                    _activate_user_pro(clean_email, amount_usd, payment_method)
+                    return int(existing[0])
+            if stripe_checkout_session_id:
+                existing = conn.execute(text("""
+                    SELECT id FROM billing_payments WHERE stripe_checkout_session_id = :sid LIMIT 1
+                """), {"sid": stripe_checkout_session_id}).first()
+                if existing:
+                    _activate_user_pro(clean_email, amount_usd, payment_method)
+                    return int(existing[0])
+    except Exception as chk_err:
+        logger.warning(f"Stripe idempotency check notice: {chk_err}")
+
+    ws_id = _resolve_workspace_for_user_email("", clean_email) or ""
+    today_d = date.today()
+    end_d = today_d + timedelta(days=30)
+    period_label = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+    inv_num = (invoice_number or "").strip() or f"INV-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
+
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT INTO billing_payments (
+                    workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                    amount_usd, currency, payment_status, payment_method, notes,
+                    stripe_payment_intent_id, stripe_invoice_id, stripe_checkout_session_id
+                ) VALUES (
+                    :ws_id, :email, :inv, :plan, :period,
+                    :amt, 'USD', :st, :method, :notes,
+                    :pi_id, :inv_id, :cs_id
+                )
+            """), {
+                "ws_id": ws_id,
+                "email": clean_email,
+                "inv": inv_num,
+                "plan": plan_tier,
+                "period": period_label,
+                "amt": float(amount_usd),
+                "st": payment_status,
+                "method": payment_method,
+                "notes": notes,
+                "pi_id": stripe_payment_intent_id,
+                "inv_id": stripe_invoice_id,
+                "cs_id": stripe_checkout_session_id,
+            })
+            pid = res.lastrowid
+        if payment_status == "paid" and plan_tier == "pro":
+            _activate_user_pro(clean_email, amount_usd, payment_method)
+        return pid
+    except Exception as e:
+        logger.error(f"Error recording Stripe payment for {clean_email}: {e}")
+        return None
