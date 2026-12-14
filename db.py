@@ -673,7 +673,7 @@ def set_user_plan(
                 eff_custom = None
         cycle = (row_cur or {}).get("billing_cycle") or "monthly"
         next_bill = (date.today() + timedelta(days=30)).strftime("%Y-%m-%d") if clean_plan == "pro" else None
-        pay_method = ((row_cur or {}).get("payment_method_summary") or "Card on file (Pro Subscription)") if clean_plan == "pro" else None
+        pay_method = ((row_cur or {}).get("payment_method_summary") or None) if clean_plan == "pro" else None
 
         with engine.begin() as conn:
             conn.execute(text("""
@@ -787,7 +787,7 @@ def set_workspace_plan(
                         billing_status = 'active',
                         billing_cycle = COALESCE(NULLIF(billing_cycle, ''), 'monthly'),
                         next_billing_date = COALESCE(next_billing_date, :next_bill),
-                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file (Pro Subscription)'),
+                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file'),
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = :id
                 """), {"id": workspace_id, "next_bill": next_bill})
@@ -5336,7 +5336,7 @@ def ensure_billing_and_admin_tables() -> None:
                 conn.execute(text("""
                     UPDATE workspaces
                     SET next_billing_date = COALESCE(next_billing_date, :next_b),
-                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file (Pro Subscription)')
+                        payment_method_summary = COALESCE(NULLIF(payment_method_summary, ''), 'Card on file')
                     WHERE id = :ws_id
                 """), {"ws_id": ws_id, "next_b": end_d.strftime("%Y-%m-%d")})
 
@@ -5422,6 +5422,28 @@ def ensure_billing_and_admin_tables() -> None:
                           AND (LOWER(COALESCE(plan_tier, 'free')) <> 'pro' OR custom_monthly_price IS NULL)
                     """), {"em": em, "amt": amt, "pm": pm})
 
+            # Normalize legacy 'Card on file (Pro Subscription)' and 'trialing' values
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("""
+                        UPDATE user_profiles
+                        SET payment_method_summary = 'Card on file'
+                        WHERE payment_method_summary = 'Card on file (Pro Subscription)'
+                    """))
+                    conn.execute(text("""
+                        UPDATE workspaces
+                        SET payment_method_summary = 'Card on file'
+                        WHERE payment_method_summary = 'Card on file (Pro Subscription)'
+                    """))
+                    conn.execute(text("""
+                        UPDATE user_profiles SET billing_status = 'active' WHERE LOWER(COALESCE(billing_status, '')) = 'trialing'
+                    """))
+                    conn.execute(text("""
+                        UPDATE workspaces SET billing_status = 'active' WHERE LOWER(COALESCE(billing_status, '')) = 'trialing'
+                    """))
+            except Exception:
+                pass
+
             # Backfill payment for any Pro user_profiles row that has 0 payment rows
             try:
                 with engine.begin() as conn:
@@ -5429,7 +5451,7 @@ def ensure_billing_and_admin_tables() -> None:
                         SELECT up.email, up.custom_monthly_price, up.payment_method_summary
                         FROM user_profiles up
                         WHERE LOWER(COALESCE(up.plan_tier, 'free')) = 'pro'
-                          AND LOWER(COALESCE(up.billing_status, 'active')) IN ('active', 'trialing')
+                          AND LOWER(COALESCE(up.billing_status, 'active')) = 'active'
                           AND LOWER(TRIM(up.email)) <> 'admin@termpatrol.com'
                           AND NOT EXISTS (
                               SELECT 1 FROM billing_payments bp
@@ -5665,7 +5687,7 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
             user_billing["review_contracts_count"] = total_review_contracts
             user_billing["contract_limit"] = None if plan == "pro" else 5
             if not user_billing.get("payment_method_summary"):
-                user_billing["payment_method_summary"] = "Card on file" if plan == "pro" else "No card required"
+                user_billing["payment_method_summary"] = "No card on file"
 
             if ws_ids:
                 placeholders = ", ".join(f":w{i}" for i in range(len(ws_ids)))
@@ -6073,21 +6095,39 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
     _ensure_user_profile_row(clean_email)
 
     clean_plan = "pro" if str(updates.get("plan_tier") or "free").lower() == "pro" else "free"
-    clean_cycle = (updates.get("billing_cycle") or "monthly").strip().lower()
-    clean_status = (updates.get("billing_status") or "active").strip().lower()
+    if clean_plan == "free":
+        clean_cycle = "monthly"
+        clean_status = "active"
+        next_bill = None
+        custom_price = None
+        pay_method = (updates.get("payment_method_summary") or "").strip() or None
+        notes = (updates.get("billing_notes") or "").strip() or None
+    else:
+        clean_cycle = (updates.get("billing_cycle") or "monthly").strip().lower()
+        clean_status = (updates.get("billing_status") or "active").strip().lower()
+        if clean_status == "trialing":
+            clean_status = "active"
+        next_bill = sanitize_date_str(updates.get("next_billing_date"))
+        notes = (updates.get("billing_notes") or "").strip() or None
+
+        card_action = (updates.get("card_action") or "").strip().lower()
+        card_brand = (updates.get("card_brand") or "Visa").strip()
+        card_last4 = "".join(ch for ch in str(updates.get("card_last4") or "") if ch.isdigit())[-4:]
+        if card_action in ("add", "replace"):
+            pay_method = f"Card on file ({card_brand} •••• {card_last4})" if card_last4 else "Card on file"
+        else:
+            pay_method = (updates.get("payment_method_summary") or "").strip() or None
+
+        raw_custom = updates.get("custom_monthly_price")
+        custom_price = None
+        if raw_custom not in (None, ""):
+            try:
+                custom_price = float(raw_custom)
+            except (ValueError, TypeError):
+                custom_price = None
+
     clean_name = (updates.get("full_name") or "").strip()
     clean_company = (updates.get("company_name") or "").strip()
-    next_bill = sanitize_date_str(updates.get("next_billing_date"))
-    pay_method = (updates.get("payment_method_summary") or "").strip() or None
-    notes = (updates.get("billing_notes") or "").strip() or None
-
-    raw_custom = updates.get("custom_monthly_price")
-    custom_price: Optional[float] = None
-    if raw_custom not in (None, ""):
-        try:
-            custom_price = float(raw_custom)
-        except (ValueError, TypeError):
-            custom_price = None
 
     try:
         with engine.connect() as conn:
@@ -6143,7 +6183,7 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
         wants_payment = str(updates.get("record_payment") or "").lower() in ("1", "true", "on", "yes")
         became_pro_or_rate_changed = (
             clean_plan == "pro"
-            and clean_status in ("active", "trialing")
+            and clean_status == "active"
             and (prev_plan != "pro" or (custom_price is not None and custom_price != prev_price))
         )
         if wants_payment or became_pro_or_rate_changed:

@@ -160,10 +160,14 @@
               <div class="font-bold text-slate-900 dark:text-white mt-1">${{ "%.2f"|format(u.effective_monthly_price) }} / {{ u.billing_cycle }}</div>
             </td>
             <td class="py-3.5 px-3 whitespace-nowrap">
+              {% if is_pro %}
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if u.billing_status in ('active', 'comped') %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif u.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
                 {{ u.billing_status|replace('_', ' ')|title }}
               </span>
               <div class="text-[11px] text-slate-500 mt-1">Next: {{ u.next_billing_display }}</div>
+              {% else %}
+              <span class="text-slate-400 text-[11px]">—</span>
+              {% endif %}
             </td>
             <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
               ${{ "%.2f"|format(u.total_paid_usd or 0) }}
@@ -177,9 +181,9 @@
               </button>
               <button
                 type="button"
-                onclick='openPaymentModal({user_email: {{ u.email|tojson }}, plan_tier: "pro", amount_usd: {{ (u.effective_monthly_price if is_pro else 49.00)|tojson }}})'
+                onclick='openLockedPayModal({user_email: {{ u.email|tojson }}, plan_tier: "pro", amount_usd: {{ (u.effective_monthly_price if is_pro and u.effective_monthly_price > 0 else 49.00)|tojson }}, payment_method: {{ (u.payment_method_summary or "Card on file")|tojson }}})'
                 class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold transition">
-                + Pay
+                Pay
               </button>
               {% if u.primary_workspace_id %}
               <a
@@ -443,14 +447,14 @@
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Plan Tier</label>
-          <select name="plan_tier" id="ub-plan" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+          <select name="plan_tier" id="ub-plan" onchange="toggleFreePlanFields()" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="free">Free Starter ($0)</option>
             <option value="pro">Pro Plan ($49)</option>
           </select>
         </div>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Recurring Rate ($ USD)</label>
-          <input type="number" step="0.01" min="0" name="custom_monthly_price" id="ub-price" placeholder="Default ($0 / $49)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          <input type="number" step="0.01" min="0" name="custom_monthly_price" id="ub-price" placeholder="Default ($49)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
         </div>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing Cycle</label>
@@ -467,7 +471,6 @@
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing Status</label>
           <select name="billing_status" id="ub-status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="active">Active</option>
-            <option value="trialing">Trialing</option>
             <option value="comped">Comped (Complimentary Pro)</option>
             <option value="past_due">Past Due</option>
             <option value="cancelled">Cancelled</option>
@@ -479,9 +482,39 @@
         </div>
       </div>
 
-      <div>
-        <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Payment Method Summary</label>
-        <input type="text" name="payment_method_summary" id="ub-method" placeholder="e.g. Visa ending in 4242, ACH Invoice, or Comped" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+      <!-- Credit Card on File (Only Credit Card Supported) -->
+      <div id="ub-card-section" class="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <label class="block font-semibold text-slate-700 dark:text-slate-300">Payment Method Summary (Credit Card Only)</label>
+            <input type="hidden" name="payment_method_summary" id="ub-method" value="" />
+            <input type="hidden" name="card_action" id="ub-card-action" value="" />
+            <div id="ub-card-display" class="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">No card on file</div>
+          </div>
+          <button
+            type="button"
+            id="ub-card-toggle-btn"
+            onclick="toggleCardEditor()"
+            class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 transition">
+            + Add New Card on File
+          </button>
+        </div>
+
+        <div id="ub-card-inputs" class="hidden pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Card Network</label>
+            <select name="card_brand" id="ub-card-brand" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
+              <option value="Visa">Visa</option>
+              <option value="Mastercard">Mastercard</option>
+              <option value="Amex">American Express</option>
+              <option value="Discover">Discover</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Last 4 Digits</label>
+            <input type="text" name="card_last4" id="ub-card-last4" maxlength="4" pattern="[0-9]{4}" placeholder="4242" class="w-full px-3 py-2 rounded-xl font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          </div>
+        </div>
       </div>
 
       <div>
@@ -489,7 +522,7 @@
         <textarea name="billing_notes" id="ub-notes" rows="2" placeholder="Optional custom billing terms or agreement notes..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"></textarea>
       </div>
 
-      <label class="flex items-center space-x-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+      <label id="ub-record-pay-label" class="flex items-center space-x-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
         <input type="checkbox" name="record_payment" value="1" id="ub-record-pay" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
         <span>Also record a payment entry in the Payments ledger for this rate</span>
       </label>
@@ -655,8 +688,8 @@
           </select>
         </div>
         <div>
-          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Payment Method</label>
-          <input type="text" name="payment_method" id="ap-method" value="Card on file" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Payment Method (Credit Card)</label>
+          <input type="text" name="payment_method" id="ap-method" value="Card on file" readonly class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-not-allowed" />
         </div>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Payment Date</label>
@@ -732,6 +765,35 @@
     });
   }
 
+  function toggleFreePlanFields() {
+    const isFree = (document.getElementById('ub-plan').value || 'free').toLowerCase() === 'free';
+    const ids = ['ub-price', 'ub-cycle', 'ub-status', 'ub-next-date', 'ub-notes', 'ub-record-pay', 'ub-card-toggle-btn', 'ub-card-brand', 'ub-card-last4'];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.disabled = isFree;
+      el.classList.toggle('opacity-50', isFree);
+      el.classList.toggle('cursor-not-allowed', isFree);
+    });
+    const cardSec = document.getElementById('ub-card-section');
+    if (cardSec) cardSec.classList.toggle('opacity-50', isFree);
+    const recLabel = document.getElementById('ub-record-pay-label');
+    if (recLabel) recLabel.classList.toggle('opacity-50', isFree);
+    if (isFree) {
+      document.getElementById('ub-card-inputs').classList.add('hidden');
+      document.getElementById('ub-card-action').value = '';
+    }
+  }
+
+  function toggleCardEditor() {
+    const box = document.getElementById('ub-card-inputs');
+    const act = document.getElementById('ub-card-action');
+    const hasCard = !!(document.getElementById('ub-method').value || '').trim();
+    const willShow = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !willShow);
+    act.value = willShow ? (hasCard ? 'replace' : 'add') : '';
+  }
+
   function openUserBillingModal(email, fullName, companyName, plan, cycle, customPrice, status, nextDate, method, notes) {
     document.getElementById('ub-email').value = email || '';
     document.getElementById('ub-name').value = fullName || '';
@@ -739,10 +801,22 @@
     document.getElementById('ub-plan').value = (plan || 'free').toLowerCase();
     document.getElementById('ub-cycle').value = (cycle || 'monthly').toLowerCase();
     document.getElementById('ub-price').value = (customPrice !== '' && customPrice !== null && customPrice !== undefined) ? customPrice : '';
-    document.getElementById('ub-status').value = (status || 'active').toLowerCase();
+    const cleanStatus = (status || 'active').toLowerCase() === 'trialing' ? 'active' : (status || 'active').toLowerCase();
+    document.getElementById('ub-status').value = cleanStatus;
     document.getElementById('ub-next-date').value = nextDate || '';
-    document.getElementById('ub-method').value = method || '';
+
+    const cleanMethod = (method || '').trim();
+    const hasCard = !!cleanMethod && cleanMethod.toLowerCase() !== 'no card on file' && cleanMethod.toLowerCase() !== 'no card required';
+    document.getElementById('ub-method').value = hasCard ? cleanMethod : '';
+    document.getElementById('ub-card-display').textContent = hasCard ? cleanMethod : 'No card on file';
+    document.getElementById('ub-card-toggle-btn').textContent = hasCard ? 'Replace Card on File' : '+ Add New Card on File';
+    document.getElementById('ub-card-inputs').classList.add('hidden');
+    document.getElementById('ub-card-action').value = '';
+    document.getElementById('ub-card-last4').value = '';
+
     document.getElementById('ub-notes').value = notes || '';
+    document.getElementById('ub-record-pay').checked = false;
+    toggleFreePlanFields();
     document.getElementById('user-billing-modal').classList.remove('hidden');
   }
 
@@ -784,8 +858,47 @@
     document.getElementById('admin-contract-modal').classList.remove('hidden');
   }
 
+  function _setPaymentModalLocked(locked) {
+    const fieldIds = ['ap-email', 'ap-invoice', 'ap-amount', 'ap-status', 'ap-plan', 'ap-date', 'ap-period', 'ap-notes'];
+    fieldIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.tagName === 'SELECT') {
+        el.classList.toggle('pointer-events-none', locked);
+      } else {
+        el.readOnly = locked;
+      }
+      el.classList.toggle('bg-slate-100', locked);
+      el.classList.toggle('dark:bg-slate-800/70', locked);
+      el.classList.toggle('opacity-80', locked);
+      el.classList.toggle('cursor-not-allowed', locked);
+    });
+  }
+
+  function openLockedPayModal(prefill) {
+    const now = new Date();
+    const end = new Date(now.getTime() + 30 * 86400000);
+    const ymd = now.toISOString().slice(0, 10);
+    const fmt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const inv = 'INV-' + ymd.replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
+    openPaymentModal({
+      user_email: prefill.user_email || '',
+      invoice_number: inv,
+      amount_usd: prefill.amount_usd !== undefined ? Number(prefill.amount_usd).toFixed(2) : '49.00',
+      payment_status: 'paid',
+      plan_tier: 'pro',
+      payment_method: prefill.payment_method || 'Card on file',
+      paid_at: ymd,
+      billing_period: fmt(now) + ' – ' + fmt(end),
+      notes: 'Pro Plan credit card payment'
+    });
+    document.getElementById('ap-modal-title').textContent = 'Confirm User Payment';
+    _setPaymentModalLocked(true);
+  }
+
   function openPaymentModal(prefill) {
     const p = prefill || {};
+    _setPaymentModalLocked(false);
     document.getElementById('ap-modal-title').textContent = p.payment_id ? ('Edit Payment ' + (p.invoice_number || '')) : 'Record User Payment';
     document.getElementById('ap-id').value = p.payment_id || '';
     document.getElementById('ap-email').value = p.user_email || '';

@@ -248,7 +248,7 @@
           <div>
             <span class="text-slate-500 dark:text-slate-400 block">Payment Method</span>
             <span class="font-semibold text-slate-800 dark:text-slate-200">
-              {{ u_bill.payment_method_summary or ('Card on file' if is_pro else 'No card required') }}
+              {{ u_bill.payment_method_summary or 'No card on file' }}
             </span>
           </div>
           <div class="flex flex-wrap sm:justify-end items-center gap-2">
