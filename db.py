@@ -5256,6 +5256,7 @@ def ensure_billing_and_admin_tables() -> None:
             up_stripe_cols = {
                 "stripe_customer_id": "VARCHAR(128) NULL",
                 "stripe_subscription_id": "VARCHAR(128) NULL",
+                "stripe_payment_method_id": "VARCHAR(128) NULL",
             }
             for col_name, col_ddl in up_stripe_cols.items():
                 if col_name not in up_cols:
@@ -6111,10 +6112,19 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
         notes = (updates.get("billing_notes") or "").strip() or None
 
         card_action = (updates.get("card_action") or "").strip().lower()
-        card_brand = (updates.get("card_brand") or "Visa").strip()
-        card_last4 = "".join(ch for ch in str(updates.get("card_last4") or "") if ch.isdigit())[-4:]
-        if card_action in ("add", "replace"):
-            pay_method = f"Card on file ({card_brand} •••• {card_last4})" if card_last4 else "Card on file"
+        stripe_pm_id = (updates.get("stripe_payment_method_id") or "").strip()
+        stripe_si_id = (updates.get("stripe_setup_intent_id") or "").strip()
+        if card_action in ("add", "replace") and (stripe_pm_id or stripe_si_id):
+            from stripe_service import finalize_validated_card_on_file
+            card_res = finalize_validated_card_on_file(
+                user_email=clean_email,
+                setup_intent_id=stripe_si_id or None,
+                payment_method_id=stripe_pm_id or None,
+            )
+            if not card_res.get("ok"):
+                logger.warning(f"Card validation failed for {clean_email}: {card_res.get('error')}")
+                return False
+            pay_method = card_res.get("summary") or "Card on file"
         else:
             pay_method = (updates.get("payment_method_summary") or "").strip() or None
 
@@ -6677,7 +6687,7 @@ def admin_delete_payment(payment_id: int) -> bool:
 
 
 def get_user_stripe_info(user_email: str) -> Dict[str, Any]:
-    """Return Stripe customer/subscription IDs and current billing settings for a user."""
+    """Return Stripe customer/subscription/payment_method IDs and current billing settings for a user."""
     ensure_billing_and_admin_tables()
     clean_email = (user_email or "").strip().lower()
     if not clean_email:
@@ -6686,7 +6696,7 @@ def get_user_stripe_info(user_email: str) -> Dict[str, Any]:
         with engine.connect() as conn:
             row = conn.execute(text("""
                 SELECT email, full_name, plan_tier, billing_cycle, custom_monthly_price,
-                       billing_status, stripe_customer_id, stripe_subscription_id
+                       billing_status, stripe_customer_id, stripe_subscription_id, stripe_payment_method_id
                 FROM user_profiles
                 WHERE LOWER(TRIM(email)) = :email
                 LIMIT 1
@@ -6701,37 +6711,32 @@ def save_user_stripe_ids(
     user_email: str,
     stripe_customer_id: Optional[str] = None,
     stripe_subscription_id: Optional[str] = None,
+    stripe_payment_method_id: Optional[str] = None,
 ) -> bool:
-    """Persist Stripe customer and/or subscription ID onto user_profiles."""
+    """Persist Stripe customer, subscription, and/or payment method ID onto user_profiles."""
     clean_email = (user_email or "").strip().lower()
     if not clean_email or "@" not in clean_email:
         return False
     ensure_billing_and_admin_tables()
     _ensure_user_profile_row(clean_email)
     try:
+        sets = ["updated_at = CURRENT_TIMESTAMP"]
+        params: Dict[str, Any] = {"email": clean_email}
+        if stripe_customer_id is not None:
+            sets.append("stripe_customer_id = NULLIF(:cid, '')")
+            params["cid"] = stripe_customer_id
+        if stripe_subscription_id is not None:
+            sets.append("stripe_subscription_id = NULLIF(:sid, '')")
+            params["sid"] = stripe_subscription_id
+        if stripe_payment_method_id is not None:
+            sets.append("stripe_payment_method_id = NULLIF(:pmid, '')")
+            params["pmid"] = stripe_payment_method_id
         with engine.begin() as conn:
-            if stripe_customer_id is not None and stripe_subscription_id is not None:
-                conn.execute(text("""
-                    UPDATE user_profiles
-                    SET stripe_customer_id = NULLIF(:cid, ''),
-                        stripe_subscription_id = NULLIF(:sid, ''),
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE LOWER(TRIM(email)) = :email
-                """), {"email": clean_email, "cid": stripe_customer_id, "sid": stripe_subscription_id})
-            elif stripe_customer_id is not None:
-                conn.execute(text("""
-                    UPDATE user_profiles
-                    SET stripe_customer_id = NULLIF(:cid, ''),
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE LOWER(TRIM(email)) = :email
-                """), {"email": clean_email, "cid": stripe_customer_id})
-            elif stripe_subscription_id is not None:
-                conn.execute(text("""
-                    UPDATE user_profiles
-                    SET stripe_subscription_id = NULLIF(:sid, ''),
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE LOWER(TRIM(email)) = :email
-                """), {"email": clean_email, "sid": stripe_subscription_id})
+            conn.execute(text(f"""
+                UPDATE user_profiles
+                SET {', '.join(sets)}
+                WHERE LOWER(TRIM(email)) = :email
+            """), params)
         return True
     except Exception as e:
         logger.error(f"Error saving Stripe IDs for {clean_email}: {e}")

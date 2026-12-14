@@ -120,6 +120,7 @@ from stripe_service import (
     create_customer_portal_session,
     cancel_user_stripe_subscription,
     process_stripe_webhook,
+    create_card_setup_intent,
 )
 
 app = Flask(__name__)
@@ -134,6 +135,7 @@ def inject_plan_defaults():
     stripe_ctx = {
         "stripe_enabled": is_stripe_configured(),
         "stripe_test_mode": is_stripe_test_mode(),
+        "stripe_publishable_key": (os.environ.get("STRIPE_PUBLISHABLE_KEY") or "").strip(),
     }
     if user_email:
         try:
@@ -3089,6 +3091,20 @@ def admin_update_user_billing_action():
     else:
         flash(f"Could not update billing terms for '{target_email}'.", "error")
     return redirect(url_for("admin_universal_view", tab="users"))
+
+
+@app.route("/api/admin/stripe/setup-intent", methods=["POST"])
+def api_admin_stripe_setup_intent():
+    """Superuser API: create a Stripe SetupIntent to validate full credit card details via Stripe Elements."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    data = request.get_json(silent=True) or {}
+    target_email = (data.get("email") or "").strip().lower()
+    full_name = (data.get("full_name") or "").strip()
+    res = create_card_setup_intent(target_email, full_name=full_name)
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/admin/workspaces/<workspace_id>/update-billing", methods=["POST"])

@@ -323,3 +323,97 @@ def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, 
             set_user_plan(user_email, "free", record_payment=False)
 
     return 200, {"received": True, "type": etype}
+
+
+def create_card_setup_intent(user_email: str, full_name: str = "") -> Dict[str, Any]:
+    """
+    Create a Stripe SetupIntent for validating & saving a credit card on file via Stripe Elements.
+    """
+    if not is_stripe_configured():
+        return {"ok": False, "error": "Stripe is not configured on this server."}
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return {"ok": False, "error": "User email is required."}
+
+    _init_stripe()
+    customer_id = get_or_create_stripe_customer(clean_email, full_name=full_name)
+    if not customer_id:
+        return {"ok": False, "error": "Could not create or retrieve Stripe customer."}
+
+    try:
+        si = stripe.SetupIntent.create(
+            customer=customer_id,
+            payment_method_types=["card"],
+            usage="off_session",
+            metadata={"user_email": clean_email},
+        )
+        return {"ok": True, "client_secret": si.client_secret, "setup_intent_id": si.id, "customer_id": customer_id}
+    except Exception as e:
+        logger.error(f"Stripe SetupIntent creation failed for {clean_email}: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+def finalize_validated_card_on_file(
+    user_email: str,
+    setup_intent_id: Optional[str] = None,
+    payment_method_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Verify with Stripe API that SetupIntent succeeded, attach PaymentMethod as customer default,
+    and return formatted card summary (e.g. 'Card on file (Visa •••• 4242, exp 12/28)').
+    """
+    from db import get_user_stripe_info, save_user_stripe_ids
+
+    if not is_stripe_configured():
+        return {"ok": False, "error": "Stripe is not configured."}
+
+    clean_email = (user_email or "").strip().lower()
+    _init_stripe()
+    try:
+        pm_id = payment_method_id
+        customer_id = (get_user_stripe_info(clean_email) or {}).get("stripe_customer_id")
+        if setup_intent_id:
+            si = stripe.SetupIntent.retrieve(setup_intent_id, expand=["payment_method"])
+            if si.status != "succeeded":
+                return {"ok": False, "error": f"Stripe card validation did not succeed (status={si.status})."}
+            if si.customer:
+                customer_id = si.customer if isinstance(si.customer, str) else si.customer.id
+            if si.payment_method:
+                pm_obj = si.payment_method
+                pm_id = pm_obj if isinstance(pm_obj, str) else pm_obj.id
+            else:
+                pm_obj = None
+        else:
+            pm_obj = None
+
+        if not pm_id:
+            return {"ok": False, "error": "Missing Stripe payment method ID."}
+
+        if not pm_obj or isinstance(pm_obj, str):
+            pm_obj = stripe.PaymentMethod.retrieve(pm_id)
+
+        if customer_id:
+            try:
+                if not getattr(pm_obj, "customer", None):
+                    stripe.PaymentMethod.attach(pm_id, customer=customer_id)
+                stripe.Customer.modify(customer_id, invoice_settings={"default_payment_method": pm_id})
+            except Exception as att_err:
+                logger.warning(f"Stripe default payment method attach notice: {att_err}")
+
+        save_user_stripe_ids(clean_email, stripe_customer_id=customer_id, stripe_payment_method_id=pm_id)
+
+        card = getattr(pm_obj, "card", None)
+        if card:
+            brand = str(getattr(card, "brand", "Card") or "Card").title()
+            last4 = str(getattr(card, "last4", "") or "")
+            exp_m = int(getattr(card, "exp_month", 0) or 0)
+            exp_y = int(getattr(card, "exp_year", 0) or 0)
+            summary = f"Card on file ({brand} •••• {last4}, exp {exp_m:02d}/{exp_y % 100:02d})" if last4 else "Card on file"
+        else:
+            summary = "Card on file"
+
+        return {"ok": True, "summary": summary, "payment_method_id": pm_id, "customer_id": customer_id}
+    except Exception as e:
+        logger.error(f"Stripe card verification error for {clean_email}: {e}")
+        return {"ok": False, "error": str(e)}

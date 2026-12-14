@@ -500,20 +500,18 @@
           </button>
         </div>
 
-        <div id="ub-card-inputs" class="hidden pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div id="ub-card-inputs" class="hidden pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3">
+          <input type="hidden" name="stripe_setup_intent_id" id="ub-stripe-setup-intent-id" value="" />
+          <input type="hidden" name="stripe_payment_method_id" id="ub-stripe-pm-id" value="" />
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Card Network</label>
-            <select name="card_brand" id="ub-card-brand" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
-              <option value="Visa">Visa</option>
-              <option value="Mastercard">Mastercard</option>
-              <option value="Amex">American Express</option>
-              <option value="Discover">Discover</option>
-            </select>
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Cardholder Name *</label>
+            <input type="text" id="ub-card-name" placeholder="Full name on card" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
           </div>
           <div>
-            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Last 4 Digits</label>
-            <input type="text" name="card_last4" id="ub-card-last4" maxlength="4" pattern="[0-9]{4}" placeholder="4242" class="w-full px-3 py-2 rounded-xl font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+            <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Card Details (Number, Expiry MM/YY, CVC, ZIP) &middot; Validated by Stripe</label>
+            <div id="ub-stripe-card-element" class="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700"></div>
           </div>
+          <div id="ub-card-error" class="hidden text-[11px] font-semibold text-rose-600 dark:text-rose-400"></div>
         </div>
       </div>
 
@@ -529,7 +527,7 @@
 
       <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
         <button type="button" onclick="document.getElementById('user-billing-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
-        <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm">Save User Billing Terms</button>
+        <button type="submit" id="ub-submit-btn" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm">Save User Billing Terms</button>
       </div>
     </form>
   </div>
@@ -715,8 +713,43 @@
   </div>
 </div>
 
+{% if stripe_publishable_key %}
+<script src="https://js.stripe.com/v3/"></script>
+{% endif %}
 <script>
   const ADMIN_TABS = ['users', 'contracts', 'payments', 'inquiries'];
+  const STRIPE_PK = {{ (stripe_publishable_key or '')|tojson }};
+  let stripeClient = null;
+  let stripeCardElement = null;
+  let stripeCardValidated = false;
+
+  function ensureStripeCardElement() {
+    if (!STRIPE_PK || typeof Stripe !== 'function') return;
+    if (!stripeClient) stripeClient = Stripe(STRIPE_PK);
+    if (!stripeCardElement) {
+      const elements = stripeClient.elements();
+      stripeCardElement = elements.create('card', {
+        style: {
+          base: {
+            fontSize: '13px',
+            color: '#0f172a',
+            '::placeholder': { color: '#94a3b8' }
+          }
+        }
+      });
+      stripeCardElement.mount('#ub-stripe-card-element');
+      stripeCardElement.on('change', function(event) {
+        const errBox = document.getElementById('ub-card-error');
+        if (event.error) {
+          errBox.textContent = event.error.message;
+          errBox.classList.remove('hidden');
+        } else {
+          errBox.textContent = '';
+          errBox.classList.add('hidden');
+        }
+      });
+    }
+  }
 
   function switchAdminTab(tab) {
     ADMIN_TABS.forEach(t => {
@@ -767,7 +800,7 @@
 
   function toggleFreePlanFields() {
     const isFree = (document.getElementById('ub-plan').value || 'free').toLowerCase() === 'free';
-    const ids = ['ub-price', 'ub-cycle', 'ub-status', 'ub-next-date', 'ub-notes', 'ub-record-pay', 'ub-card-toggle-btn', 'ub-card-brand', 'ub-card-last4'];
+    const ids = ['ub-price', 'ub-cycle', 'ub-status', 'ub-next-date', 'ub-notes', 'ub-record-pay', 'ub-card-toggle-btn', 'ub-card-name'];
     ids.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -792,6 +825,11 @@
     const willShow = box.classList.contains('hidden');
     box.classList.toggle('hidden', !willShow);
     act.value = willShow ? (hasCard ? 'replace' : 'add') : '';
+    stripeCardValidated = false;
+    document.getElementById('ub-card-error').classList.add('hidden');
+    if (willShow) {
+      ensureStripeCardElement();
+    }
   }
 
   function openUserBillingModal(email, fullName, companyName, plan, cycle, customPrice, status, nextDate, method, notes) {
@@ -812,13 +850,80 @@
     document.getElementById('ub-card-toggle-btn').textContent = hasCard ? 'Replace Card on File' : '+ Add New Card on File';
     document.getElementById('ub-card-inputs').classList.add('hidden');
     document.getElementById('ub-card-action').value = '';
-    document.getElementById('ub-card-last4').value = '';
+    document.getElementById('ub-card-name').value = fullName || '';
+    document.getElementById('ub-stripe-setup-intent-id').value = '';
+    document.getElementById('ub-stripe-pm-id').value = '';
+    document.getElementById('ub-card-error').classList.add('hidden');
+    stripeCardValidated = false;
 
     document.getElementById('ub-notes').value = notes || '';
     document.getElementById('ub-record-pay').checked = false;
     toggleFreePlanFields();
     document.getElementById('user-billing-modal').classList.remove('hidden');
   }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    const ubForm = document.getElementById('user-billing-form');
+    if (ubForm) {
+      ubForm.addEventListener('submit', async function(e) {
+        const isFree = (document.getElementById('ub-plan').value || 'free').toLowerCase() === 'free';
+        const cardAction = (document.getElementById('ub-card-action').value || '').trim();
+        if (isFree || !cardAction || stripeCardValidated) {
+          return;
+        }
+        e.preventDefault();
+        const errBox = document.getElementById('ub-card-error');
+        const submitBtn = document.getElementById('ub-submit-btn');
+        const cardName = (document.getElementById('ub-card-name').value || '').trim();
+        const userEmail = (document.getElementById('ub-email').value || '').trim();
+
+        if (!cardName) {
+          errBox.textContent = 'Please enter the cardholder full name.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (!stripeClient || !stripeCardElement) {
+          errBox.textContent = 'Stripe card validator is not loaded. Refresh and try again.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        errBox.classList.add('hidden');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Validating Card with Stripe...';
+
+        try {
+          const resp = await fetch('/api/admin/stripe/setup-intent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: userEmail, full_name: cardName })
+          });
+          const siData = await resp.json();
+          if (!resp.ok || !siData.ok || !siData.client_secret) {
+            throw new Error(siData.error || 'Failed to initialize Stripe card validation.');
+          }
+          const result = await stripeClient.confirmCardSetup(siData.client_secret, {
+            payment_method: {
+              card: stripeCardElement,
+              billing_details: { name: cardName, email: userEmail }
+            }
+          });
+          if (result.error) {
+            throw new Error(result.error.message || 'Credit card validation failed.');
+          }
+          document.getElementById('ub-stripe-setup-intent-id').value = result.setupIntent.id;
+          document.getElementById('ub-stripe-pm-id').value = result.setupIntent.payment_method;
+          stripeCardValidated = true;
+          ubForm.submit();
+        } catch (err) {
+          errBox.textContent = err.message || 'Invalid credit card.';
+          errBox.classList.remove('hidden');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Save User Billing Terms';
+        }
+      });
+    }
+  });
 
   function openEditContractModal(id, vendor, title, category, status, exp, notice, deadline, months, spend, currency, esc, how) {
     document.getElementById('ac-modal-title').textContent = 'Edit Contract #' + id;
