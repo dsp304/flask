@@ -5398,6 +5398,49 @@ def ensure_billing_and_admin_tables() -> None:
                           AND (LOWER(COALESCE(plan_tier, 'free')) <> 'pro' OR custom_monthly_price IS NULL)
                     """), {"em": em, "amt": amt, "pm": pm})
 
+            # Backfill payment for any Pro user_profiles row that has 0 payment rows
+            try:
+                with engine.begin() as conn:
+                    pro_u_rows = conn.execute(text("""
+                        SELECT up.email, up.custom_monthly_price, up.payment_method_summary
+                        FROM user_profiles up
+                        WHERE LOWER(COALESCE(up.plan_tier, 'free')) = 'pro'
+                          AND LOWER(COALESCE(up.billing_status, 'active')) IN ('active', 'trialing')
+                          AND LOWER(TRIM(up.email)) <> 'admin@termpatrol.com'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM billing_payments bp
+                              WHERE LOWER(TRIM(COALESCE(bp.user_email, ''))) = LOWER(TRIM(up.email))
+                          )
+                    """)).mappings().all()
+                    for pu in pro_u_rows:
+                        uem = (pu.get("email") or "").strip().lower()
+                        if not uem:
+                            continue
+                        u_amt = float(pu["custom_monthly_price"]) if pu.get("custom_monthly_price") is not None else 49.00
+                        today_d = date.today()
+                        end_d = today_d + timedelta(days=30)
+                        inv_num = f"INV-{today_d.strftime('%Y%m%d')}-{abs(hash(uem)) % 9000 + 1000}"
+                        period_lbl = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+                        ws_id_u = _resolve_workspace_for_user_email("", uem) or ""
+                        conn.execute(text("""
+                            INSERT INTO billing_payments (
+                                workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                                amount_usd, currency, payment_status, payment_method, notes
+                            ) VALUES (
+                                :ws_id, :email, :inv, 'pro', :period,
+                                :amt, 'USD', 'paid', :pm, 'Pro Plan subscription'
+                            )
+                        """), {
+                            "ws_id": ws_id_u,
+                            "email": uem,
+                            "inv": inv_num,
+                            "period": period_lbl,
+                            "amt": u_amt,
+                            "pm": (pu.get("payment_method_summary") or "Card on file")[:128],
+                        })
+            except Exception as pu_err:
+                logger.info(f"Pro user payment backfill notice: {pu_err}")
+
             # Propagate user-level Pro plan & custom rate down to all user's non-sample workspaces
             with engine.begin() as conn:
                 conn.execute(text("""
@@ -6021,6 +6064,16 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
             custom_price = None
 
     try:
+        with engine.connect() as conn:
+            prev_row = conn.execute(text("""
+                SELECT plan_tier, custom_monthly_price
+                FROM user_profiles
+                WHERE LOWER(TRIM(email)) = :email
+                LIMIT 1
+            """), {"email": clean_email}).mappings().first()
+        prev_plan = str((prev_row or {}).get("plan_tier") or "free").lower()
+        prev_price = float(prev_row["custom_monthly_price"]) if (prev_row and prev_row.get("custom_monthly_price") is not None) else None
+
         with engine.begin() as conn:
             conn.execute(text("""
                 UPDATE user_profiles
@@ -6058,6 +6111,31 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
             pay_method=pay_method,
             notes=notes,
         )
+
+        # If admin switched user to active Pro or changed their Pro rate (or checked record_payment),
+        # record a matching entry in billing_payments so it appears immediately in the Payments tab.
+        wants_payment = str(updates.get("record_payment") or "").lower() in ("1", "true", "on", "yes")
+        became_pro_or_rate_changed = (
+            clean_plan == "pro"
+            and clean_status in ("active", "trialing")
+            and (prev_plan != "pro" or (custom_price is not None and custom_price != prev_price))
+        )
+        if wants_payment or became_pro_or_rate_changed:
+            amt = custom_price if custom_price is not None else 49.00
+            today_d = date.today()
+            end_d = today_d + timedelta(days=30)
+            period_label = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+            ws_id_u = _resolve_workspace_for_user_email("", clean_email) or ""
+            record_billing_payment(
+                workspace_id=ws_id_u,
+                user_email=clean_email,
+                plan_tier="pro",
+                billing_period=period_label,
+                amount_usd=amt,
+                payment_status="paid",
+                payment_method=pay_method or "Card on file",
+                notes=notes or "Pro Plan subscription update via Admin Console",
+            )
         return True
     except Exception as e:
         logger.error(f"Error in admin_update_user_billing for {clean_email}: {e}")

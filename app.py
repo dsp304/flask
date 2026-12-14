@@ -1190,8 +1190,8 @@ def user_profile():
         return redirect(url_for("auth_login"))
 
     is_setup = request.args.get("setup") == "1" or request.form.get("is_setup") == "1"
-    active_tab = "billing" if (request.args.get("tab") or "").strip().lower() == "billing" else "profile"
     is_super = is_superuser_email(user_email)
+    active_tab = "profile" if is_super else ("billing" if (request.args.get("tab") or "").strip().lower() == "billing" else "profile")
     vertical_id = (request.args.get("vertical") or request.form.get("vertical") or "general_b2b").strip()
     if vertical_id not in VERTICAL_CONFIGS:
         vertical_id = "general_b2b"

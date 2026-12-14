@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if is_setup %}Complete Your Profile · TermPatrol{% else %}Account & Billing · TermPatrol{% endif %}{% endblock %}
+{% block title %}{% if is_setup %}Complete Your Profile · TermPatrol{% elif is_superuser %}Admin Profile · TermPatrol{% else %}Account & Billing · TermPatrol{% endif %}{% endblock %}
 
 {% block content %}
 {% set cur_tab = active_tab or 'profile' %}
@@ -23,15 +23,15 @@
     </p>
     {% else %}
     <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-      Account &amp; Billing
+      {% if is_superuser %}Admin Profile{% else %}Account &amp; Billing{% endif %}
     </h1>
     <p class="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-      Manage your user profile, active subscription plans, and payment history.
+      {% if is_superuser %}Manage your administrator profile details.{% else %}Manage your user profile, active subscription plans, and payment history.{% endif %}
     </p>
     {% endif %}
   </div>
 
-  {% if not is_setup %}
+  {% if not is_setup and not is_superuser %}
   <!-- ===================================================================== -->
   <!-- PROFILE NAVIGATION TABS: USER PROFILE | BILLING                       -->
   <!-- ===================================================================== -->
@@ -178,7 +178,7 @@
     </form>
   </div>
 
-  {% if not is_setup %}
+  {% if not is_setup and not is_superuser %}
   <!-- ===================================================================== -->
   <!-- TAB 2: BILLING (USER-LEVEL PLAN, RECURRING RATE & PAST PAYMENTS)      -->
   <!-- ===================================================================== -->
