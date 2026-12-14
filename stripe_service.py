@@ -321,8 +321,191 @@ def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, 
         if user_email:
             save_user_stripe_ids(user_email, stripe_subscription_id="")
             set_user_plan(user_email, "free", record_payment=False)
+    elif etype in ("payment_method.detached", "payment_method.attached", "customer.updated"):
+        cid = obj.get("customer") if etype != "customer.updated" else obj.get("id")
+        if not cid and etype == "payment_method.detached":
+            prev_attrs = (event.get("data") or {}).get("previous_attributes") or {}
+            cid = prev_attrs.get("customer")
+        if cid:
+            user_email = (get_user_by_stripe_customer_id(cid) or "").strip().lower()
+            if user_email:
+                sync_user_card_from_stripe(user_email)
 
     return 200, {"received": True, "type": etype}
+
+
+def _format_card_summary(card_obj: Any) -> str:
+    """Format a Stripe Card object into 'Card on file (Brand •••• Last4, exp MM/YY)'."""
+    if not card_obj:
+        return "Card on file"
+    brand = str(getattr(card_obj, "brand", "Card") or "Card").title()
+    last4 = str(getattr(card_obj, "last4", "") or "")
+    exp_m = int(getattr(card_obj, "exp_month", 0) or 0)
+    exp_y = int(getattr(card_obj, "exp_year", 0) or 0)
+    if last4 and exp_m and exp_y:
+        return f"Card on file ({brand} •••• {last4}, exp {exp_m:02d}/{exp_y % 100:02d})"
+    if last4:
+        return f"Card on file ({brand} •••• {last4})"
+    return "Card on file"
+
+
+def sync_user_card_from_stripe(user_email: str) -> Dict[str, Any]:
+    """
+    Query Stripe for the user's current default / attached credit card.
+    If all cards were removed in Stripe Customer Portal, clears local payment_method_summary
+    and stripe_payment_method_id so the UI shows 'No card on file'.
+    """
+    from db import get_user_stripe_info, save_user_stripe_ids, update_user_payment_method_summary
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email or not is_stripe_configured():
+        return {"synced": False}
+
+    info = get_user_stripe_info(clean_email) or {}
+    cid = (info.get("stripe_customer_id") or "").strip()
+    if not cid:
+        return {"synced": False, "has_card": False}
+
+    _init_stripe()
+    try:
+        cust = stripe.Customer.retrieve(cid)
+        if getattr(cust, "deleted", False):
+            save_user_stripe_ids(clean_email, stripe_customer_id="", stripe_payment_method_id="")
+            update_user_payment_method_summary(clean_email, None)
+            return {"synced": True, "has_card": False}
+
+        inv_set = getattr(cust, "invoice_settings", None)
+        default_pm = getattr(inv_set, "default_payment_method", None) if inv_set else None
+        pm_id = default_pm if isinstance(default_pm, str) else getattr(default_pm, "id", None)
+
+        pm_obj = None
+        if pm_id:
+            try:
+                pm_obj = stripe.PaymentMethod.retrieve(pm_id)
+                if getattr(pm_obj, "customer", None) != cid:
+                    pm_id = None
+                    pm_obj = None
+            except Exception:
+                pm_id = None
+                pm_obj = None
+
+        if not pm_id:
+            pms = stripe.PaymentMethod.list(customer=cid, type="card", limit=5)
+            if pms and pms.data:
+                pm_obj = pms.data[0]
+                pm_id = pm_obj.id
+
+        if pm_id and pm_obj:
+            summary = _format_card_summary(getattr(pm_obj, "card", None))
+            save_user_stripe_ids(clean_email, stripe_payment_method_id=pm_id)
+            update_user_payment_method_summary(clean_email, summary)
+            return {"synced": True, "has_card": True, "payment_method_id": pm_id, "summary": summary}
+        else:
+            save_user_stripe_ids(clean_email, stripe_payment_method_id="")
+            update_user_payment_method_summary(clean_email, None)
+            return {"synced": True, "has_card": False}
+    except Exception as e:
+        logger.warning(f"Stripe card sync notice for {clean_email}: {e}")
+        return {"synced": False, "error": str(e)}
+
+
+def _get_or_create_pro_product_id() -> str:
+    """Find or create the TermPatrol Pro Plan Stripe Product."""
+    _init_stripe()
+    try:
+        prods = stripe.Product.list(active=True, limit=20)
+        for p in (prods.data or []):
+            if (p.metadata or {}).get("app") == "termpatrol_pro" or "TermPatrol Pro" in (p.name or ""):
+                return p.id
+    except Exception:
+        pass
+    prod = stripe.Product.create(
+        name="TermPatrol Pro Plan",
+        description="Unlimited vendor contracts, certified mail cancellation instructions, and automated renewal alerts.",
+        metadata={"app": "termpatrol_pro"},
+    )
+    return prod.id
+
+
+def upgrade_with_saved_stripe_card(
+    user_email: str,
+    price_usd: Optional[float] = None,
+    billing_cycle: str = "monthly",
+) -> Dict[str, Any]:
+    """
+    Upgrade a user to Pro immediately using their default saved Stripe card on file
+    without prompting them to re-enter credit card details.
+    """
+    from db import get_user_stripe_info, save_user_stripe_ids, record_stripe_payment_idempotent
+
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email or not is_stripe_configured():
+        return {"ok": False, "error": "Stripe is not configured."}
+
+    sync_res = sync_user_card_from_stripe(clean_email)
+    if not sync_res.get("has_card"):
+        return {"ok": False, "no_card": True, "error": "No default credit card on file in Stripe."}
+
+    info = get_user_stripe_info(clean_email) or {}
+    cid = (info.get("stripe_customer_id") or "").strip()
+    pm_id = sync_res.get("payment_method_id") or (info.get("stripe_payment_method_id") or "").strip()
+    if not cid or not pm_id:
+        return {"ok": False, "no_card": True, "error": "Missing Stripe customer or payment method."}
+
+    _init_stripe()
+    amount_usd = float(price_usd) if price_usd is not None and float(price_usd) > 0 else 49.00
+    unit_amount_cents = int(round(amount_usd * 100))
+    interval = "year" if str(billing_cycle or "").lower() == "annual" else "month"
+
+    try:
+        stripe.Customer.modify(cid, invoice_settings={"default_payment_method": pm_id})
+        env_price_id = (os.environ.get("STRIPE_PRO_PRICE_ID") or "").strip()
+        if env_price_id and abs(amount_usd - 49.00) < 0.01 and interval == "month":
+            items = [{"price": env_price_id, "quantity": 1}]
+        else:
+            prod_id = _get_or_create_pro_product_id()
+            items = [{
+                "price_data": {
+                    "currency": "usd",
+                    "unit_amount": unit_amount_cents,
+                    "recurring": {"interval": interval},
+                    "product": prod_id,
+                },
+                "quantity": 1,
+            }]
+
+        sub = stripe.Subscription.create(
+            customer=cid,
+            items=items,
+            default_payment_method=pm_id,
+            payment_behavior="error_if_incomplete",
+            expand=["latest_invoice.payment_intent"],
+            metadata={"user_email": clean_email, "plan_tier": "pro"},
+        )
+        save_user_stripe_ids(clean_email, stripe_customer_id=cid, stripe_subscription_id=sub.id)
+
+        inv_obj = getattr(sub, "latest_invoice", None)
+        inv_id = inv_obj if isinstance(inv_obj, str) else getattr(inv_obj, "id", None)
+        inv_num = getattr(inv_obj, "number", None) if inv_obj and not isinstance(inv_obj, str) else None
+        pi_obj = getattr(inv_obj, "payment_intent", None) if inv_obj and not isinstance(inv_obj, str) else None
+        pi_id = pi_obj if isinstance(pi_obj, str) else getattr(pi_obj, "id", None)
+
+        card_summary = sync_res.get("summary") or "Card on file"
+        record_stripe_payment_idempotent(
+            user_email=clean_email,
+            amount_usd=amount_usd,
+            plan_tier="pro",
+            payment_status="paid",
+            payment_method=card_summary,
+            invoice_number=inv_num,
+            stripe_invoice_id=inv_id,
+            stripe_payment_intent_id=pi_id,
+            notes="Stripe Pro subscription (default card on file)",
+        )
+        return {"ok": True, "amount_usd": amount_usd, "subscription_id": sub.id, "card_summary": card_summary}
+    except Exception as e:
+        logger.error(f"Stripe saved-card upgrade failed for {clean_email}: {e}")
+        return {"ok": False, "error": str(e)}
 
 
 def create_card_setup_intent(user_email: str, full_name: str = "") -> Dict[str, Any]:

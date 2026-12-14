@@ -121,6 +121,8 @@ from stripe_service import (
     cancel_user_stripe_subscription,
     process_stripe_webhook,
     create_card_setup_intent,
+    sync_user_card_from_stripe,
+    upgrade_with_saved_stripe_card,
 )
 
 app = Flask(__name__)
@@ -1269,6 +1271,8 @@ def user_profile():
         return redirect(url_for("user_profile", tab="profile"))
 
     profile = get_user_profile(user_email) or {"email": user_email}
+    if (not is_setup) and (not is_super) and active_tab == "billing" and is_stripe_configured():
+        sync_user_card_from_stripe(user_email)
     return render_template(
         "profile.html",
         active_nav="profile",
@@ -2155,13 +2159,33 @@ def edit_workspace_settings(workspace_id: str):
     return redirect(url_for("dashboard", workspace_id=workspace_id))
 
 
-def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str] = None):
-    """Redirect signed-in user to Stripe Checkout (or fallback when Stripe keys aren't set)."""
+def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str] = None, force_new_card: bool = False):
+    """
+    Upgrade signed-in user via Stripe:
+    - If they already have a default credit card on Stripe and did not request a new card,
+      subscribe immediately using their saved card without re-entering card details.
+    - Otherwise, redirect to Stripe Checkout so they can enter/change their card details.
+    """
     s_info = get_user_stripe_info(user_email)
     custom_p = s_info.get("custom_monthly_price")
     price_usd = float(custom_p) if custom_p is not None and float(custom_p) > 0 else 49.00
     cycle = s_info.get("billing_cycle") or "monthly"
     full_name = session.get("user_name") or s_info.get("full_name") or user_email.split("@")[0]
+
+    if not force_new_card:
+        saved_res = upgrade_with_saved_stripe_card(
+            user_email=user_email,
+            price_usd=price_usd,
+            billing_cycle=cycle,
+        )
+        if saved_res.get("ok"):
+            card_lbl = saved_res.get("card_summary") or "Card on file"
+            flash(f"🎉 Payment confirmed (${price_usd:.2f}) using your {card_lbl}! Your account is now on the Pro Plan.", "success")
+            if workspace_id:
+                return redirect(url_for("dashboard", workspace_id=workspace_id))
+            return redirect(url_for("user_profile", tab="billing"))
+        if not saved_res.get("no_card") and saved_res.get("error"):
+            flash(f"Saved card could not be charged ({saved_res['error']}). Please enter a valid card via Stripe Checkout.", "warning")
 
     base_success = url_for("stripe_checkout_success", _external=True)
     if workspace_id:
@@ -2187,14 +2211,15 @@ def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str]
 
 @app.route("/billing/upgrade", methods=["POST"])
 def upgrade_user_tier():
-    """Upgrade the signed-in user to Pro Plan (via Stripe Checkout when configured)."""
+    """Upgrade the signed-in user to Pro Plan (via saved Stripe card or Stripe Checkout)."""
     user_email = session.get("user_email")
     if not user_email:
         flash("Please sign in to manage your billing plan.", "info")
         return redirect(url_for("auth_login"))
 
     if is_stripe_configured():
-        return _start_stripe_checkout_for_user(user_email)
+        force_new = (request.form.get("use_new_card") == "1" or request.args.get("new_card") == "1")
+        return _start_stripe_checkout_for_user(user_email, force_new_card=force_new)
 
     if set_user_plan(user_email, "pro"):
         flash("🎉 Successfully upgraded to Pro Plan! You now have unlimited contracts and full monitoring across your account.", "success")
@@ -2291,7 +2316,8 @@ def upgrade_workspace_tier(workspace_id: str):
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
     if is_stripe_configured():
-        return _start_stripe_checkout_for_user(user_email, workspace_id=workspace_id)
+        force_new = (request.form.get("use_new_card") == "1" or request.args.get("new_card") == "1")
+        return _start_stripe_checkout_for_user(user_email, workspace_id=workspace_id, force_new_card=force_new)
 
     success = set_workspace_plan(workspace_id, "pro", user_email=user_email)
     if success:

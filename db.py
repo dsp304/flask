@@ -6768,6 +6768,33 @@ def save_user_stripe_ids(
         return False
 
 
+def update_user_payment_method_summary(user_email: str, summary: Optional[str]) -> bool:
+    """Update payment_method_summary on user_profiles and their non-sample workspaces."""
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return False
+    ensure_billing_and_admin_tables()
+    clean_summary = (summary or "").strip() or None
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE user_profiles
+                SET payment_method_summary = :summary, updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(email)) = :email
+            """), {"email": clean_email, "summary": clean_summary})
+            conn.execute(text("""
+                UPDATE workspaces w
+                JOIN workspace_members wm ON w.id = wm.workspace_id
+                SET w.payment_method_summary = :summary, w.updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(wm.email)) = :email
+                  AND w.id NOT IN ('ws_default', 'ws_apex_property_management', 'ws_nexus_it_solutions', 'ws_metro_health_clinic')
+            """), {"email": clean_email, "summary": clean_summary})
+        return True
+    except Exception as e:
+        logger.warning(f"Error updating payment_method_summary for {clean_email}: {e}")
+        return False
+
+
 def get_user_by_stripe_customer_id(customer_id: Optional[str]) -> Optional[str]:
     """Resolve user_email from a Stripe customer ID."""
     cid = (customer_id or "").strip()
