@@ -5530,9 +5530,12 @@ def record_billing_payment(
     today_d = date.today()
     inv = (invoice_number or "").strip() or f"INV-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
     period = (billing_period or "").strip() or f"{today_d.strftime('%b %d, %Y')} – {(today_d + timedelta(days=30)).strftime('%b %d, %Y')}"
+    clean_paid_at = (paid_at or "").strip() or None
+    if clean_paid_at and len(clean_paid_at) == 10:
+        clean_paid_at = f"{clean_paid_at} {datetime.now().strftime('%H:%M:%S')}"
     try:
         with engine.begin() as conn:
-            if paid_at:
+            if clean_paid_at:
                 res = conn.execute(text("""
                     INSERT INTO billing_payments (
                         workspace_id, user_email, invoice_number, plan_tier, billing_period,
@@ -5552,7 +5555,7 @@ def record_billing_payment(
                     "status": (payment_status or "paid").strip().lower(),
                     "method": (payment_method or "Card on file").strip(),
                     "notes": (notes or "").strip(),
-                    "paid_at": paid_at,
+                    "paid_at": clean_paid_at,
                 })
             else:
                 res = conn.execute(text("""
@@ -5700,7 +5703,7 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
                     LEFT JOIN workspaces w ON bp.workspace_id = w.id
                     WHERE LOWER(COALESCE(bp.user_email, '')) = :uemail
                        OR (bp.workspace_id IN ({placeholders}) AND (bp.user_email IS NULL OR bp.user_email = ''))
-                    ORDER BY bp.paid_at DESC, bp.id DESC
+                    ORDER BY bp.paid_at DESC, bp.created_at DESC, bp.id DESC
                 """), p_params).mappings().all()
             else:
                 p_rows = conn.execute(text("""
@@ -5708,7 +5711,7 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
                     FROM billing_payments bp
                     LEFT JOIN workspaces w ON bp.workspace_id = w.id
                     WHERE LOWER(COALESCE(bp.user_email, '')) = :uemail
-                    ORDER BY bp.paid_at DESC, bp.id DESC
+                    ORDER BY bp.paid_at DESC, bp.created_at DESC, bp.id DESC
                 """), {"uemail": clean_email}).mappings().all()
 
             for pr in p_rows:
@@ -5717,7 +5720,7 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
                 if str(pd.get("payment_status") or "").lower() == "paid":
                     total_paid += pd["amount_usd"]
                 pa = pd.get("paid_at")
-                pd["paid_at_display"] = pa.strftime("%b %d, %Y") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "Recent")
+                pd["paid_at_display"] = pa.strftime("%b %d, %Y %I:%M %p") if isinstance(pa, datetime) else (pa.strftime("%b %d, %Y") if isinstance(pa, date) else (str(pa)[:16] if pa else "Recent"))
                 payments_out.append(pd)
     except Exception as e:
         logger.error(f"Error building user billing overview for {clean_email}: {e}")
@@ -6031,7 +6034,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 SELECT bp.*, w.name AS workspace_name
                 FROM billing_payments bp
                 LEFT JOIN workspaces w ON bp.workspace_id = w.id
-                ORDER BY bp.paid_at DESC, bp.id DESC
+                ORDER BY bp.paid_at DESC, bp.created_at DESC, bp.id DESC
             """)).mappings().all()
             for pr in pay_rows:
                 pd = dict(pr)
@@ -6040,7 +6043,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     total_revenue_usd += pd["amount_usd"]
                 pa = pd.get("paid_at")
                 pd["paid_at_ymd"] = pa.strftime("%Y-%m-%d") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "")
-                pd["paid_at_display"] = pa.strftime("%b %d, %Y") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "Recent")
+                pd["paid_at_display"] = pa.strftime("%b %d, %Y %I:%M %p") if isinstance(pa, datetime) else (pa.strftime("%b %d, %Y") if isinstance(pa, date) else (str(pa)[:16] if pa else "Recent"))
                 payments_list.append(pd)
 
             # 5. All Contact & Support Inquiries
@@ -6188,30 +6191,23 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
             notes=notes,
         )
 
-        # If admin switched user to active Pro or changed their Pro rate (or checked record_payment),
-        # record a matching entry in billing_payments so it appears immediately in the Payments tab.
+        # Only log/charge a payment when the admin explicitly checked the "record_payment" checkbox.
+        # Adding/replacing a credit card or changing billing terms alone must NOT create a payment.
         wants_payment = str(updates.get("record_payment") or "").lower() in ("1", "true", "on", "yes")
-        became_pro_or_rate_changed = (
-            clean_plan == "pro"
-            and clean_status == "active"
-            and (prev_plan != "pro" or (custom_price is not None and custom_price != prev_price))
-        )
-        if wants_payment or became_pro_or_rate_changed:
+        if wants_payment and clean_plan == "pro" and clean_status == "active":
             amt = custom_price if custom_price is not None else 49.00
             today_d = date.today()
             end_d = today_d + timedelta(days=30)
             period_label = f"{today_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
-            ws_id_u = _resolve_workspace_for_user_email("", clean_email) or ""
-            record_billing_payment(
-                workspace_id=ws_id_u,
-                user_email=clean_email,
-                plan_tier="pro",
-                billing_period=period_label,
-                amount_usd=amt,
-                payment_status="paid",
-                payment_method=pay_method or "Card on file",
-                notes=notes or "Pro Plan subscription update via Admin Console",
-            )
+            admin_save_payment({
+                "user_email": clean_email,
+                "plan_tier": "pro",
+                "billing_period": period_label,
+                "amount_usd": amt,
+                "payment_status": "paid",
+                "payment_method": pay_method or "Card on file",
+                "notes": notes or "Pro Plan credit card payment via Admin Console",
+            })
         return True
     except Exception as e:
         logger.error(f"Error in admin_update_user_billing for {clean_email}: {e}")
