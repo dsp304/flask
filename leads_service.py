@@ -62,7 +62,8 @@ def _extract_json_leads(raw_text: str) -> List[Dict[str, Any]]:
 def generate_leads_for_vertical(
     vertical_id: str,
     region_hint: str = "",
-    count: int = 6,
+    count: int = 20,
+    exclude_names: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Use Gemini AI to find `count` high-fit B2B prospect businesses for `vertical_id`
@@ -73,6 +74,11 @@ def generate_leads_for_vertical(
         clean_v = "general_b2b"
     v_cfg = VERTICAL_CONFIGS[clean_v]
     region_str = (region_hint or "").strip() or "United States and Canada"
+    excl = [str(n).strip() for n in (exclude_names or []) if str(n).strip()][:100]
+    excl_block = (
+        "\nDO NOT include any of these already-saved businesses:\n- " + "\n- ".join(excl) + "\n"
+        if excl else ""
+    )
 
     prompt = f"""You are a B2B sales research agent for TermPatrol, an AI-powered vendor contract renewal and cancellation-deadline tracker.
 
@@ -80,7 +86,7 @@ TARGET VERTICAL: {v_cfg['display_name']}
 VERTICAL VALUE PROPOSITION: {v_cfg['roi_hook']}
 COMMON VENDOR CONTRACT CATEGORIES IN THIS VERTICAL: {', '.join(v_cfg.get('categories', []))}
 TARGET GEOGRAPHY / FOCUS: {region_str}
-
+{excl_block}
 Find {count} real, established businesses in the "{v_cfg['display_name']}" vertical in {region_str} that manage multiple vendor contracts (leases, SaaS, maintenance, suppliers) and are strong prospects for TermPatrol.
 
 For EACH business, return:

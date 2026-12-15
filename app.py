@@ -96,6 +96,7 @@ from db import (
     admin_delete_payment,
     process_due_pro_renewals,
     run_daily_billing_if_due,
+    get_existing_lead_names,
     save_vertical_leads,
     delete_vertical_lead,
 )
@@ -3400,10 +3401,20 @@ def admin_generate_vertical_leads_action():
     data = request.get_json(silent=True) or request.form.to_dict()
     vertical_id = (data.get("vertical_id") or "general_b2b").strip()
     region_hint = (data.get("region_hint") or "").strip()
+    try:
+        req_count = max(1, min(30, int(data.get("count") or 20)))
+    except Exception:
+        req_count = 20
     wants_json = request.is_json or "application/json" in (request.headers.get("Accept") or "")
 
+    existing_names = get_existing_lead_names(vertical_id)
     from leads_service import generate_leads_for_vertical
-    gen_res = generate_leads_for_vertical(vertical_id=vertical_id, region_hint=region_hint, count=6)
+    gen_res = generate_leads_for_vertical(
+        vertical_id=vertical_id,
+        region_hint=region_hint,
+        count=req_count,
+        exclude_names=existing_names,
+    )
     if not gen_res.get("ok"):
         err = gen_res.get("error") or "Lead generation failed."
         if wants_json:

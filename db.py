@@ -7427,17 +7427,36 @@ def process_due_pro_renewals(dry_run: bool = False, target_email: Optional[str] 
     return summary
 
 
+def get_existing_lead_names(vertical_id: str) -> List[str]:
+    """Return existing business names saved for `vertical_id` to avoid duplicates on Fetch More."""
+    ensure_billing_and_admin_tables()
+    clean_v = (vertical_id or "general_b2b").strip()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT business_name FROM vertical_leads
+                WHERE vertical_id = :vid
+                ORDER BY id DESC
+                LIMIT 200
+            """), {"vid": clean_v}).fetchall()
+        return [str(r[0]).strip() for r in rows if r and r[0]]
+    except Exception:
+        return []
+
+
 def save_vertical_leads(vertical_id: str, leads_list: List[Dict[str, Any]], region_hint: str = "") -> int:
-    """Persist AI-generated B2B leads for a vertical into `vertical_leads`. Returns count inserted."""
+    """Persist AI-generated B2B leads for a vertical into `vertical_leads`, skipping duplicates. Returns count inserted."""
     ensure_billing_and_admin_tables()
     clean_v = (vertical_id or "general_b2b").strip()
     inserted = 0
     try:
+        existing_lower = {n.lower() for n in get_existing_lead_names(clean_v)}
         with engine.begin() as conn:
             for lead in leads_list or []:
                 bname = str(lead.get("business_name") or "").strip()
-                if not bname:
+                if not bname or bname.lower() in existing_lower:
                     continue
+                existing_lower.add(bname.lower())
                 emails_val = lead.get("email_addresses")
                 if isinstance(emails_val, list):
                     emails_str = ", ".join(str(x).strip() for x in emails_val if str(x).strip())
