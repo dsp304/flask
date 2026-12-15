@@ -79,6 +79,14 @@ def generate_leads_for_vertical(
         "\nDO NOT include any of these already-saved businesses:\n- " + "\n- ".join(excl) + "\n"
         if excl else ""
     )
+    vertical_extra = ""
+    if clean_v == "dental_medical":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR DENTAL & MEDICAL CLINICS: In addition to dental/medical clinics and DSOs, "
+            "actively include diagnostic & medical test labs (e.g., LifeLabs, Dynacare, Quest Diagnostics, Labcorp, "
+            "pathology, bloodwork, and diagnostic imaging lab networks) that manage lab equipment leases, "
+            "biohazard waste contracts, LIS/EMR software, and courier/supply agreements.\n"
+        )
 
     prompt = f"""You are a B2B sales research agent for TermPatrol, an AI-powered vendor contract renewal and cancellation-deadline tracker.
 
@@ -86,7 +94,7 @@ TARGET VERTICAL: {v_cfg['display_name']}
 VERTICAL VALUE PROPOSITION: {v_cfg['roi_hook']}
 COMMON VENDOR CONTRACT CATEGORIES IN THIS VERTICAL: {', '.join(v_cfg.get('categories', []))}
 TARGET GEOGRAPHY / FOCUS: {region_str}
-{excl_block}
+{vertical_extra}{excl_block}
 Find {count} real, established businesses in the "{v_cfg['display_name']}" vertical in {region_str} that manage multiple vendor contracts (leases, SaaS, maintenance, suppliers) and are strong prospects for TermPatrol.
 
 For EACH business, return:
