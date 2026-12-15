@@ -7,6 +7,7 @@ Researches real B2B businesses tailored to each TermPatrol vertical using Google
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 from google.genai import types
@@ -126,42 +127,60 @@ Return ONLY valid JSON matching:
 }}"""
 
     client = get_genai_client()
+    transient_codes = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED")
 
-    # Attempt 1: Google Search Grounding (for live business contact info)
-    try:
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                temperature=0.2,
-            ),
-        )
-        leads = _extract_json_leads(getattr(resp, "text", "") or "")
-        if leads:
-            return {"ok": True, "leads": leads, "grounded": True}
-    except Exception as g_err:
-        logger.info(f"Grounded lead generation fallback for {clean_v}: {g_err}")
+    # Attempt 1: Google Search Grounding (for live business contact info) with retry
+    for attempt in range(2):
+        try:
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
+                    temperature=0.2,
+                ),
+            )
+            leads = _extract_json_leads(getattr(resp, "text", "") or "")
+            if leads:
+                return {"ok": True, "leads": leads, "grounded": True}
+            break
+        except Exception as g_err:
+            err_msg = str(g_err)
+            logger.info(f"Grounded lead generation attempt {attempt + 1} notice for {clean_v}: {err_msg}")
+            if attempt == 0 and any(c in err_msg for c in transient_codes):
+                time.sleep(1.5)
+                continue
+            break
 
-    # Attempt 2: Structured JSON schema with gemini-3.5-flash-lite
-    try:
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=VerticalLeadBatch,
-                temperature=0.3,
-            ),
-        )
-        parsed = getattr(resp, "parsed", None)
-        if parsed and getattr(parsed, "leads", None):
-            leads_dicts = [item.model_dump() for item in parsed.leads]
-            return {"ok": True, "leads": leads_dicts, "grounded": False}
-        leads = _extract_json_leads(getattr(resp, "text", "") or "")
-        if leads:
-            return {"ok": True, "leads": leads, "grounded": False}
-        return {"ok": False, "error": "AI returned no leads.", "leads": []}
-    except Exception as e:
-        logger.error(f"Lead generation failed for {clean_v}: {e}")
-        return {"ok": False, "error": str(e), "leads": []}
+    # Attempt 2: Structured JSON schema across fallback models with retry on 503/429
+    last_err: Optional[Exception] = None
+    for model_name in ("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash"):
+        for attempt in range(2):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=VerticalLeadBatch,
+                        temperature=0.3,
+                    ),
+                )
+                parsed = getattr(resp, "parsed", None)
+                if parsed and getattr(parsed, "leads", None):
+                    leads_dicts = [item.model_dump() for item in parsed.leads]
+                    return {"ok": True, "leads": leads_dicts, "grounded": False, "model": model_name}
+                leads = _extract_json_leads(getattr(resp, "text", "") or "")
+                if leads:
+                    return {"ok": True, "leads": leads, "grounded": False, "model": model_name}
+                break
+            except Exception as e:
+                last_err = e
+                err_msg = str(e)
+                logger.warning(f"Lead generation ({model_name}, attempt {attempt + 1}) failed for {clean_v}: {err_msg}")
+                if attempt == 0 and any(c in err_msg for c in transient_codes):
+                    time.sleep(1.5)
+                    continue
+                break
+
+    return {"ok": False, "error": str(last_err) if last_err else "AI returned no leads.", "leads": []}
