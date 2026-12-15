@@ -354,6 +354,7 @@
             <th class="py-3 px-3">User Email</th>
             <th class="py-3 px-3">Plan &amp; Period</th>
             <th class="py-3 px-3">Amount</th>
+            <th class="py-3 px-3">Source</th>
             <th class="py-3 px-3">Status</th>
             <th class="py-3 pl-3 text-right">Actions</th>
           </tr>
@@ -372,6 +373,21 @@
               <div class="text-[11px] text-slate-500">{{ p.billing_period or 'Monthly' }}</div>
             </td>
             <td class="py-3.5 px-3 font-extrabold text-slate-900 dark:text-white whitespace-nowrap">${{ "%.2f"|format(p.amount_usd) }} {{ p.currency or 'USD' }}</td>
+            <td class="py-3.5 px-3 whitespace-nowrap">
+              {% if p.payment_source_type == 'scheduler' %}
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                🤖 Automatic (Scheduler)
+              </span>
+              {% elif p.payment_source_type == 'stripe_checkout' %}
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                💳 Stripe Checkout
+              </span>
+              {% else %}
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                👤 Manual (Admin)
+              </span>
+              {% endif %}
+            </td>
             <td class="py-3.5 px-3">
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {% if pst == 'paid' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif pst == 'refunded' %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% elif pst == 'failed' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300{% endif %}">
                 {{ pst|title }}

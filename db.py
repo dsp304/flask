@@ -5334,6 +5334,7 @@ def ensure_billing_and_admin_tables() -> None:
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
                 "stripe_invoice_id": "VARCHAR(128) NULL",
                 "stripe_checkout_session_id": "VARCHAR(128) NULL",
+                "payment_source": "VARCHAR(32) NOT NULL DEFAULT 'manual'",
             }
             for col_name, col_ddl in bp_stripe_cols.items():
                 if col_name not in bp_cols:
@@ -6148,6 +6149,22 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 pa = pd.get("paid_at")
                 pd["paid_at_ymd"] = pa.strftime("%Y-%m-%d") if isinstance(pa, (date, datetime)) else (str(pa)[:10] if pa else "")
                 pd["paid_at_display"] = pa.strftime("%b %d, %Y %I:%M %p") if isinstance(pa, datetime) else (pa.strftime("%b %d, %Y") if isinstance(pa, date) else (str(pa)[:16] if pa else "Recent"))
+                psrc = str(pd.get("payment_source") or "").strip().lower()
+                pnotes_l = str(pd.get("notes") or "").lower()
+                if not psrc or psrc == "manual":
+                    if "automated recurring" in pnotes_l or "failed renewal charge" in pnotes_l or "stripe recurring subscription invoice" in pnotes_l:
+                        psrc = "scheduler"
+                    elif pd.get("stripe_checkout_session_id") or "stripe checkout" in pnotes_l:
+                        psrc = "stripe_checkout"
+                    else:
+                        psrc = "manual"
+                pd["payment_source_type"] = psrc
+                if psrc == "scheduler":
+                    pd["payment_source_label"] = "Automatic (Scheduler)"
+                elif psrc == "stripe_checkout":
+                    pd["payment_source_label"] = "Stripe Checkout"
+                else:
+                    pd["payment_source_label"] = "Manual (Admin)"
                 payments_list.append(pd)
 
             # 5. All Contact & Support Inquiries
@@ -7035,16 +7052,19 @@ def record_stripe_payment_idempotent(
     inv_num = (invoice_number or "").strip() or f"INV-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
 
     try:
+        stripe_src = "scheduler" if (stripe_invoice_id and "recurring" in (notes or "").lower()) else "stripe_checkout"
         with engine.begin() as conn:
             res = conn.execute(text("""
                 INSERT INTO billing_payments (
                     workspace_id, user_email, invoice_number, plan_tier, billing_period,
                     amount_usd, currency, payment_status, payment_method, notes,
-                    stripe_payment_intent_id, stripe_invoice_id, stripe_checkout_session_id
+                    stripe_payment_intent_id, stripe_invoice_id, stripe_checkout_session_id,
+                    payment_source
                 ) VALUES (
                     :ws_id, :email, :inv, :plan, :period,
                     :amt, 'USD', :st, :method, :notes,
-                    :pi_id, :inv_id, :cs_id
+                    :pi_id, :inv_id, :cs_id,
+                    :psrc
                 )
             """), {
                 "ws_id": ws_id,
@@ -7059,6 +7079,7 @@ def record_stripe_payment_idempotent(
                 "pi_id": stripe_payment_intent_id,
                 "inv_id": stripe_invoice_id,
                 "cs_id": stripe_checkout_session_id,
+                "psrc": stripe_src,
             })
             pid = res.lastrowid
         if payment_status == "paid" and plan_tier == "pro":
@@ -7229,10 +7250,10 @@ def record_failed_charge_for_user(
                 conn.execute(text("""
                     INSERT INTO billing_payments (
                         workspace_id, user_email, invoice_number, plan_tier, billing_period,
-                        amount_usd, currency, payment_status, payment_method, notes
+                        amount_usd, currency, payment_status, payment_method, notes, payment_source
                     ) VALUES (
                         :ws_id, :email, :inv, 'pro', :period,
-                        :amt, 'USD', 'failed', :method, :notes
+                        :amt, 'USD', 'failed', :method, :notes, 'scheduler'
                     )
                 """), {
                     "ws_id": ws_id,
@@ -7356,10 +7377,10 @@ def process_due_pro_renewals(dry_run: bool = False, target_email: Optional[str] 
                         INSERT INTO billing_payments (
                             workspace_id, user_email, invoice_number, plan_tier, billing_period,
                             amount_usd, currency, payment_status, payment_method, notes,
-                            stripe_payment_intent_id
+                            stripe_payment_intent_id, payment_source
                         ) VALUES (
                             :ws_id, :email, :inv, 'pro', :period,
-                            :amt, 'USD', 'paid', :method, :notes, :pi_id
+                            :amt, 'USD', 'paid', :method, :notes, :pi_id, :psrc
                         )
                     """), {
                         "ws_id": ws_id,
@@ -7368,8 +7389,9 @@ def process_due_pro_renewals(dry_run: bool = False, target_email: Optional[str] 
                         "period": period_label,
                         "amt": amt,
                         "method": pm_sum,
-                        "notes": f"Automated recurring {cycle} billing charge",
+                        "notes": "Manual admin retry charge" if clean_target else f"Automated recurring {cycle} billing charge",
                         "pi_id": ch_res.get("payment_intent_id"),
+                        "psrc": "manual" if clean_target else "scheduler",
                     })
                     conn.execute(text("""
                         UPDATE user_profiles
