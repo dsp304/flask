@@ -130,31 +130,32 @@ Return ONLY valid JSON matching:
     transient_codes = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED")
 
     # Attempt 1: Google Search Grounding (for live business contact info) with retry
-    for attempt in range(2):
-        try:
-            resp = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                    temperature=0.2,
-                ),
-            )
-            leads = _extract_json_leads(getattr(resp, "text", "") or "")
-            if leads:
-                return {"ok": True, "leads": leads, "grounded": True}
-            break
-        except Exception as g_err:
-            err_msg = str(g_err)
-            logger.info(f"Grounded lead generation attempt {attempt + 1} notice for {clean_v}: {err_msg}")
-            if attempt == 0 and any(c in err_msg for c in transient_codes):
-                time.sleep(1.5)
-                continue
-            break
+    for g_model in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        for attempt in range(2):
+            try:
+                resp = client.models.generate_content(
+                    model=g_model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        tools=[types.Tool(google_search=types.GoogleSearch())],
+                        temperature=0.2,
+                    ),
+                )
+                leads = _extract_json_leads(getattr(resp, "text", "") or "")
+                if leads:
+                    return {"ok": True, "leads": leads, "grounded": True, "model": g_model}
+                break
+            except Exception as g_err:
+                err_msg = str(g_err)
+                logger.info(f"Grounded lead generation ({g_model}, attempt {attempt + 1}) notice for {clean_v}: {err_msg}")
+                if attempt == 0 and any(c in err_msg for c in transient_codes):
+                    time.sleep(1.5)
+                    continue
+                break
 
-    # Attempt 2: Structured JSON schema across fallback models with retry on 503/429
+    # Attempt 2: Structured JSON schema across supported Gemini 3.x models with retry on 503/429
     last_err: Optional[Exception] = None
-    for model_name in ("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash"):
+    for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
         for attempt in range(2):
             try:
                 resp = client.models.generate_content(
