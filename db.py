@@ -5321,6 +5321,14 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS billing_job_runs (
+                    job_date DATE PRIMARY KEY,
+                    ran_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    summary_json TEXT NULL
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -7457,3 +7465,55 @@ def delete_vertical_lead(lead_id: int) -> bool:
     except Exception as e:
         logger.error(f"Error deleting vertical lead #{lead_id}: {e}")
         return False
+
+
+def run_daily_billing_if_due(
+    target_hour: Optional[int] = None,
+    tz_name: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Ensure `process_due_pro_renewals()` runs automatically once per day at or after `target_hour`
+    (default 1:00 AM America/Toronto). Uses `billing_job_runs` PK lock so multiple Gunicorn
+    workers never execute the daily billing run more than once per calendar day.
+    """
+    from zoneinfo import ZoneInfo
+
+    if target_hour is None:
+        try:
+            target_hour = int(os.environ.get("BILLING_CRON_HOUR", "1"))
+        except Exception:
+            target_hour = 1
+    if not tz_name:
+        tz_name = (os.environ.get("BILLING_CRON_TZ") or "America/Toronto").strip()
+
+    try:
+        now_local = datetime.now(ZoneInfo(tz_name))
+    except Exception:
+        now_local = datetime.now(timezone.utc)
+
+    if now_local.hour < target_hour:
+        return None
+
+    today_ymd = now_local.strftime("%Y-%m-%d")
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            claim = conn.execute(text("""
+                INSERT IGNORE INTO billing_job_runs (job_date) VALUES (:jdate)
+            """), {"jdate": today_ymd})
+            if (claim.rowcount or 0) == 0:
+                return None
+    except Exception as lock_err:
+        logger.warning(f"Daily billing lock check failed: {lock_err}")
+        return None
+
+    logger.info(f"Running scheduled 1:00 AM daily Pro renewals for {today_ymd} ({tz_name})...")
+    summary = process_due_pro_renewals(dry_run=False)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE billing_job_runs SET summary_json = :sj WHERE job_date = :jdate
+            """), {"sj": json.dumps(summary), "jdate": today_ymd})
+    except Exception:
+        pass
+    return summary

@@ -95,6 +95,7 @@ from db import (
     admin_save_payment,
     admin_delete_payment,
     process_due_pro_renewals,
+    run_daily_billing_if_due,
     save_vertical_leads,
     delete_vertical_lead,
 )
@@ -132,6 +133,33 @@ from stripe_service import (
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("TOKEN_ENCRYPTION_KEY") or "termpatrol_secret_2026"
+
+_billing_scheduler_started = False
+
+
+def _start_daily_billing_scheduler():
+    """Start a background daemon thread that runs `process_due_pro_renewals` daily at 1:00 AM."""
+    global _billing_scheduler_started
+    if _billing_scheduler_started:
+        return
+    _billing_scheduler_started = True
+    import threading
+    import time
+
+    def _loop():
+        time.sleep(15)
+        while True:
+            try:
+                run_daily_billing_if_due()
+            except Exception as exc:
+                logger.warning(f"Daily billing scheduler loop notice: {exc}")
+            time.sleep(60)
+
+    t = threading.Thread(target=_loop, name="termpatrol-daily-billing-1am", daemon=True)
+    t.start()
+
+
+_start_daily_billing_scheduler()
 
 
 @app.context_processor
