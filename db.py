@@ -5291,6 +5291,10 @@ def ensure_billing_and_admin_tables() -> None:
                 "stripe_customer_id": "VARCHAR(128) NULL",
                 "stripe_subscription_id": "VARCHAR(128) NULL",
                 "stripe_payment_method_id": "VARCHAR(128) NULL",
+                "cancelled_at": "TIMESTAMP NULL",
+                "last_failed_charge_at": "TIMESTAMP NULL",
+                "last_failed_charge_amount": "DECIMAL(10, 2) NULL",
+                "last_charge_error": "TEXT NULL",
             }
             for col_name, col_ddl in up_stripe_cols.items():
                 if col_name not in up_cols:
@@ -5298,6 +5302,24 @@ def ensure_billing_and_admin_tables() -> None:
                         conn.execute(text(f"ALTER TABLE user_profiles ADD COLUMN {col_name} {col_ddl};"))
                     except Exception as col_err:
                         logger.info(f"User stripe column {col_name} migration skipped: {col_err}")
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS vertical_leads (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    vertical_id VARCHAR(64) NOT NULL,
+                    business_name VARCHAR(255) NOT NULL,
+                    industry_subsegment VARCHAR(255) NULL,
+                    address VARCHAR(512) NULL,
+                    website VARCHAR(512) NULL,
+                    email_addresses VARCHAR(512) NULL,
+                    phone VARCHAR(128) NULL,
+                    social_media_json TEXT NULL,
+                    key_decision_maker VARCHAR(255) NULL,
+                    why_termpatrol_fits TEXT NULL,
+                    region_hint VARCHAR(255) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
 
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
@@ -5859,9 +5881,13 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
 
     workspaces_list: List[Dict[str, Any]] = []
     users_list: List[Dict[str, Any]] = []
+    unpaid_pro_users: List[Dict[str, Any]] = []
+    cancelled_users: List[Dict[str, Any]] = []
     contracts_list: List[Dict[str, Any]] = []
     payments_list: List[Dict[str, Any]] = []
     inquiries_list: List[Dict[str, Any]] = []
+    leads_list: List[Dict[str, Any]] = []
+    leads_by_vertical: Dict[str, List[Dict[str, Any]]] = {}
 
     mrr_usd = 0.0
     total_revenue_usd = 0.0
@@ -5959,6 +5985,11 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                        next_billing_date,
                        payment_method_summary,
                        billing_notes,
+                       cancelled_at,
+                       last_failed_charge_at,
+                       last_failed_charge_amount,
+                       last_charge_error,
+                       updated_at,
                        created_at
                 FROM user_profiles
                 ORDER BY created_at DESC
@@ -5986,6 +6017,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             pro_users_count = 0
             active_pro_users_count = 0
             cancelling_pro_users_count = 0
+            past_due_users_count = 0
             free_users_count = 0
             user_mrr_usd = 0.0
 
@@ -6015,12 +6047,18 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                             cancelling_pro_users_count += 1
                         else:
                             active_pro_users_count += 1
+                            if u_status == "past_due":
+                                past_due_users_count += 1
                             if u_status not in ("cancelled", "comped"):
                                 user_mrr_usd += u_eff_rate
                     else:
                         free_users_count += 1
 
-                users_list.append({
+                ca = pinfo.get("cancelled_at")
+                ua = pinfo.get("updated_at")
+                cancel_ts = ca or ua
+                lf_at = pinfo.get("last_failed_charge_at")
+                user_dict = {
                     "email": em,
                     "full_name": pinfo.get("full_name") or em.split("@")[0],
                     "company_name": pinfo.get("company_name") or "",
@@ -6043,7 +6081,21 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     "billing_notes": pinfo.get("billing_notes") or "",
                     "total_paid_usd": round(paid_by_email.get(em, 0.0), 2),
                     "is_superuser": is_super_u,
-                })
+                    "cancelled_at_display": ca.strftime("%b %d, %Y %I:%M %p") if isinstance(ca, datetime) else (ca.strftime("%b %d, %Y") if isinstance(ca, date) else (ua.strftime("%b %d, %Y %I:%M %p") if isinstance(ua, datetime) else "—")),
+                    "_cancel_sort_key": cancel_ts.isoformat() if isinstance(cancel_ts, (date, datetime)) else "",
+                    "last_failed_charge_display": lf_at.strftime("%b %d, %Y %I:%M %p") if isinstance(lf_at, datetime) else (lf_at.strftime("%b %d, %Y") if isinstance(lf_at, date) else "—"),
+                    "last_failed_charge_amount": float(pinfo.get("last_failed_charge_amount")) if pinfo.get("last_failed_charge_amount") is not None else u_eff_rate,
+                    "last_charge_error": pinfo.get("last_charge_error") or "",
+                }
+                users_list.append(user_dict)
+
+                if not is_super_u and u_plan == "pro" and u_status == "past_due":
+                    unpaid_pro_users.append(user_dict)
+
+                if not is_super_u and (u_status in ("cancelling", "cancelled") or (u_plan == "free" and ca is not None)):
+                    cancelled_users.append(user_dict)
+
+            cancelled_users.sort(key=lambda x: x.get("_cancel_sort_key") or "", reverse=True)
 
             # 3. All Contracts Across All Workspaces
             c_rows = conn.execute(text("""
@@ -6105,6 +6157,23 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     open_inq_count += 1
                 inquiries_list.append(idict)
 
+            # 6. AI-Generated Vertical Leads
+            lead_rows = conn.execute(text("""
+                SELECT * FROM vertical_leads
+                ORDER BY created_at DESC, id DESC
+                LIMIT 300
+            """)).mappings().all()
+            for lr in lead_rows:
+                ld = dict(lr)
+                try:
+                    ld["social_media"] = json.loads(ld.get("social_media_json") or "{}")
+                except Exception:
+                    ld["social_media"] = {}
+                ca = ld.get("created_at")
+                ld["created_at_display"] = ca.strftime("%b %d, %Y %I:%M %p") if isinstance(ca, datetime) else (str(ca)[:16] if ca else "Recent")
+                leads_list.append(ld)
+                leads_by_vertical.setdefault(ld.get("vertical_id") or "general_b2b", []).append(ld)
+
     except Exception as e:
         logger.error(f"Error building admin universal snapshot: {e}")
 
@@ -6114,6 +6183,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             "pro_users": pro_users_count,
             "active_pro_users": active_pro_users_count,
             "cancelling_pro_users": cancelling_pro_users_count,
+            "past_due_users": past_due_users_count,
+            "cancelled_users": len(cancelled_users),
             "free_users": free_users_count,
             "total_workspaces": len([w for w in workspaces_list if not w["is_sample"]]),
             "all_workspaces_including_demo": len(workspaces_list),
@@ -6127,12 +6198,17 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             "cancelled_contracts": cancelled_c_count,
             "rejected_contracts": rejected_c_count,
             "open_inquiries": open_inq_count,
+            "total_leads": len(leads_list),
         },
         "users": users_list,
+        "unpaid_pro_users": unpaid_pro_users,
+        "cancelled_users": cancelled_users,
         "workspaces": workspaces_list,
         "contracts": contracts_list,
         "payments": payments_list,
         "inquiries": inquiries_list,
+        "leads": leads_list,
+        "leads_by_vertical": leads_by_vertical,
     }
 
 
@@ -6199,6 +6275,9 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
         prev_plan = str((prev_row or {}).get("plan_tier") or "free").lower()
         prev_price = float(prev_row["custom_monthly_price"]) if (prev_row and prev_row.get("custom_monthly_price") is not None) else None
 
+        is_cancelling_now = (clean_status in ("cancelling", "cancelled")) or (prev_plan == "pro" and clean_plan == "free")
+        is_active_pro_now = (clean_plan == "pro" and clean_status in ("active", "comped"))
+
         with engine.begin() as conn:
             conn.execute(text("""
                 UPDATE user_profiles
@@ -6211,6 +6290,13 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
                     next_billing_date = :next_billing_date,
                     payment_method_summary = :payment_method_summary,
                     billing_notes = :billing_notes,
+                    cancelled_at = CASE
+                        WHEN :is_cancelling_now = 1 THEN COALESCE(cancelled_at, CURRENT_TIMESTAMP)
+                        WHEN :is_active_pro_now = 1 THEN NULL
+                        ELSE cancelled_at
+                    END,
+                    last_failed_charge_at = CASE WHEN :is_active_pro_now = 1 THEN NULL ELSE last_failed_charge_at END,
+                    last_charge_error = CASE WHEN :is_active_pro_now = 1 THEN NULL ELSE last_charge_error END,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE LOWER(TRIM(email)) = :email
             """), {
@@ -6224,6 +6310,8 @@ def admin_update_user_billing(user_email: str, updates: Dict[str, Any]) -> bool:
                 "next_billing_date": next_bill,
                 "payment_method_summary": pay_method,
                 "billing_notes": notes,
+                "is_cancelling_now": 1 if is_cancelling_now else 0,
+                "is_active_pro_now": 1 if is_active_pro_now else 0,
             })
 
         _sync_user_billing_to_workspaces(
@@ -6720,6 +6808,10 @@ def _activate_user_pro(user_email: str, amount_usd: float, payment_method: str) 
                     billing_cycle = COALESCE(NULLIF(billing_cycle, ''), 'monthly'),
                     next_billing_date = COALESCE(next_billing_date, :next_bill),
                     payment_method_summary = :method,
+                    cancelled_at = NULL,
+                    last_failed_charge_at = NULL,
+                    last_failed_charge_amount = NULL,
+                    last_charge_error = NULL,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE LOWER(TRIM(email)) = :email
             """), {
@@ -7022,6 +7114,7 @@ def schedule_user_downgrade_at_period_end(user_email: str, period_end_ymd: Optio
                     SET plan_tier = 'pro',
                         billing_status = 'cancelling',
                         next_billing_date = :end_ymd,
+                        cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
                         updated_at = CURRENT_TIMESTAMP
                     WHERE LOWER(TRIM(email)) = :email
                 """), {"email": clean_email, "end_ymd": end_ymd})
@@ -7064,6 +7157,10 @@ def reactivate_rejoined_pro_user(
                     billing_status = 'active',
                     custom_monthly_price = COALESCE(:price, custom_monthly_price),
                     next_billing_date = COALESCE(:next_b, next_billing_date),
+                    cancelled_at = NULL,
+                    last_failed_charge_at = NULL,
+                    last_failed_charge_amount = NULL,
+                    last_charge_error = NULL,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE LOWER(TRIM(email)) = :email
             """), {"email": clean_email, "price": custom_monthly_price, "next_b": next_billing_ymd})
@@ -7077,4 +7174,286 @@ def reactivate_rejoined_pro_user(
         return True
     except Exception as e:
         logger.error(f"Error reactivating rejoined Pro user {clean_email}: {e}")
+        return False
+
+
+
+def record_failed_charge_for_user(
+    user_email: str,
+    amount_usd: Optional[float] = None,
+    error_msg: str = "Card charge failed on billing date.",
+    record_ledger: bool = True,
+) -> bool:
+    """
+    Mark a Pro user as 'past_due' with failure details when a billing-date charge fails.
+    Optionally logs a 'failed' entry in billing_payments (excluded from collected revenue).
+    """
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return False
+    ensure_billing_and_admin_tables()
+    _ensure_user_profile_row(clean_email)
+    clean_err = (error_msg or "Card charge failed.")[:500]
+    try:
+        with engine.begin() as conn:
+            row = conn.execute(text("""
+                SELECT custom_monthly_price, payment_method_summary
+                FROM user_profiles WHERE LOWER(TRIM(email)) = :email LIMIT 1
+            """), {"email": clean_email}).mappings().first()
+            amt = float(amount_usd) if amount_usd is not None else (
+                float(row["custom_monthly_price"]) if (row and row.get("custom_monthly_price") is not None) else 49.00
+            )
+            pm_sum = (row or {}).get("payment_method_summary") or "Card on file"
+            conn.execute(text("""
+                UPDATE user_profiles
+                SET billing_status = 'past_due',
+                    last_failed_charge_at = CURRENT_TIMESTAMP,
+                    last_failed_charge_amount = :amt,
+                    last_charge_error = :err,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(email)) = :email
+            """), {"email": clean_email, "amt": amt, "err": clean_err})
+
+            if record_ledger:
+                today_d = date.today()
+                inv_num = f"FAIL-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
+                ws_id = _resolve_workspace_for_user_email("", clean_email) or ""
+                conn.execute(text("""
+                    INSERT INTO billing_payments (
+                        workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                        amount_usd, currency, payment_status, payment_method, notes
+                    ) VALUES (
+                        :ws_id, :email, :inv, 'pro', :period,
+                        :amt, 'USD', 'failed', :method, :notes
+                    )
+                """), {
+                    "ws_id": ws_id,
+                    "email": clean_email,
+                    "inv": inv_num,
+                    "period": f"Renewal due {today_d.strftime('%b %d, %Y')}",
+                    "amt": amt,
+                    "method": pm_sum,
+                    "notes": f"Failed renewal charge: {clean_err}",
+                })
+
+        _sync_user_billing_to_workspaces(
+            user_email=clean_email,
+            plan_tier="pro",
+            billing_status="past_due",
+        )
+        return True
+    except Exception as e:
+        logger.error(f"Error recording failed charge for {clean_email}: {e}")
+        return False
+
+
+def process_due_pro_renewals(dry_run: bool = False, target_email: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Charge all Pro users whose next_billing_date <= today (or a specific target_email for retry)
+    their recurring rate via Stripe off-session PaymentIntent.
+    - On success: logs a 'paid' payment, sets billing_status='active', advances next_billing_date.
+    - On failure: sets billing_status='past_due' and records failure details so they appear in Unpaid Renewals.
+    """
+    ensure_billing_and_admin_tables()
+    _expire_ended_cancelling_plans()
+    from stripe_service import is_stripe_configured, charge_customer_card_off_session
+
+    today_d = date.today()
+    clean_target = (target_email or "").strip().lower() or None
+    summary: Dict[str, Any] = {
+        "checked": 0,
+        "charged": 0,
+        "failed": 0,
+        "skipped": 0,
+        "dry_run": dry_run,
+        "details": [],
+    }
+
+    try:
+        with engine.connect() as conn:
+            if clean_target:
+                due_rows = conn.execute(text("""
+                    SELECT email, full_name, plan_tier, billing_cycle, custom_monthly_price,
+                           billing_status, next_billing_date, payment_method_summary
+                    FROM user_profiles
+                    WHERE LOWER(TRIM(email)) = :email
+                      AND LOWER(COALESCE(plan_tier, 'free')) = 'pro'
+                    LIMIT 1
+                """), {"email": clean_target}).mappings().all()
+            else:
+                due_rows = conn.execute(text("""
+                    SELECT email, full_name, plan_tier, billing_cycle, custom_monthly_price,
+                           billing_status, next_billing_date, payment_method_summary
+                    FROM user_profiles
+                    WHERE LOWER(COALESCE(plan_tier, 'free')) = 'pro'
+                      AND LOWER(COALESCE(billing_status, 'active')) IN ('active', 'past_due')
+                      AND next_billing_date IS NOT NULL
+                      AND next_billing_date <= :today_ymd
+                """), {"today_ymd": today_d.strftime("%Y-%m-%d")}).mappings().all()
+
+            already_paid_today: set = set()
+            paid_rows = conn.execute(text("""
+                SELECT DISTINCT LOWER(TRIM(user_email)) AS em
+                FROM billing_payments
+                WHERE LOWER(payment_status) = 'paid'
+                  AND DATE(paid_at) = :today_ymd
+                  AND user_email IS NOT NULL AND user_email <> ''
+            """), {"today_ymd": today_d.strftime("%Y-%m-%d")}).fetchall()
+            for pr in paid_rows:
+                if pr[0]:
+                    already_paid_today.add(pr[0])
+
+        for row in due_rows:
+            em = str(row["email"] or "").strip().lower()
+            if not em or is_superuser_email(em):
+                continue
+            if em in ("demo@termpatrol.com", "demo@contractwatchdog.com", "admin@contractwatchdog.com", "user@workspace.com"):
+                continue
+
+            summary["checked"] += 1
+            if not clean_target and em in already_paid_today:
+                summary["skipped"] += 1
+                summary["details"].append({"email": em, "status": "skipped_already_paid_today"})
+                continue
+
+            cp = row.get("custom_monthly_price")
+            amt = float(cp) if (cp is not None and float(cp) > 0) else 49.00
+            cycle = str(row.get("billing_cycle") or "monthly").lower()
+            pm_sum = row.get("payment_method_summary") or "Card on file"
+
+            if dry_run:
+                summary["details"].append({"email": em, "status": "would_charge", "amount_usd": amt})
+                continue
+
+            if not is_stripe_configured():
+                summary["skipped"] += 1
+                summary["details"].append({"email": em, "status": "skipped_stripe_not_configured"})
+                continue
+
+            ch_res = charge_customer_card_off_session(
+                user_email=em,
+                amount_usd=amt,
+                description=f"TermPatrol Pro Plan ({cycle}) Recurring Renewal",
+            )
+            if ch_res.get("ok"):
+                delta_days = 365 if cycle == "annual" else 30
+                next_bill_d = today_d + timedelta(days=delta_days)
+                next_bill_ymd = next_bill_d.strftime("%Y-%m-%d")
+                period_label = f"{today_d.strftime('%b %d, %Y')} – {next_bill_d.strftime('%b %d, %Y')}"
+                ws_id = _resolve_workspace_for_user_email("", em) or ""
+                inv_num = f"INV-{today_d.strftime('%Y%m%d')}-{int(datetime.now().timestamp()) % 10000:04d}"
+
+                with engine.begin() as conn:
+                    conn.execute(text("""
+                        INSERT INTO billing_payments (
+                            workspace_id, user_email, invoice_number, plan_tier, billing_period,
+                            amount_usd, currency, payment_status, payment_method, notes,
+                            stripe_payment_intent_id
+                        ) VALUES (
+                            :ws_id, :email, :inv, 'pro', :period,
+                            :amt, 'USD', 'paid', :method, :notes, :pi_id
+                        )
+                    """), {
+                        "ws_id": ws_id,
+                        "email": em,
+                        "inv": inv_num,
+                        "period": period_label,
+                        "amt": amt,
+                        "method": pm_sum,
+                        "notes": f"Automated recurring {cycle} billing charge",
+                        "pi_id": ch_res.get("payment_intent_id"),
+                    })
+                    conn.execute(text("""
+                        UPDATE user_profiles
+                        SET billing_status = 'active',
+                            next_billing_date = :next_b,
+                            last_failed_charge_at = NULL,
+                            last_failed_charge_amount = NULL,
+                            last_charge_error = NULL,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE LOWER(TRIM(email)) = :email
+                    """), {"email": em, "next_b": next_bill_ymd})
+                _sync_user_billing_to_workspaces(
+                    user_email=em,
+                    plan_tier="pro",
+                    custom_price=amt,
+                    billing_status="active",
+                    billing_cycle=cycle,
+                    next_bill=next_bill_ymd,
+                    pay_method=pm_sum,
+                )
+                summary["charged"] += 1
+                summary["details"].append({"email": em, "status": "charged", "amount_usd": amt, "next_billing_date": next_bill_ymd})
+            else:
+                err_msg = ch_res.get("error") or "Card charge failed."
+                record_failed_charge_for_user(em, amount_usd=amt, error_msg=err_msg, record_ledger=True)
+                summary["failed"] += 1
+                summary["details"].append({"email": em, "status": "failed", "amount_usd": amt, "error": err_msg})
+
+    except Exception as e:
+        logger.error(f"Error processing due Pro renewals: {e}")
+        summary["error"] = str(e)
+
+    return summary
+
+
+def save_vertical_leads(vertical_id: str, leads_list: List[Dict[str, Any]], region_hint: str = "") -> int:
+    """Persist AI-generated B2B leads for a vertical into `vertical_leads`. Returns count inserted."""
+    ensure_billing_and_admin_tables()
+    clean_v = (vertical_id or "general_b2b").strip()
+    inserted = 0
+    try:
+        with engine.begin() as conn:
+            for lead in leads_list or []:
+                bname = str(lead.get("business_name") or "").strip()
+                if not bname:
+                    continue
+                emails_val = lead.get("email_addresses")
+                if isinstance(emails_val, list):
+                    emails_str = ", ".join(str(x).strip() for x in emails_val if str(x).strip())
+                else:
+                    emails_str = str(emails_val or "").strip()
+                social_obj = lead.get("social_media")
+                social_json = json.dumps(social_obj if isinstance(social_obj, dict) else {})
+                conn.execute(text("""
+                    INSERT INTO vertical_leads (
+                        vertical_id, business_name, industry_subsegment, address,
+                        website, email_addresses, phone, social_media_json,
+                        key_decision_maker, why_termpatrol_fits, region_hint
+                    ) VALUES (
+                        :vid, :bname, :subseg, :addr,
+                        :web, :emails, :phone, :social,
+                        :dm, :why, :region
+                    )
+                """), {
+                    "vid": clean_v,
+                    "bname": bname[:255],
+                    "subseg": str(lead.get("industry_subsegment") or "")[:255],
+                    "addr": str(lead.get("address") or "")[:512],
+                    "web": str(lead.get("website") or "")[:512],
+                    "emails": emails_str[:512],
+                    "phone": str(lead.get("phone") or "")[:128],
+                    "social": social_json,
+                    "dm": str(lead.get("key_decision_maker") or "")[:255],
+                    "why": str(lead.get("why_termpatrol_fits") or ""),
+                    "region": (region_hint or "")[:255],
+                })
+                inserted += 1
+        return inserted
+    except Exception as e:
+        logger.error(f"Error saving vertical leads for {clean_v}: {e}")
+        return inserted
+
+
+def delete_vertical_lead(lead_id: int) -> bool:
+    """Delete a single lead from `vertical_leads`."""
+    if not lead_id:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("DELETE FROM vertical_leads WHERE id = :id"), {"id": lead_id})
+            return (res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error deleting vertical lead #{lead_id}: {e}")
         return False

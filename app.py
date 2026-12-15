@@ -94,6 +94,9 @@ from db import (
     admin_delete_contract,
     admin_save_payment,
     admin_delete_payment,
+    process_due_pro_renewals,
+    save_vertical_leads,
+    delete_vertical_lead,
 )
 from calendar_service import (
     auto_setup_critical_contract_calendar_reminders,
@@ -2766,7 +2769,23 @@ def trigger_alert_scan():
     force = request.args.get("force", "").lower() in ("true", "1")
 
     result = run_alert_scan(workspace_id=workspace_id, dry_run=dry_run, force=force)
+    if not workspace_id:
+        try:
+            result["billing_renewals"] = process_due_pro_renewals(dry_run=dry_run)
+        except Exception as b_err:
+            result["billing_renewals"] = {"error": str(b_err)}
     return jsonify(result), 200
+
+
+@app.route("/api/billing/run-renewals", methods=["POST", "GET"])
+def api_run_due_pro_renewals():
+    """
+    Daily billing-date processor: charges all Pro users whose next_billing_date <= today
+    their recurring rate via Stripe, or marks them past_due if the card charge fails.
+    """
+    dry_run = request.args.get("dry_run", "").lower() in ("true", "1")
+    res = process_due_pro_renewals(dry_run=dry_run)
+    return jsonify(res), 200
 
 
 @app.route("/api/alerts/history", methods=["GET"])
@@ -3128,7 +3147,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "inquiries"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries"):
         active_tab = "users"
 
     snapshot = get_admin_universal_snapshot()
@@ -3300,6 +3319,90 @@ def admin_update_inquiry_status_action(inquiry_id: int):
     else:
         flash(f"Could not update inquiry #{inquiry_id}.", "error")
     return redirect(url_for("admin_universal_view", tab="inquiries"))
+
+
+@app.route("/admin/billing/run-renewals", methods=["POST"])
+def admin_run_due_renewals_action():
+    """Superuser action: immediately run billing-date charges for all due Pro users."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    res = process_due_pro_renewals(dry_run=False)
+    charged = res.get("charged", 0)
+    failed = res.get("failed", 0)
+    checked = res.get("checked", 0)
+    flash(
+        f"Processed due Pro renewals: {checked} due user(s) checked, {charged} charged successfully, {failed} failed.",
+        "warning" if failed > 0 else "success",
+    )
+    return redirect(url_for("admin_universal_view", tab="unpaid" if failed > 0 else "payments"))
+
+
+@app.route("/admin/billing/retry-charge", methods=["POST"])
+def admin_retry_failed_charge_action():
+    """Superuser action: retry charging a past-due Pro user's card on file."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    target_email = (request.form.get("email") or "").strip().lower()
+    if not target_email:
+        flash("Missing user email for retry.", "error")
+        return redirect(url_for("admin_universal_view", tab="unpaid"))
+
+    res = process_due_pro_renewals(dry_run=False, target_email=target_email)
+    if res.get("charged", 0) > 0:
+        flash(f"Successfully charged {target_email} and restored Active Pro status.", "success")
+    else:
+        err_detail = ""
+        if res.get("details"):
+            err_detail = res["details"][0].get("error") or res["details"][0].get("status") or ""
+        flash(f"Retry charge failed for {target_email}: {err_detail or 'Card could not be charged.'}", "error")
+    return redirect(url_for("admin_universal_view", tab="unpaid"))
+
+
+@app.route("/admin/leads/generate", methods=["POST"])
+def admin_generate_vertical_leads_action():
+    """Superuser action: run AI Lead Agent for a vertical and persist key business contacts."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    data = request.get_json(silent=True) or request.form.to_dict()
+    vertical_id = (data.get("vertical_id") or "general_b2b").strip()
+    region_hint = (data.get("region_hint") or "").strip()
+    wants_json = request.is_json or "application/json" in (request.headers.get("Accept") or "")
+
+    from leads_service import generate_leads_for_vertical
+    gen_res = generate_leads_for_vertical(vertical_id=vertical_id, region_hint=region_hint, count=6)
+    if not gen_res.get("ok"):
+        err = gen_res.get("error") or "Lead generation failed."
+        if wants_json:
+            return jsonify({"ok": False, "error": err}), 400
+        flash(f"Lead generation failed: {err}", "error")
+        return redirect(url_for("admin_universal_view", tab="leads"))
+
+    leads = gen_res.get("leads") or []
+    saved_cnt = save_vertical_leads(vertical_id, leads, region_hint=region_hint)
+    if wants_json:
+        return jsonify({"ok": True, "saved_count": saved_cnt, "vertical_id": vertical_id}), 200
+    flash(f"Generated and saved {saved_cnt} AI leads for {VERTICAL_CONFIGS.get(vertical_id, {}).get('display_name', vertical_id)}.", "success")
+    return redirect(url_for("admin_universal_view", tab="leads"))
+
+
+@app.route("/admin/leads/<int:lead_id>/delete", methods=["POST"])
+def admin_delete_vertical_lead_action(lead_id: int):
+    """Superuser action: delete a saved lead from the Leads tab."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    if delete_vertical_lead(lead_id):
+        flash(f"Removed lead #{lead_id}.", "info")
+    else:
+        flash(f"Could not remove lead #{lead_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="leads"))
 
 
 if __name__ == "__main__":

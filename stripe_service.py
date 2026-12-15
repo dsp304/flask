@@ -409,7 +409,18 @@ def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, 
         cid = obj.get("customer")
         user_email = (obj.get("customer_email") or get_user_by_stripe_customer_id(cid) or "").strip().lower()
         if user_email:
-            update_user_billing_status(user_email, "past_due")
+            amt_due = float(obj.get("amount_due") or 0) / 100.0
+            err_msg = (
+                (obj.get("last_finalization_error") or {}).get("message")
+                or "Stripe recurring invoice payment failed."
+            )
+            from db import record_failed_charge_for_user
+            record_failed_charge_for_user(
+                user_email=user_email,
+                amount_usd=amt_due if amt_due > 0 else None,
+                error_msg=err_msg,
+                record_ledger=True,
+            )
     elif etype == "customer.subscription.updated":
         cid = obj.get("customer")
         user_email = (get_user_by_stripe_customer_id(cid) or "").strip().lower()

@@ -82,6 +82,15 @@
       <button type="button" id="adm-tab-payments" onclick="switchAdminTab('payments')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
         💳 Payments ({{ snapshot.payments|length }})
       </button>
+      <button type="button" id="adm-tab-unpaid" onclick="switchAdminTab('unpaid')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
+        ⚠️ Failed / Unpaid ({{ kpis.past_due_users }})
+      </button>
+      <button type="button" id="adm-tab-cancelled" onclick="switchAdminTab('cancelled')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
+        🚫 Cancelled Pro ({{ kpis.cancelled_users }})
+      </button>
+      <button type="button" id="adm-tab-leads" onclick="switchAdminTab('leads')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
+        🎯 AI Leads ({{ kpis.total_leads }})
+      </button>
       <button type="button" id="adm-tab-inquiries" onclick="switchAdminTab('inquiries')" class="px-4 py-2 rounded-xl text-xs font-bold transition">
         📬 Support &amp; Billing Inbox ({{ kpis.open_inquiries }} open)
       </button>
@@ -389,6 +398,240 @@
     {% else %}
     <div class="py-8 text-center text-xs text-slate-500">No payment entries yet. Click <strong>+ Record Payment</strong> to add one.</div>
     {% endif %}
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 3B: UNPAID / FAILED PRO RENEWALS (PAST DUE)                     -->
+  <!-- ===================================================================== -->
+  <div id="adm-panel-unpaid" class="hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Failed / Unpaid Pro Renewals</h2>
+        <p class="text-xs text-slate-500">Pro users whose recurring credit card charge failed on their billing date. Retry the charge or update their card on file.</p>
+      </div>
+      <form method="POST" action="/admin/billing/run-renewals">
+        <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+          ⚡ Charge Due Renewals Now
+        </button>
+      </form>
+    </div>
+
+    {% if snapshot.unpaid_pro_users %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead>
+          <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
+            <th class="py-3 pr-3">Pro User</th>
+            <th class="py-3 px-3">Recurring Rate</th>
+            <th class="py-3 px-3">Billing Due Date</th>
+            <th class="py-3 px-3">Card on File</th>
+            <th class="py-3 px-3">Last Attempt &amp; Failure Reason</th>
+            <th class="py-3 pl-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for u in snapshot.unpaid_pro_users %}
+          <tr class="hover:bg-rose-50/40 dark:hover:bg-rose-950/10 transition">
+            <td class="py-3.5 pr-3">
+              <div class="font-bold text-slate-900 dark:text-white">{{ u.full_name }}</div>
+              <div class="font-mono text-[11px] text-slate-500">{{ u.email }}</div>
+            </td>
+            <td class="py-3.5 px-3 font-bold text-rose-700 dark:text-rose-400 whitespace-nowrap">
+              ${{ "%.2f"|format(u.last_failed_charge_amount or u.effective_monthly_price) }} / {{ u.billing_cycle }}
+            </td>
+            <td class="py-3.5 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
+              {{ u.next_billing_display }}
+            </td>
+            <td class="py-3.5 px-3 text-slate-600 dark:text-slate-300">
+              {{ u.payment_method_summary or 'No card on file' }}
+            </td>
+            <td class="py-3.5 px-3 max-w-xs">
+              <div class="text-[11px] font-semibold text-rose-700 dark:text-rose-400">{{ u.last_charge_error or 'Card charge failed on billing date' }}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Attempted: {{ u.last_failed_charge_display }}</div>
+            </td>
+            <td class="py-3.5 pl-3 text-right whitespace-nowrap space-x-1.5">
+              <form method="POST" action="/admin/billing/retry-charge" class="inline">
+                <input type="hidden" name="email" value="{{ u.email }}" />
+                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">
+                  Retry Charge
+                </button>
+              </form>
+              <button
+                type="button"
+                onclick='openUserBillingModal({{ u.email|tojson }}, {{ u.full_name|tojson }}, {{ u.company_name|tojson }}, {{ u.plan_tier|tojson }}, {{ u.billing_cycle|tojson }}, {{ u.custom_monthly_price_val|tojson }}, {{ u.billing_status|tojson }}, {{ u.next_billing_ymd|tojson }}, {{ (u.payment_method_summary or "")|tojson }}, {{ (u.billing_notes or "")|tojson }})'
+                class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold transition">
+                Edit Billing
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="py-8 text-center text-xs text-slate-500">All due Pro accounts are paid up &mdash; no failed or unpaid renewal charges right now.</div>
+    {% endif %}
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 3C: CANCELLED PRO SUBSCRIPTIONS (SORTED LATEST FIRST)           -->
+  <!-- ===================================================================== -->
+  <div id="adm-panel-cancelled" class="hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+    <div>
+      <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Cancelled Pro Subscriptions</h2>
+      <p class="text-xs text-slate-500">Users who cancelled their Pro subscription, sorted by cancellation date (latest first).</p>
+    </div>
+
+    {% if snapshot.cancelled_users %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead>
+          <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
+            <th class="py-3 pr-3">User</th>
+            <th class="py-3 px-3">Cancelled Date (Latest First)</th>
+            <th class="py-3 px-3">Access State</th>
+            <th class="py-3 px-3">Recurring Rate</th>
+            <th class="py-3 px-3">Total Paid</th>
+            <th class="py-3 pl-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for u in snapshot.cancelled_users %}
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+            <td class="py-3.5 pr-3">
+              <div class="font-bold text-slate-900 dark:text-white">{{ u.full_name }}</div>
+              <div class="font-mono text-[11px] text-slate-500">{{ u.email }}</div>
+            </td>
+            <td class="py-3.5 px-3 whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
+              {{ u.cancelled_at_display }}
+            </td>
+            <td class="py-3.5 px-3 whitespace-nowrap">
+              {% if u.billing_status == 'cancelling' %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Cancelling &middot; Pro until {{ u.next_billing_display }}
+              </span>
+              {% else %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                Moved to Free
+              </span>
+              {% endif %}
+            </td>
+            <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+              ${{ "%.2f"|format(u.effective_monthly_price) }} / {{ u.billing_cycle }}
+            </td>
+            <td class="py-3.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+              ${{ "%.2f"|format(u.total_paid_usd or 0) }}
+            </td>
+            <td class="py-3.5 pl-3 text-right whitespace-nowrap">
+              <button
+                type="button"
+                onclick='openUserBillingModal({{ u.email|tojson }}, {{ u.full_name|tojson }}, {{ u.company_name|tojson }}, {{ u.plan_tier|tojson }}, {{ u.billing_cycle|tojson }}, {{ u.custom_monthly_price_val|tojson }}, {{ u.billing_status|tojson }}, {{ u.next_billing_ymd|tojson }}, {{ (u.payment_method_summary or "")|tojson }}, {{ (u.billing_notes or "")|tojson }})'
+                class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold transition">
+                Edit Billing
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="py-8 text-center text-xs text-slate-500">No Pro cancellations recorded yet.</div>
+    {% endif %}
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 3D: AI VERTICAL LEADS GENERATOR                                 -->
+  <!-- ===================================================================== -->
+  <div id="adm-panel-leads" class="hidden space-y-5">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm">
+      <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">AI B2B Lead Finder by Vertical</h2>
+      <p class="text-xs text-slate-500 mt-0.5">Select any vertical below and click <strong>Generate Leads</strong> to have the AI agent research high-fit businesses with key contact info (name, address, email addresses, phone, website, and social media).</p>
+    </div>
+
+    {% for vid, vcfg in all_verticals.items() %}
+    {% set v_leads = snapshot.leads_by_vertical.get(vid, []) %}
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">{{ vcfg.display_name }}</h3>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">{{ v_leads|length }} leads</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">{{ vcfg.roi_hook }}</p>
+        </div>
+
+        <form onsubmit="return generateVerticalLeads(event, {{ vid|tojson }})" class="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            id="lead-region-{{ vid }}"
+            placeholder="Region / City (e.g. Toronto, ON or US)"
+            class="w-56 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button
+            type="submit"
+            id="lead-btn-{{ vid }}"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            ✨ Generate Leads
+          </button>
+        </form>
+      </div>
+
+      {% if v_leads %}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {% for lead in v_leads %}
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-2 text-xs">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm text-slate-900 dark:text-white">{{ lead.business_name }}</div>
+              {% if lead.industry_subsegment or lead.key_decision_maker %}
+              <div class="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold">
+                {{ lead.industry_subsegment }}{% if lead.industry_subsegment and lead.key_decision_maker %} &middot; {% endif %}{{ lead.key_decision_maker }}
+              </div>
+              {% endif %}
+            </div>
+            <form method="POST" action="/admin/leads/{{ lead.id }}/delete" onsubmit="return confirm('Remove this lead?');">
+              <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">Remove</button>
+            </form>
+          </div>
+
+          <div class="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+            {% if lead.address %}
+            <div><strong>Address:</strong> {{ lead.address }}</div>
+            {% endif %}
+            {% if lead.email_addresses %}
+            <div><strong>Emails:</strong> <span class="font-mono text-slate-800 dark:text-slate-200">{{ lead.email_addresses }}</span></div>
+            {% endif %}
+            {% if lead.phone or lead.website %}
+            <div class="flex flex-wrap gap-x-3 gap-y-1">
+              {% if lead.phone %}<span><strong>Phone:</strong> {{ lead.phone }}</span>{% endif %}
+              {% if lead.website %}<span><strong>Web:</strong> <a href="{{ lead.website }}" target="_blank" rel="noopener" class="text-indigo-600 dark:text-indigo-400 underline">{{ lead.website }}</a></span>{% endif %}
+            </div>
+            {% endif %}
+            {% set sm = lead.social_media or {} %}
+            {% if sm.linkedin or sm.twitter or sm.facebook or sm.instagram %}
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              <strong>Social:</strong>
+              {% if sm.linkedin %}<a href="{{ sm.linkedin }}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 font-semibold hover:underline">LinkedIn</a>{% endif %}
+              {% if sm.twitter %}<a href="{{ sm.twitter }}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold hover:underline">X / Twitter</a>{% endif %}
+              {% if sm.facebook %}<a href="{{ sm.facebook }}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 font-semibold hover:underline">Facebook</a>{% endif %}
+              {% if sm.instagram %}<a href="{{ sm.instagram }}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-800 dark:text-pink-300 font-semibold hover:underline">Instagram</a>{% endif %}
+            </div>
+            {% endif %}
+          </div>
+
+          {% if lead.why_termpatrol_fits %}
+          <div class="pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 text-[11px] text-slate-600 dark:text-slate-300 italic">
+            {{ lead.why_termpatrol_fits }}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="py-4 text-center text-xs text-slate-400">No leads generated for {{ vcfg.display_name }} yet. Click <strong>Generate Leads</strong> above to run the AI agent.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
   </div>
 
   <!-- ===================================================================== -->
@@ -748,7 +991,48 @@
 <script src="https://js.stripe.com/v3/"></script>
 {% endif %}
 <script>
-  const ADMIN_TABS = ['users', 'contracts', 'payments', 'inquiries'];
+  const ADMIN_TABS = ['users', 'contracts', 'payments', 'unpaid', 'cancelled', 'leads', 'inquiries'];
+
+  async function generateVerticalLeads(ev, verticalId) {
+    ev.preventDefault();
+    const btn = document.getElementById('lead-btn-' + verticalId);
+    const regionInput = document.getElementById('lead-region-' + verticalId);
+    const origText = btn ? btn.textContent : 'Generate Leads';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Researching Leads...';
+    }
+    try {
+      const resp = await fetch('/admin/leads/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          vertical_id: verticalId,
+          region_hint: regionInput ? regionInput.value.trim() : ''
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        alert('Could not generate leads: ' + (data.error || 'Unknown error'));
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+        return false;
+      }
+      window.location.href = '/admin?tab=leads';
+    } catch (e) {
+      alert('Network error generating leads: ' + e.message);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+    return false;
+  }
   const STRIPE_PK = {{ (stripe_publishable_key or '')|tojson }};
   let stripeClient = null;
   let stripeCardElement = null;
