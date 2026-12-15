@@ -551,11 +551,45 @@ def get_workspace(workspace_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _expire_ended_cancelling_plans() -> None:
+    """Transition any 'cancelling' Pro user/workspace whose paid period has ended over to Free."""
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE user_profiles
+                SET plan_tier = 'free',
+                    billing_status = 'active',
+                    custom_monthly_price = NULL,
+                    next_billing_date = NULL,
+                    stripe_subscription_id = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(COALESCE(plan_tier, 'free')) = 'pro'
+                  AND LOWER(COALESCE(billing_status, 'active')) = 'cancelling'
+                  AND next_billing_date IS NOT NULL
+                  AND next_billing_date < CURDATE()
+            """))
+            conn.execute(text("""
+                UPDATE workspaces
+                SET plan_tier = 'free',
+                    billing_status = 'active',
+                    custom_monthly_price = NULL,
+                    next_billing_date = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(COALESCE(plan_tier, 'free')) = 'pro'
+                  AND LOWER(COALESCE(billing_status, 'active')) = 'cancelling'
+                  AND next_billing_date IS NOT NULL
+                  AND next_billing_date < CURDATE()
+            """))
+    except Exception:
+        pass
+
+
 def get_user_plan(user_email: str) -> str:
     """Return 'pro' or 'free' at the user level (checking user_profiles first, then their workspaces)."""
     clean_email = (user_email or "").strip().lower()
     if not clean_email:
         return "free"
+    _expire_ended_cancelling_plans()
     try:
         with engine.connect() as conn:
             cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM user_profiles")).fetchall()]
@@ -5590,6 +5624,7 @@ def get_user_billing_overview(user_email: str) -> Dict[str, Any]:
     and past payments for the Profile -> Billing view.
     """
     ensure_billing_and_admin_tables()
+    _expire_ended_cancelling_plans()
     clean_email = (user_email or "").strip().lower()
     sample_ids = ("ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic")
 
@@ -5819,6 +5854,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
     Aggregates all users, workspaces, billing terms, contracts, payments, and support inquiries.
     """
     ensure_billing_and_admin_tables()
+    _expire_ended_cancelling_plans()
     sample_ws_ids = {"ws_default", "ws_apex_property_management", "ws_nexus_it_solutions", "ws_metro_health_clinic"}
 
     workspaces_list: List[Dict[str, Any]] = []
@@ -5948,6 +5984,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     paid_by_email[psr["em"]] = float(psr.get("tot") or 0.0)
 
             pro_users_count = 0
+            active_pro_users_count = 0
+            cancelling_pro_users_count = 0
             free_users_count = 0
             user_mrr_usd = 0.0
 
@@ -5968,12 +6006,17 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 u_status = str(pinfo.get("billing_status") or "active").lower()
                 u_cycle = str(pinfo.get("billing_cycle") or "monthly").lower()
                 is_super_u = is_superuser_email(em)
+                tier_group = "cancelling" if (u_plan == "pro" and u_status == "cancelling") else u_plan
 
                 if not is_super_u:
                     if u_plan == "pro":
                         pro_users_count += 1
-                        if u_status not in ("cancelled", "comped"):
-                            user_mrr_usd += u_eff_rate
+                        if u_status == "cancelling":
+                            cancelling_pro_users_count += 1
+                        else:
+                            active_pro_users_count += 1
+                            if u_status not in ("cancelled", "comped"):
+                                user_mrr_usd += u_eff_rate
                     else:
                         free_users_count += 1
 
@@ -5988,6 +6031,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     "active_contracts": u_active_c,
                     "review_contracts": u_review_c,
                     "plan_tier": u_plan,
+                    "effective_tier_group": tier_group,
                     "billing_cycle": u_cycle,
                     "custom_monthly_price": float(u_cp) if u_cp is not None else None,
                     "custom_monthly_price_val": float(u_cp) if u_cp is not None else "",
@@ -6068,6 +6112,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "kpis": {
             "total_users": len(users_list),
             "pro_users": pro_users_count,
+            "active_pro_users": active_pro_users_count,
+            "cancelling_pro_users": cancelling_pro_users_count,
             "free_users": free_users_count,
             "total_workspaces": len([w for w in workspaces_list if not w["is_sample"]]),
             "all_workspaces_including_demo": len(workspaces_list),
@@ -6714,6 +6760,7 @@ def admin_delete_payment(payment_id: int) -> bool:
 def get_user_stripe_info(user_email: str) -> Dict[str, Any]:
     """Return Stripe customer/subscription/payment_method IDs and current billing settings for a user."""
     ensure_billing_and_admin_tables()
+    _expire_ended_cancelling_plans()
     clean_email = (user_email or "").strip().lower()
     if not clean_email:
         return {}
@@ -6721,7 +6768,8 @@ def get_user_stripe_info(user_email: str) -> Dict[str, Any]:
         with engine.connect() as conn:
             row = conn.execute(text("""
                 SELECT email, full_name, plan_tier, billing_cycle, custom_monthly_price,
-                       billing_status, stripe_customer_id, stripe_subscription_id, stripe_payment_method_id
+                       billing_status, next_billing_date,
+                       stripe_customer_id, stripe_subscription_id, stripe_payment_method_id
                 FROM user_profiles
                 WHERE LOWER(TRIM(email)) = :email
                 LIMIT 1
@@ -6856,6 +6904,7 @@ def record_stripe_payment_idempotent(
     and activate Pro at the paid amount.
     """
     ensure_billing_and_admin_tables()
+    _expire_ended_cancelling_plans()
     clean_email = (user_email or "").strip().lower()
     if not clean_email:
         return None
@@ -6918,3 +6967,114 @@ def record_stripe_payment_idempotent(
     except Exception as e:
         logger.error(f"Error recording Stripe payment for {clean_email}: {e}")
         return None
+
+
+def schedule_user_downgrade_at_period_end(user_email: str, period_end_ymd: Optional[str] = None) -> Dict[str, Any]:
+    """
+    When a Pro user who has already paid for the current billing cycle switches to Free,
+    keep Pro features active through the end of the current cycle (billing_status='cancelling'),
+    after which they move automatically to Free.
+    """
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return {"scheduled": False}
+    ensure_billing_and_admin_tables()
+    _ensure_user_profile_row(clean_email)
+
+    today_d = date.today()
+    resolved_end: Optional[date] = None
+    if period_end_ymd:
+        try:
+            resolved_end = datetime.strptime(str(period_end_ymd)[:10], "%Y-%m-%d").date()
+        except Exception:
+            resolved_end = None
+
+    try:
+        with engine.connect() as conn:
+            up_r = conn.execute(text("""
+                SELECT plan_tier, billing_cycle, custom_monthly_price, next_billing_date, payment_method_summary
+                FROM user_profiles WHERE LOWER(TRIM(email)) = :email LIMIT 1
+            """), {"email": clean_email}).mappings().first()
+
+            if not resolved_end and up_r and up_r.get("next_billing_date"):
+                nb = up_r["next_billing_date"]
+                resolved_end = nb.date() if isinstance(nb, datetime) else (nb if isinstance(nb, date) else None)
+
+            paid_row = conn.execute(text("""
+                SELECT paid_at FROM billing_payments
+                WHERE LOWER(TRIM(COALESCE(user_email, ''))) = :email
+                  AND LOWER(payment_status) = 'paid'
+                  AND LOWER(plan_tier) = 'pro'
+                ORDER BY paid_at DESC, id DESC LIMIT 1
+            """), {"email": clean_email}).first()
+
+        if not resolved_end and paid_row and paid_row[0]:
+            pa = paid_row[0].date() if isinstance(paid_row[0], datetime) else paid_row[0]
+            if isinstance(pa, date) and (today_d - pa).days < 30:
+                resolved_end = pa + timedelta(days=30)
+
+        if resolved_end and resolved_end >= today_d:
+            end_ymd = resolved_end.strftime("%Y-%m-%d")
+            end_disp = resolved_end.strftime("%b %d, %Y")
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    UPDATE user_profiles
+                    SET plan_tier = 'pro',
+                        billing_status = 'cancelling',
+                        next_billing_date = :end_ymd,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE LOWER(TRIM(email)) = :email
+                """), {"email": clean_email, "end_ymd": end_ymd})
+            _sync_user_billing_to_workspaces(
+                user_email=clean_email,
+                plan_tier="pro",
+                custom_price=float(up_r["custom_monthly_price"]) if (up_r and up_r.get("custom_monthly_price") is not None) else None,
+                billing_status="cancelling",
+                billing_cycle=(up_r or {}).get("billing_cycle") or "monthly",
+                next_bill=end_ymd,
+                pay_method=(up_r or {}).get("payment_method_summary"),
+            )
+            return {"scheduled": True, "period_end_ymd": end_ymd, "period_end_display": end_disp}
+    except Exception as e:
+        logger.warning(f"schedule_user_downgrade_at_period_end notice for {clean_email}: {e}")
+
+    set_user_plan(clean_email, "free", record_payment=False)
+    return {"scheduled": False}
+
+
+def reactivate_rejoined_pro_user(
+    user_email: str,
+    custom_monthly_price: Optional[float] = None,
+    next_billing_ymd: Optional[str] = None,
+) -> bool:
+    """
+    Reactivate a cancelled-at-period-end Pro user who rejoined for the next billing cycle
+    with updated billing details.
+    """
+    clean_email = (user_email or "").strip().lower()
+    if not clean_email:
+        return False
+    ensure_billing_and_admin_tables()
+    _ensure_user_profile_row(clean_email)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE user_profiles
+                SET plan_tier = 'pro',
+                    billing_status = 'active',
+                    custom_monthly_price = COALESCE(:price, custom_monthly_price),
+                    next_billing_date = COALESCE(:next_b, next_billing_date),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE LOWER(TRIM(email)) = :email
+            """), {"email": clean_email, "price": custom_monthly_price, "next_b": next_billing_ymd})
+        _sync_user_billing_to_workspaces(
+            user_email=clean_email,
+            plan_tier="pro",
+            custom_price=custom_monthly_price,
+            billing_status="active",
+            next_bill=next_billing_ymd,
+        )
+        return True
+    except Exception as e:
+        logger.error(f"Error reactivating rejoined Pro user {clean_email}: {e}")
+        return False

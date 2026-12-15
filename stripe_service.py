@@ -78,9 +78,12 @@ def create_pro_checkout_session(
     cancel_url: str,
     price_usd: Optional[float] = None,
     billing_cycle: str = "monthly",
+    trial_end_ts: Optional[int] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """
     Create a Stripe Checkout Session (subscription mode) for TermPatrol Pro.
+    When trial_end_ts is supplied (rejoining after cancellation), the new subscription
+    takes effect at the next billing cycle with $0 charged today.
     Returns (checkout_url, error_message).
     """
     if not is_stripe_configured():
@@ -117,6 +120,25 @@ def create_pro_checkout_session(
             "quantity": 1,
         }]
 
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    is_rejoin_next_cycle = bool(trial_end_ts and int(trial_end_ts) > now_ts + 120)
+    sub_data: Dict[str, Any] = {
+        "metadata": {
+            "user_email": clean_email,
+            "plan_tier": "pro",
+            "rejoin": "1" if is_rejoin_next_cycle else "0",
+        }
+    }
+    sess_meta: Dict[str, Any] = {
+        "user_email": clean_email,
+        "plan_tier": "pro",
+        "amount_usd": f"{amount_usd:.2f}",
+        "rejoin": "1" if is_rejoin_next_cycle else "0",
+    }
+    if is_rejoin_next_cycle:
+        sub_data["trial_end"] = int(trial_end_ts)
+        sess_meta["next_cycle_start"] = str(int(trial_end_ts))
+
     try:
         sess = stripe.checkout.Session.create(
             mode="subscription",
@@ -125,8 +147,8 @@ def create_pro_checkout_session(
             success_url=success_url,
             cancel_url=cancel_url,
             allow_promotion_codes=True,
-            metadata={"user_email": clean_email, "plan_tier": "pro", "amount_usd": f"{amount_usd:.2f}"},
-            subscription_data={"metadata": {"user_email": clean_email, "plan_tier": "pro"}},
+            metadata=sess_meta,
+            subscription_data=sub_data,
         )
         return sess.url, None
     except Exception as e:
@@ -184,6 +206,18 @@ def verify_and_activate_checkout_session(
 
     amount_total_cents = getattr(sess, "amount_total", None)
     amount_usd = float(amount_total_cents) / 100.0 if amount_total_cents is not None else float(meta.get("amount_usd") or 49.00)
+    is_rejoin = meta.get("rejoin") == "1"
+
+    # If rejoining for the next billing cycle, cancel any prior cancel-at-period-end subscription
+    # so only the new rejoined subscription remains active in Stripe.
+    if is_rejoin and customer_id and sub_id:
+        try:
+            old_subs = stripe.Subscription.list(customer=customer_id, status="all", limit=20)
+            for os_sub in (old_subs.data or []):
+                if os_sub.id != sub_id and os_sub.status in ("active", "trialing"):
+                    stripe.Subscription.cancel(os_sub.id)
+        except Exception as cleanup_err:
+            logger.warning(f"Old subscription cleanup notice on rejoin for {user_email}: {cleanup_err}")
 
     inv_obj = sess.invoice
     inv_id = inv_obj if isinstance(inv_obj, str) else getattr(inv_obj, "id", None)
@@ -193,24 +227,37 @@ def verify_and_activate_checkout_session(
         pi = getattr(inv_obj, "payment_intent", None)
         pi_id = pi if isinstance(pi, str) else getattr(pi, "id", None)
 
-    payment_method_label = "Card on file"
-    record_stripe_payment_idempotent(
-        user_email=user_email,
-        amount_usd=amount_usd,
-        plan_tier="pro",
-        payment_status="paid",
-        payment_method=payment_method_label,
-        invoice_number=inv_num,
-        stripe_checkout_session_id=sess.id,
-        stripe_invoice_id=inv_id,
-        stripe_payment_intent_id=pi_id,
-        notes="Stripe Checkout Pro subscription",
-    )
+    if is_rejoin and amount_usd == 0.0:
+        from db import reactivate_rejoined_pro_user
+        next_ts = meta.get("next_cycle_start")
+        next_ymd = None
+        if next_ts:
+            try:
+                next_ymd = datetime.fromtimestamp(int(next_ts), tz=timezone.utc).strftime("%Y-%m-%d")
+            except Exception:
+                next_ymd = None
+        configured_rate = float(meta.get("amount_usd") or 49.00)
+        reactivate_rejoined_pro_user(user_email, custom_monthly_price=configured_rate, next_billing_ymd=next_ymd)
+    else:
+        payment_method_label = "Card on file"
+        record_stripe_payment_idempotent(
+            user_email=user_email,
+            amount_usd=amount_usd,
+            plan_tier="pro",
+            payment_status="paid",
+            payment_method=payment_method_label,
+            invoice_number=inv_num,
+            stripe_checkout_session_id=sess.id,
+            stripe_invoice_id=inv_id,
+            stripe_payment_intent_id=pi_id,
+            notes="Stripe Checkout Pro subscription",
+        )
     sync_user_card_from_stripe(user_email)
     return {
         "ok": True,
         "user_email": user_email,
         "amount_usd": amount_usd,
+        "rejoin": is_rejoin,
         "customer_id": customer_id,
         "subscription_id": sub_id,
     }
@@ -238,24 +285,70 @@ def create_customer_portal_session(user_email: str, return_url: str) -> Tuple[Op
         return None, str(e)
 
 
-def cancel_user_stripe_subscription(user_email: str) -> bool:
-    """Cancel any active Stripe subscription for user_email when downgrading to Free."""
+def cancel_user_stripe_subscription(user_email: str, at_period_end: bool = True) -> Dict[str, Any]:
+    """
+    Cancel all active Stripe subscriptions for user_email.
+    By default (at_period_end=True), sets cancel_at_period_end=True so the user keeps
+    Pro access until current_period_end and Stripe Portal shows 'Cancels on <date>' instead of 'Active'.
+    """
     from db import get_user_stripe_info, save_user_stripe_ids
 
     if not is_stripe_configured():
-        return False
-    info = get_user_stripe_info(user_email)
+        return {"ok": False, "cancelled_count": 0, "period_end_ymd": None}
+
+    clean_email = (user_email or "").strip().lower()
+    info = get_user_stripe_info(clean_email) or {}
+    cid = (info.get("stripe_customer_id") or "").strip()
     sub_id = (info.get("stripe_subscription_id") or "").strip()
-    if not sub_id:
-        return False
+
     _init_stripe()
-    try:
-        stripe.Subscription.cancel(sub_id)
-        save_user_stripe_ids(user_email, stripe_subscription_id="")
-        return True
-    except Exception as e:
-        logger.warning(f"Stripe subscription cancellation notice for {user_email}: {e}")
-        return False
+    if not cid and clean_email:
+        try:
+            search = stripe.Customer.list(email=clean_email, limit=1)
+            if search and search.data:
+                cid = search.data[0].id
+                save_user_stripe_ids(clean_email, stripe_customer_id=cid)
+        except Exception:
+            pass
+
+    sub_ids_to_cancel = []
+    if cid:
+        try:
+            subs = stripe.Subscription.list(customer=cid, status="all", limit=20)
+            for s in (subs.data or []):
+                if s.status in ("active", "trialing"):
+                    sub_ids_to_cancel.append(s.id)
+        except Exception as list_err:
+            logger.warning(f"Stripe subscription list notice for {clean_email}: {list_err}")
+
+    if sub_id and sub_id not in sub_ids_to_cancel:
+        sub_ids_to_cancel.append(sub_id)
+
+    latest_period_end_ts: Optional[int] = None
+    cancelled_count = 0
+    for sid in sub_ids_to_cancel:
+        try:
+            if at_period_end:
+                mod = stripe.Subscription.modify(sid, cancel_at_period_end=True)
+                pe = getattr(mod, "current_period_end", None)
+                if not pe and getattr(mod, "items", None) and getattr(mod.items, "data", None):
+                    pe = getattr(mod.items.data[0], "current_period_end", None)
+                if pe and (latest_period_end_ts is None or int(pe) > latest_period_end_ts):
+                    latest_period_end_ts = int(pe)
+            else:
+                stripe.Subscription.cancel(sid)
+            cancelled_count += 1
+        except Exception as e:
+            logger.warning(f"Stripe subscription cancellation notice ({sid}) for {clean_email}: {e}")
+
+    if not at_period_end:
+        save_user_stripe_ids(clean_email, stripe_subscription_id="")
+
+    period_end_ymd = None
+    if latest_period_end_ts:
+        period_end_ymd = datetime.fromtimestamp(latest_period_end_ts, tz=timezone.utc).strftime("%Y-%m-%d")
+
+    return {"ok": cancelled_count > 0, "cancelled_count": cancelled_count, "period_end_ymd": period_end_ymd}
 
 
 def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, Dict[str, Any]]:
@@ -317,6 +410,17 @@ def process_stripe_webhook(payload_bytes: bytes, sig_header: str) -> Tuple[int, 
         user_email = (obj.get("customer_email") or get_user_by_stripe_customer_id(cid) or "").strip().lower()
         if user_email:
             update_user_billing_status(user_email, "past_due")
+    elif etype == "customer.subscription.updated":
+        cid = obj.get("customer")
+        user_email = (get_user_by_stripe_customer_id(cid) or "").strip().lower()
+        if user_email:
+            if obj.get("cancel_at_period_end"):
+                pe = obj.get("current_period_end")
+                pe_ymd = datetime.fromtimestamp(int(pe), tz=timezone.utc).strftime("%Y-%m-%d") if pe else None
+                from db import schedule_user_downgrade_at_period_end
+                schedule_user_downgrade_at_period_end(user_email, period_end_ymd=pe_ymd)
+            elif obj.get("status") == "active":
+                update_user_billing_status(user_email, "active")
     elif etype == "customer.subscription.deleted":
         cid = obj.get("customer")
         user_email = (get_user_by_stripe_customer_id(cid) or "").strip().lower()

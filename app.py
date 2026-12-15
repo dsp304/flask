@@ -82,6 +82,7 @@ from db import (
     is_superuser_email,
     get_user_billing_overview,
     get_user_stripe_info,
+    schedule_user_downgrade_at_period_end,
     record_contact_inquiry,
     update_contact_inquiry_delivery,
     update_contact_inquiry_status,
@@ -2172,7 +2173,23 @@ def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str]
     cycle = s_info.get("billing_cycle") or "monthly"
     full_name = session.get("user_name") or s_info.get("full_name") or user_email.split("@")[0]
 
-    if not force_new_card:
+    # If the user is currently in 'cancelling' state (paid through next_billing_date) and is
+    # rejoining Pro, defer the first Stripe charge to their next billing cycle via trial_end.
+    trial_end_ts = None
+    if s_info.get("plan_tier") == "pro" and (s_info.get("billing_status") or "").lower() == "cancelling":
+        nbd = s_info.get("next_billing_date")
+        if nbd:
+            try:
+                nb_date = nbd if isinstance(nbd, date) else datetime.strptime(str(nbd)[:10], "%Y-%m-%d").date()
+                nb_dt = datetime(nb_date.year, nb_date.month, nb_date.day, 0, 0, 0, tzinfo=timezone.utc)
+                ts_candidate = int(nb_dt.timestamp())
+                # Stripe requires trial_end to be at least 48 hours or in the future; use if > now + 120
+                if ts_candidate > int(datetime.now(timezone.utc).timestamp()) + 120:
+                    trial_end_ts = ts_candidate
+            except Exception:
+                trial_end_ts = None
+
+    if not force_new_card and trial_end_ts is None:
         saved_res = upgrade_with_saved_stripe_card(
             user_email=user_email,
             price_usd=price_usd,
@@ -2202,6 +2219,7 @@ def _start_stripe_checkout_for_user(user_email: str, workspace_id: Optional[str]
         cancel_url=cancel_url,
         price_usd=price_usd,
         billing_cycle=cycle,
+        trial_end_ts=trial_end_ts,
     )
     if checkout_url:
         return redirect(checkout_url, code=303)
@@ -2235,8 +2253,17 @@ def downgrade_user_tier():
         flash("Please sign in to manage your billing plan.", "info")
         return redirect(url_for("auth_login"))
 
-    cancel_user_stripe_subscription(user_email)
-    if set_user_plan(user_email, "free"):
+    cancel_res = cancel_user_stripe_subscription(user_email, at_period_end=True)
+    sched = schedule_user_downgrade_at_period_end(
+        user_email,
+        period_end_ymd=cancel_res.get("period_end_ymd"),
+    )
+    if sched.get("scheduled"):
+        flash(
+            f"Pro renewal cancelled. You will keep full Pro features through {sched['period_end_display']}, then move to Free Starter.",
+            "info",
+        )
+    elif set_user_plan(user_email, "free"):
         flash("Your subscription plan has been switched to Free Starter.", "info")
     else:
         flash("Could not update subscription plan. Please try again.", "error")
@@ -2256,7 +2283,10 @@ def stripe_checkout_success():
     res = verify_and_activate_checkout_session(session_id, expected_email=user_email)
     if res.get("ok"):
         amt = res.get("amount_usd", 49.00)
-        flash(f"🎉 Payment confirmed via Stripe (${amt:.2f})! Your account is now on the Pro Plan.", "success")
+        if res.get("rejoin") and float(amt) == 0.0:
+            flash("🎉 You have rejoined the Pro Plan! Your updated billing details are saved and your next billing cycle will begin on your scheduled renewal date.", "success")
+        else:
+            flash(f"🎉 Payment confirmed via Stripe (${amt:.2f})! Your account is now on the Pro Plan.", "success")
     else:
         flash(f"Stripe verification notice: {res.get('error', 'Could not verify payment.')}", "error")
 
@@ -2343,12 +2373,22 @@ def downgrade_workspace_tier(workspace_id: str):
         flash("You do not have permission to manage subscriptions for this workspace.", "error")
         return redirect(url_for("dashboard", workspace_id=workspace_id))
 
-    cancel_user_stripe_subscription(user_email)
-    success = set_workspace_plan(workspace_id, "free", user_email=user_email)
-    if success:
-        flash("Workspace subscription plan switched to Free Starter.", "info")
+    cancel_res = cancel_user_stripe_subscription(user_email, at_period_end=True)
+    sched = schedule_user_downgrade_at_period_end(
+        user_email,
+        period_end_ymd=cancel_res.get("period_end_ymd"),
+    )
+    if sched.get("scheduled"):
+        flash(
+            f"Pro renewal cancelled. You will keep full Pro features through {sched['period_end_display']}, then move to Free Starter.",
+            "info",
+        )
     else:
-        flash("Could not update subscription plan. Please try again.", "error")
+        success = set_workspace_plan(workspace_id, "free", user_email=user_email)
+        if success:
+            flash("Workspace subscription plan switched to Free Starter.", "info")
+        else:
+            flash("Could not update subscription plan. Please try again.", "error")
 
     next_dest = (request.args.get("next") or "").strip().lower()
     if next_dest == "billing":

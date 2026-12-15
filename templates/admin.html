@@ -46,13 +46,13 @@
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
       <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Registered Users</div>
       <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">{{ kpis.total_users }}</div>
-      <div class="text-xs text-slate-500 mt-1">{{ kpis.pro_users }} Pro &middot; {{ kpis.free_users }} Free</div>
+      <div class="text-xs text-slate-500 mt-1">{{ kpis.active_pro_users }} Active Pro &middot; {{ kpis.cancelling_pro_users }} Cancelling &middot; {{ kpis.free_users }} Free</div>
     </div>
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
       <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Subscriptions &amp; MRR</div>
       <div class="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">${{ "%.2f"|format(kpis.mrr_usd) }}<span class="text-xs font-normal text-slate-500">/mo</span></div>
-      <div class="text-xs text-slate-500 mt-1">{{ kpis.pro_users }} Pro &middot; {{ kpis.free_users }} Free</div>
+      <div class="text-xs text-slate-500 mt-1">{{ kpis.active_pro_users }} Active Pro &middot; {{ kpis.cancelling_pro_users }} Cancelling &middot; {{ kpis.free_users }} Free</div>
     </div>
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
@@ -102,12 +102,20 @@
         <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Users &amp; Billing Terms</h2>
         <p class="text-xs text-slate-500">Manage user-level Pro or Free tier plans, custom monthly rates, billing status, and next billing dates.</p>
       </div>
-      <input
-        type="search"
-        id="user-search-input"
-        oninput="applyAdminFilters()"
-        placeholder="Search user name, email, or plan..."
-        class="w-full sm:w-64 px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
+          <button type="button" data-tier-btn="all" onclick="setUserTierFilter('all')" class="adm-tier-pill px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition">All ({{ kpis.total_users }})</button>
+          <button type="button" data-tier-btn="pro" onclick="setUserTierFilter('pro')" class="adm-tier-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition">Active Pro ({{ kpis.active_pro_users }})</button>
+          <button type="button" data-tier-btn="cancelling" onclick="setUserTierFilter('cancelling')" class="adm-tier-pill px-2.5 py-1 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-white dark:hover:bg-slate-700 transition">Cancelling &rarr; Free ({{ kpis.cancelling_pro_users }})</button>
+          <button type="button" data-tier-btn="free" onclick="setUserTierFilter('free')" class="adm-tier-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition">Free ({{ kpis.free_users }})</button>
+        </div>
+        <input
+          type="search"
+          id="user-search-input"
+          oninput="applyAdminFilters()"
+          placeholder="Search user name, email, or plan..."
+          class="w-full sm:w-64 px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
     </div>
 
     <div class="overflow-x-auto">
@@ -126,9 +134,11 @@
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           {% for u in snapshot.users %}
           {% set is_pro = (u.plan_tier|lower == 'pro') %}
+          {% set is_cancelling = (u.effective_tier_group == 'cancelling') %}
           <tr
             class="adm-user-row hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition"
-            data-search="{{ (u.full_name ~ ' ' ~ u.email ~ ' ' ~ u.company_name ~ ' ' ~ u.plan_tier)|lower }}">
+            data-tier="{{ u.effective_tier_group }}"
+            data-search="{{ (u.full_name ~ ' ' ~ u.email ~ ' ' ~ u.company_name ~ ' ' ~ u.plan_tier ~ ' ' ~ u.billing_status)|lower }}">
             <td class="py-3.5 pr-3">
               <div class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <span>{{ u.full_name }}</span>
@@ -151,7 +161,9 @@
             </td>
             <td class="py-3.5 px-3 whitespace-nowrap">
               <div>
-                {% if is_pro %}
+                {% if is_cancelling %}
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500 text-white">PRO &middot; CANCELLING</span>
+                {% elif is_pro %}
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-600 text-white">⭐ PRO</span>
                 {% else %}
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">FREE</span>
@@ -160,7 +172,12 @@
               <div class="font-bold text-slate-900 dark:text-white mt-1">${{ "%.2f"|format(u.effective_monthly_price) }} / {{ u.billing_cycle }}</div>
             </td>
             <td class="py-3.5 px-3 whitespace-nowrap">
-              {% if is_pro %}
+              {% if is_cancelling %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Cancelling (Moves to Free)
+              </span>
+              <div class="text-[11px] text-amber-700 dark:text-amber-400 font-semibold mt-1">Moves to Free: {{ u.next_billing_display }}</div>
+              {% elif is_pro %}
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if u.billing_status in ('active', 'comped') %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif u.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
                 {{ u.billing_status|replace('_', ' ')|title }}
               </span>
@@ -471,6 +488,7 @@
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Billing Status</label>
           <select name="billing_status" id="ub-status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">
             <option value="active">Active</option>
+            <option value="cancelling">Cancelling (Moves to Free at Period End)</option>
             <option value="comped">Comped (Complimentary Pro)</option>
             <option value="past_due">Past Due</option>
             <option value="cancelled">Cancelled</option>
@@ -790,6 +808,18 @@
     } catch (e) {}
   }
 
+  let currentUserTierFilter = 'all';
+
+  function setUserTierFilter(tier) {
+    currentUserTierFilter = tier || 'all';
+    document.querySelectorAll('.adm-tier-pill').forEach(btn => {
+      const active = btn.getAttribute('data-tier-btn') === currentUserTierFilter;
+      btn.classList.toggle('bg-indigo-600', active);
+      btn.classList.toggle('text-white', active);
+    });
+    applyAdminFilters();
+  }
+
   function applyAdminFilters() {
     const includeSample = document.getElementById('show-sample-toggle').checked;
     const uQuery = (document.getElementById('user-search-input').value || '').trim().toLowerCase();
@@ -798,7 +828,9 @@
 
     document.querySelectorAll('.adm-user-row').forEach(row => {
       const hay = row.getAttribute('data-search') || '';
-      const show = !uQuery || hay.indexOf(uQuery) !== -1;
+      const tier = row.getAttribute('data-tier') || '';
+      const matchTier = (currentUserTierFilter === 'all' || tier === currentUserTierFilter);
+      const show = matchTier && (!uQuery || hay.indexOf(uQuery) !== -1);
       row.classList.toggle('hidden', !show);
     });
 

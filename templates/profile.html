@@ -198,11 +198,16 @@
 
       {% set is_pro = ((u_bill.plan_tier or 'free')|lower == 'pro') %}
       <div class="p-5 rounded-2xl border {% if is_pro %}border-indigo-300 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20{% else %}border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40{% endif %} space-y-4">
+        {% set is_cancelling = (is_pro and (u_bill.billing_status or '')|lower == 'cancelling') %}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-bold text-base text-slate-900 dark:text-white">{{ u_bill.full_name or profile.full_name or user_email }}</span>
-              {% if is_pro %}
+              {% if is_cancelling %}
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-500 text-white shadow-sm">
+                Pro Plan &middot; Cancels {{ u_bill.next_billing_display }}
+              </span>
+              {% elif is_pro %}
               <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
                 ⭐ Pro Plan
               </span>
@@ -212,7 +217,7 @@
               </span>
               {% endif %}
               <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if u_bill.billing_status == 'active' or u_bill.billing_status == 'comped' %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300{% elif u_bill.billing_status == 'past_due' %}bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
-                {{ (u_bill.billing_status or 'active')|replace('_', ' ')|title }}
+                {% if is_cancelling %}Cancelling (Moves to Free){% else %}{{ (u_bill.billing_status or 'active')|replace('_', ' ')|title }}{% endif %}
               </span>
             </div>
             <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ user_email }}</p>
@@ -224,7 +229,9 @@
               <span class="text-xs font-normal text-slate-500">/ {{ u_bill.billing_cycle or 'monthly' }}</span>
             </div>
             <div class="text-[11px] text-slate-500 dark:text-slate-400">
-              {% if is_pro %}
+              {% if is_cancelling %}
+                <span class="font-semibold text-amber-700 dark:text-amber-400">Pro access active through {{ u_bill.next_billing_display }}</span>, then moves to Free Starter.
+              {% elif is_pro %}
                 <span class="font-semibold text-indigo-600 dark:text-indigo-400">This amount will be billed going forward.</span> &middot; Next billing: <strong>{{ u_bill.next_billing_display }}</strong>
               {% else %}
                 Free forever &middot; Up to 5 active contracts
@@ -232,6 +239,14 @@
             </div>
           </div>
         </div>
+
+        {% if is_cancelling %}
+        <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <strong>Cancellation Scheduled:</strong> You have already paid for the current billing cycle, so you keep full Pro features through <strong>{{ u_bill.next_billing_display }}</strong> before automatically moving to Free Starter. You can rejoin Pro anytime &mdash; your new Pro plan and updated billing details will take effect starting <strong>{{ u_bill.next_billing_display }}</strong> ($0.00 charged today).
+          </div>
+        </div>
+        {% endif %}
 
         <!-- Usage & Payment Method Bar -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-xs">
@@ -259,8 +274,14 @@
               </button>
             </form>
             {% endif %}
-            {% if is_pro %}
-            <form method="POST" action="/billing/downgrade" onsubmit="return confirm('Switch your account to the Free Starter tier ($0/mo)?');">
+            {% if is_cancelling %}
+            <form method="POST" action="/billing/upgrade">
+              <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
+                Rejoin Pro Plan (Starts {{ u_bill.next_billing_display }}) &rarr;
+              </button>
+            </form>
+            {% elif is_pro %}
+            <form method="POST" action="/billing/downgrade" onsubmit="return confirm('Cancel Pro renewal and move to Free Starter at the end of your current paid billing cycle?');">
               <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                 Switch to Free Tier
               </button>
