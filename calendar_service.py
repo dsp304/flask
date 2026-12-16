@@ -298,6 +298,7 @@ def setup_calendar_reminder_for_contract(
     target_email: str,
     workspace_id: Optional[str] = None,
     user_timezone: Optional[str] = None,
+    allow_manual_reschedule: bool = False,
 ) -> Dict[str, Any]:
     """
     Setup a calendar reminder for a critical contract on the NEXT BUSINESS DAY at 9:00 AM:
@@ -324,10 +325,14 @@ def setup_calendar_reminder_for_contract(
     )
 
     if not eligible or not reminder_date or not deadline_date:
-        if contract.get("calendar_reminder_set"):
-            clear_contract_calendar_reminder(contract_id)
-        logger.info(f"Skipping calendar reminder for Contract #{contract_id}: {reason}")
-        return {"success": False, "skipped": True, "error": reason}
+        if allow_manual_reschedule and str(contract.get("status") or "").lower() != "cancelled":
+            reminder_date = get_next_business_day(local_now.date())
+            deadline_date = deadline_date or reminder_date
+        else:
+            if contract.get("calendar_reminder_set"):
+                clear_contract_calendar_reminder(contract_id)
+            logger.info(f"Skipping calendar reminder for Contract #{contract_id}: {reason}")
+            return {"success": False, "skipped": True, "error": reason}
 
     clean_email = (target_email or "").strip().lower()
     if not clean_email or "@" not in clean_email:

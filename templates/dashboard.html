@@ -436,7 +436,11 @@
             <div class="space-y-0.5">
               <div class="flex items-center space-x-2">
                 <span class="font-bold text-emerald-900 dark:text-emerald-200 text-xs sm:text-sm">Calendar Reminder Scheduled</span>
+                {% if c.calendar_reminder_in_past %}
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-amber-200 text-amber-900 dark:bg-amber-800 dark:text-amber-100">Past Reminder</span>
+                {% else %}
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-emerald-200 text-emerald-800 dark:bg-emerald-800 dark:text-emerald-100">Auto-Set</span>
+                {% endif %}
               </div>
               <p class="text-[12px] text-emerald-800 dark:text-emerald-300 leading-snug">
                 Reminder setup on <strong>{{ c.calendar_reminder_set_at_display }}</strong> using primary login email (<strong>{{ c.calendar_reminder_target_email }}</strong>).
@@ -444,7 +448,15 @@
               </p>
             </div>
           </div>
-          <div class="flex items-center space-x-2 shrink-0 self-end sm:self-center">
+          <div class="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+            {% if c.calendar_reminder_in_past %}
+            <form method="POST" action="/contracts/{{ c.id }}/setup-calendar-reminder" class="inline">
+              <input type="hidden" name="reschedule" value="1" />
+              <button type="submit" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition shadow-sm">
+                <span>Setup Another reminder</span>
+              </button>
+            </form>
+            {% endif %}
             <a href="/contracts/{{ c.id }}/calendar.ics" class="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-slate-700 transition shadow-sm" title="Download .ics Calendar Event">
               <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -563,11 +575,21 @@
                 {{ c.badge_text }}
               </span>
               {% if c.calendar_reminder_set %}
-                <div class="mt-1">
-                  <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800" title="Reminder setup on {{ c.calendar_reminder_set_at_display }} for {{ c.calendar_reminder_date_display }} at 9:00 AM ({{ c.calendar_reminder_target_email }})">
+                <div class="mt-1 space-y-1">
+                  <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold {% if c.calendar_reminder_in_past %}bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800{% else %}bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% endif %}" title="Reminder setup on {{ c.calendar_reminder_set_at_display }} for {{ c.calendar_reminder_date_display }} at 9:00 AM ({{ c.calendar_reminder_target_email }})">
                     <span>📅</span>
-                    <span>Reminder: {{ c.calendar_reminder_date_display }} · 9:00 AM</span>
+                    <span>{% if c.calendar_reminder_in_past %}Past Reminder{% else %}Reminder{% endif %}: {{ c.calendar_reminder_date_display }} &middot; 9:00 AM</span>
                   </span>
+                  {% if c.calendar_reminder_in_past %}
+                  <div>
+                    <form method="POST" action="/contracts/{{ c.id }}/setup-calendar-reminder" class="inline">
+                      <input type="hidden" name="reschedule" value="1" />
+                      <button type="submit" class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition shadow-sm">
+                        Setup Another reminder
+                      </button>
+                    </form>
+                  </div>
+                  {% endif %}
                 </div>
               {% endif %}
             </td>
@@ -910,17 +932,25 @@
             </div>
 
             <!-- Calendar Reminder Callout in Modal -->
-            <div id="modal-calendar-box" class="hidden p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
+            <div id="modal-calendar-box" class="hidden p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center space-x-2.5">
                 <span class="text-base">📅</span>
                 <div>
-                  <div class="text-xs font-bold text-emerald-900 dark:text-emerald-200">Calendar Reminder Scheduled</div>
+                  <div id="modal-calendar-title" class="text-xs font-bold text-emerald-900 dark:text-emerald-200">Calendar Reminder Scheduled</div>
                   <div class="text-[11px] text-emerald-700 dark:text-emerald-400" id="modal-calendar-text">Scheduled for primary login email</div>
                 </div>
               </div>
-              <a id="modal-calendar-link" href="#" class="px-2.5 py-1 bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 rounded font-bold text-xs border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 transition shadow-sm">
-                .ICS Event
-              </a>
+              <div class="flex items-center space-x-2">
+                <form id="modal-calendar-reschedule-form" method="POST" action="#" class="hidden">
+                  <input type="hidden" name="reschedule" value="1" />
+                  <button type="submit" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold text-xs transition shadow-sm">
+                    Setup Another reminder
+                  </button>
+                </form>
+                <a id="modal-calendar-link" href="#" class="px-2.5 py-1 bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 rounded font-bold text-xs border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 transition shadow-sm">
+                  .ICS Event
+                </a>
+              </div>
             </div>
 
             <!-- Form Actions -->
@@ -1933,12 +1963,23 @@
 
     // Handle Calendar reminder box
     const calBox = document.getElementById('modal-calendar-box');
+    const calTitle = document.getElementById('modal-calendar-title');
     const calText = document.getElementById('modal-calendar-text');
     const calLink = document.getElementById('modal-calendar-link');
+    const calReschedForm = document.getElementById('modal-calendar-reschedule-form');
     if (calBox && calText) {
       if (item.calendar_reminder_set) {
+        if (calTitle) {
+          calTitle.textContent = item.calendar_reminder_in_past
+            ? 'Past Calendar Reminder'
+            : 'Calendar Reminder Scheduled';
+        }
         calText.textContent = `Scheduled for ${item.calendar_reminder_date_display || 'next business day'} at 9:00 AM (${item.calendar_reminder_target_email || 'primary user'}) · Cutoff: ${item.calculated_cancellation_deadline || ''}`;
         if (calLink) calLink.href = `/contracts/${item.id}/calendar.ics`;
+        if (calReschedForm) {
+          calReschedForm.action = `/contracts/${item.id}/setup-calendar-reminder`;
+          calReschedForm.classList.toggle('hidden', !item.calendar_reminder_in_past);
+        }
         calBox.classList.remove('hidden');
       } else {
         calBox.classList.add('hidden');

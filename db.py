@@ -2624,6 +2624,18 @@ def _hydrate_contract_record(record: Dict[str, Any]) -> Dict[str, Any]:
         item["calendar_reminder_date_display"] = None
         item["calendar_reminder_date_short"] = None
 
+    rem_in_past = False
+    if rem_set and rem_dt:
+        try:
+            from calendar_service import get_local_now
+            now_loc = get_local_now()
+            if rem_dt < now_loc.date() or (rem_dt == now_loc.date() and now_loc.hour >= 9):
+                rem_in_past = True
+        except Exception:
+            if rem_dt < date.today():
+                rem_in_past = True
+    item["calendar_reminder_in_past"] = rem_in_past
+
     # Web calendar and .ics URLs
     try:
         from calendar_service import generate_web_calendar_links

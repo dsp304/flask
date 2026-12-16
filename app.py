@@ -2520,8 +2520,14 @@ def setup_contract_calendar_reminder_action(contract_id: int):
 
     ws_id = contract.get("workspace_id")
     target_email = user_email or (get_workspace_emails(ws_id)[0] if get_workspace_emails(ws_id) else "admin@termpatrol.com")
+    is_reschedule = (request.form.get("reschedule") == "1")
 
-    res = setup_calendar_reminder_for_contract(contract_id, target_email=target_email, workspace_id=ws_id)
+    res = setup_calendar_reminder_for_contract(
+        contract_id,
+        target_email=target_email,
+        workspace_id=ws_id,
+        allow_manual_reschedule=is_reschedule,
+    )
     if res.get("success"):
         flash(
             f"📅 Calendar reminder scheduled for {res.get('reminder_date')} at 9:00 AM ({target_email})!",
