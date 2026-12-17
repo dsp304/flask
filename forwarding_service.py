@@ -984,8 +984,13 @@ def auto_create_microsoft_forwarding_rule(
 
     existing_rule_id = None
     existing_rule_has_move = False
+    max_seq = 0
     if r_status == 200 and isinstance(rules_payload, dict):
         for rule in rules_payload.get("value") or []:
+            try:
+                max_seq = max(max_seq, int(rule.get("sequence") or 0))
+            except Exception:
+                pass
             actions = rule.get("actions") or {}
             recipient_objs = (
                 (actions.get("forwardTo") or [])
@@ -1048,26 +1053,21 @@ def auto_create_microsoft_forwarding_rule(
                 existing_rule_has_move = bool(actions.get("moveToFolder"))
                 break
 
+    next_seq = max(1, max_seq + 1)
+    fwd_recipient = [{"emailAddress": {"address": expected_addr}}]
     rule_body = {
         "displayName": "TermPatrol Contract Forwarding",
-        "sequence": 1,
+        "sequence": next_seq,
         "isEnabled": True,
         "conditions": {
             "bodyOrSubjectContains": clean_keywords,
         },
         "actions": {
-            "forwardTo": [
-                {
-                    "emailAddress": {
-                        "name": "TermPatrol",
-                        "address": expected_addr,
-                    }
-                }
-            ],
-            "stopProcessingRules": False,
+            "forwardTo": fwd_recipient,
         },
     }
 
+    w_status, w_err = 0, ""
     if existing_rule_id and not existing_rule_has_move:
         w_status, _, w_err = _authorized_json_request(
             "PATCH",
@@ -1078,15 +1078,21 @@ def auto_create_microsoft_forwarding_rule(
                 "isEnabled": True,
                 "conditions": {"bodyOrSubjectContains": clean_keywords},
                 "actions": {
-                    "forwardTo": rule_body["actions"]["forwardTo"],
-                    "redirectTo": [],
-                    "delete": False,
-                    "permanentDelete": False,
-                    "stopProcessingRules": False,
+                    "forwardTo": fwd_recipient,
                 },
             },
         )
-    else:
+        if w_status == 400:
+            # Replace instead of patching if Graph rejects modifying an existing rule's actions
+            _authorized_json_request(
+                "DELETE",
+                f"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules/{existing_rule_id}",
+                ms_conn,
+                clean_ws,
+            )
+            existing_rule_id = None
+
+    if w_status not in (200, 201):
         w_status, _, w_err = _authorized_json_request(
             "POST",
             "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
@@ -1094,6 +1100,26 @@ def auto_create_microsoft_forwarding_rule(
             clean_ws,
             body_obj=rule_body,
         )
+        if w_status == 400:
+            # Fallback POST: omit sequence, use unique displayName, and fewer keywords
+            fallback_body = {
+                "displayName": f"TermPatrol Forwarding {int(datetime.now().timestamp()) % 10000}",
+                "sequence": 1,
+                "isEnabled": True,
+                "conditions": {
+                    "bodyOrSubjectContains": clean_keywords[:5],
+                },
+                "actions": {
+                    "forwardTo": fwd_recipient,
+                },
+            }
+            w_status, _, w_err = _authorized_json_request(
+                "POST",
+                "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messageRules",
+                ms_conn,
+                clean_ws,
+                body_obj=fallback_body,
+            )
         if w_status in (200, 201) and existing_rule_id:
             _authorized_json_request(
                 "DELETE",
@@ -1132,10 +1158,11 @@ def auto_create_microsoft_forwarding_rule(
         }
 
     logger.warning(f"Auto-create Microsoft rule returned {w_status}: {w_err}")
+    err_hint = f" ({w_err[:160]})" if w_err else ""
     return {
         "success": False,
         "verified": False,
-        "message": f"Could not auto-create rule (HTTP {w_status}). Please follow the 4-step visual guide above and click Verify.",
+        "message": f"Could not auto-create rule (HTTP {w_status}{err_hint}). Please follow the 4-step visual guide above and click Verify.",
     }
 
 
