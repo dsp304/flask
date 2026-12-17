@@ -38,77 +38,108 @@
   <!-- Clean Header -->
   <header class="sticky top-0 z-40 bg-white/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-200 dark:border-slate-800">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between py-2.5 min-h-[3.75rem]">
+      <div class="flex items-center justify-between gap-2 py-2.5 min-h-[3.75rem]">
         
         <!-- Logo / Brand + H2 Tagline -->
-        <a href="/" class="flex items-center space-x-2.5 group">
-          <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 shrink-0">
+        <a href="/" class="flex items-center space-x-2 sm:space-x-2.5 group min-w-0">
+          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 shrink-0">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
             </svg>
           </div>
-          <div class="flex flex-col">
-            <span class="font-bold text-lg leading-tight tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-700 dark:from-white dark:to-indigo-300 bg-clip-text text-transparent">TermPatrol</span>
-            <h2 class="text-[11px] sm:text-xs font-medium text-indigo-600 dark:text-indigo-400 leading-tight tracking-tight">AI Powered Contract Tracker</h2>
+          <div class="flex flex-col min-w-0">
+            <span class="font-bold text-base sm:text-lg leading-tight tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-700 dark:from-white dark:to-indigo-300 bg-clip-text text-transparent truncate">TermPatrol</span>
+            <h2 class="text-[10px] sm:text-xs font-medium text-indigo-600 dark:text-indigo-400 leading-tight tracking-tight truncate">AI Powered Contract Tracker</h2>
           </div>
         </a>
 
         <!-- Right Side: User Session or Sign-in -->
         {% if session.get('user_email') %}
         {% set is_super_nav = (session.get('user_email', '')|lower == 'admin@termpatrol.com') %}
-        <div class="flex items-center space-x-2.5 sm:space-x-3 text-xs sm:text-sm">
+        <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm shrink-0">
           {% if is_super_nav %}
           <a
             href="/admin"
-            class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
+            class="inline-flex items-center space-x-1 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition whitespace-nowrap"
             title="Open Superuser Admin Universal View">
-            <span>🛡️ Admin Console</span>
+            <span>🛡️ Admin</span><span class="hidden sm:inline">Console</span>
           </a>
           {% else %}
           <!-- In-App Plan Badge / Upgrade Pill -->
           <button 
             type="button" 
             onclick="if(typeof openPricingModal==='function'){openPricingModal();}else{window.location.href='/profile?tab=billing';}" 
-            class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold {% if plan_tier == 'pro' %}bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400{% endif %} transition shadow-sm"
+            class="inline-flex items-center space-x-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold {% if plan_tier == 'pro' %}bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400{% endif %} transition shadow-sm whitespace-nowrap"
             title="View Workspace Pricing & Plan">
             {% if plan_tier == 'pro' %}
-              <span>⭐ Pro Plan</span>
+              <span>⭐ Pro</span><span class="hidden sm:inline">Plan</span>
             {% else %}
-              <span>Free Plan</span>
+              <span>Free</span><span class="hidden sm:inline">Plan</span>
               <span class="text-indigo-400">&bull;</span>
               <span class="text-indigo-600 dark:text-indigo-400 font-bold hover:underline">Upgrade</span>
             {% endif %}
           </button>
           {% endif %}
-          <span class="text-slate-300 dark:text-slate-700">|</span>
-          <span class="text-slate-600 dark:text-slate-400">
-            Welcome 
-            <a href="{% if is_super_nav %}/admin{% else %}/dashboard{% endif %}" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline hover:text-indigo-700 dark:hover:text-indigo-300 transition" title="{% if is_super_nav %}Go to Admin Console{% else %}Go to Dashboard{% endif %}">
-              {{ session.get('user_name') or session.get('user_email').split('@')[0] }}
+
+          <!-- Desktop Nav Links -->
+          <div class="hidden sm:flex items-center space-x-3">
+            <span class="text-slate-300 dark:text-slate-700">|</span>
+            <span class="text-slate-600 dark:text-slate-400">
+              Welcome 
+              <a href="{% if is_super_nav %}/admin{% else %}/dashboard{% endif %}" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline hover:text-indigo-700 dark:hover:text-indigo-300 transition" title="{% if is_super_nav %}Go to Admin Console{% else %}Go to Dashboard{% endif %}">
+                {{ session.get('user_name') or session.get('user_email').split('@')[0] }}
+              </a>
+            </span>
+            <span class="text-slate-300 dark:text-slate-700">|</span>
+            <a href="/profile?tab=profile" class="text-xs font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 transition">
+              Profile
             </a>
-          </span>
-          <span class="text-slate-300 dark:text-slate-700">|</span>
-          <a href="/profile?tab=profile" class="text-xs font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 transition">
-            Profile
-          </a>
-          <span class="text-slate-300 dark:text-slate-700">|</span>
-          <a href="/auth/logout" class="text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition">
-            Sign out
-          </a>
+            <span class="text-slate-300 dark:text-slate-700">|</span>
+            <a href="/auth/logout" class="text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition">
+              Sign out
+            </a>
+          </div>
+
+          <!-- Mobile Menu Button -->
+          <button
+            type="button"
+            onclick="document.getElementById('mobile-nav-menu').classList.toggle('hidden')"
+            aria-label="Toggle navigation menu"
+            class="sm:hidden inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
         </div>
         {% else %}
-        <div class="flex items-center space-x-4 sm:space-x-6 text-xs sm:text-sm">
-          <a href="/#pricing" class="font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-white transition">
+        <div class="flex items-center gap-3 sm:gap-6 text-xs sm:text-sm shrink-0">
+          <a href="/#pricing" class="font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-white transition whitespace-nowrap">
             Pricing
           </a>
-          <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="inline-flex items-center space-x-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition">
-            <span>Sign in with Google or Microsoft</span>
+          <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition whitespace-nowrap">
+            <span>Sign in/up</span>
             <span>&rarr;</span>
           </a>
         </div>
         {% endif %}
 
       </div>
+
+      {% if session.get('user_email') %}
+      {% set is_super_nav = (session.get('user_email', '')|lower == 'admin@termpatrol.com') %}
+      <div id="mobile-nav-menu" class="hidden sm:hidden pb-3 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
+        <a href="{% if is_super_nav %}/admin{% else %}/dashboard{% endif %}" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 font-semibold text-indigo-600 dark:text-indigo-400">
+          <span>{% if is_super_nav %}Admin Console{% else %}Dashboard{% endif %}</span>
+          <span class="text-slate-500 font-normal truncate max-w-[160px]">{{ session.get('user_name') or session.get('user_email').split('@')[0] }}</span>
+        </a>
+        <a href="/profile?tab=profile" class="block px-2.5 py-2 rounded-lg font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          Profile &amp; Billing
+        </a>
+        <a href="/auth/logout" class="block px-2.5 py-2 rounded-lg font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
+          Sign out
+        </a>
+      </div>
+      {% endif %}
     </div>
   </header>
 
