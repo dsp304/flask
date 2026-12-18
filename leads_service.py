@@ -156,6 +156,131 @@ def classify_lead_reply_interest(
         return {"status": "replied", "summary": body_text[:180].strip()}
 
 
+def draft_and_review_outreach_email(
+    vertical_id: str,
+    sample_leads: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Two-agent outreach email pipeline:
+    1) Drafting Agent writes a first draft for the selected vertical.
+    2) Reviewer Agent rewrites it in plain layman's terms for non-technical office managers,
+       ensuring 2+ vertical-specific examples covering both major AND smaller contracts (like supplies).
+    Returns the reviewed draft + review notes for final admin approval before sending.
+    """
+    clean_v = (vertical_id or "general_b2b").strip()
+    if clean_v not in VERTICAL_CONFIGS:
+        clean_v = "general_b2b"
+    v_cfg = VERTICAL_CONFIGS[clean_v]
+    v_name = v_cfg.get("display_name", "General Business")
+    cats = ", ".join(v_cfg.get("categories", []))
+
+    vertical_small_examples = {
+        "property_mgmt": "elevator/HVAC service agreements as well as smaller recurring contracts like landscaping, snow removal, janitorial, or building supplies",
+        "dental_medical": "imaging/chair equipment leases as well as smaller recurring contracts like clinical/office supplies, linen & sterilization, or medical waste pickups",
+        "msp_it": "software & internet/fiber contracts as well as smaller recurring vendor agreements like hardware warranties, backup tools, or office IT supplies",
+        "logistics_mfg": "forklift/fleet leases and freight rates as well as smaller recurring contracts like packaging supplies, pallets, uniforms, or facility utilities",
+        "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
+    }
+    ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
+
+    sample_names = ", ".join(
+        str(ld.get("business_name") or "").strip()
+        for ld in (sample_leads or [])[:3]
+        if str(ld.get("business_name") or "").strip()
+    )
+
+    client = get_genai_client()
+    transient_codes = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED")
+
+    def _call_json(prompt_text: str) -> Dict[str, Any]:
+        last_err: Optional[Exception] = None
+        for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+            for attempt in range(2):
+                try:
+                    resp = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt_text,
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            temperature=0.3,
+                        ),
+                    )
+                    return json.loads((getattr(resp, "text", "") or "{}").strip())
+                except Exception as exc:
+                    last_err = exc
+                    if attempt == 0 and any(c in str(exc) for c in transient_codes):
+                        time.sleep(1.5)
+                        continue
+                    break
+        raise last_err or RuntimeError("AI draft generation failed")
+
+    # Agent 1: Initial Drafting Agent
+    draft_prompt = f"""You are Agent 1 (Outreach Drafting Agent) for TermPatrol (https://termpatrol.com).
+Write a concise, friendly cold outreach email for businesses in the "{v_name}" industry.
+Target categories: {cats}
+Sample businesses selected: {sample_names or v_name}
+
+Keep the personalization placeholders {{decision_maker}} and {{business_name}} intact so we can send to multiple selected leads.
+Sign off from "TermPatrol Team" / "hello@termpatrol.com".
+
+Return JSON ONLY:
+{{
+  "subject": "...",
+  "body": "..."
+}}"""
+
+    try:
+        draft_data = _call_json(draft_prompt)
+        initial_subject = str(draft_data.get("subject") or f"Quick question for {{business_name}} on vendor renewals").strip()
+        initial_body = str(draft_data.get("body") or "").strip()
+        if not initial_body:
+            raise ValueError("Empty initial draft")
+    except Exception as e:
+        return {"ok": False, "error": f"Drafting agent failed: {e}"}
+
+    # Agent 2: Reviewer Agent (Plain language for office managers + vertical examples + small contracts like supplies)
+    review_prompt = f"""You are Agent 2 (Email Reviewer Agent) reviewing an outreach email before it goes to the Admin for final approval.
+The recipients are busy, non-technical **office managers** in the "{v_name}" industry.
+
+Review and rewrite the draft below to strictly satisfy ALL of these rules:
+1. **Layman's Terms Only**: Remove any technical or legal jargon (avoid terms like "SaaS", "API", "AI extraction", "automation pipeline", "evergreen clause", "metadata", "onboarding workflow"). Explain how TermPatrol works in simple, everyday words (e.g., forward vendor emails or let TermPatrol watch your inbox, and it puts a reminder on your calendar before a deadline passes).
+2. **Include 2 Concrete Vertical Examples**: Show 2 practical examples of how TermPatrol helps in "{v_name}".
+3. **Include Smaller Contracts Too (Not Just Huge Ones)**: Make sure the examples cover BOTH larger agreements AND smaller everyday contracts like supplies or routine services ({ex_hint}).
+4. **Preserve Placeholders**: Keep {{decision_maker}} and {{business_name}} intact, keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
+
+FIRST DRAFT SUBJECT: {initial_subject}
+FIRST DRAFT BODY:
+{initial_body}
+
+Return JSON ONLY:
+{{
+  "reviewed_subject": "...",
+  "reviewed_body": "...",
+  "review_notes": [
+    "short bullet of what you simplified or improved",
+    "short bullet of the vertical & small-contract examples added"
+  ]
+}}"""
+
+    try:
+        rev_data = _call_json(review_prompt)
+        rev_subj = str(rev_data.get("reviewed_subject") or initial_subject).strip()
+        rev_body = str(rev_data.get("reviewed_body") or initial_body).strip()
+        notes = rev_data.get("review_notes") or []
+        if not isinstance(notes, list):
+            notes = [str(notes)]
+        return {
+            "ok": True,
+            "vertical_name": v_name,
+            "initial_draft": {"subject": initial_subject, "body": initial_body},
+            "reviewed_subject": rev_subj,
+            "reviewed_body": rev_body,
+            "review_notes": [str(n).strip() for n in notes if str(n).strip()][:5],
+        }
+    except Exception as e:
+        return {"ok": False, "error": f"Reviewer agent failed: {e}"}
+
+
 def _extract_json_leads(raw_text: str) -> List[Dict[str, Any]]:
     """Parse JSON array/object from grounded text output."""
     if not raw_text:

@@ -1124,7 +1124,20 @@
 
       <!-- Step 2: Review & Edit Draft -->
       <div class="space-y-2">
-        <label class="block font-bold text-slate-800 dark:text-slate-200">2. Review &amp; Approve Personalized Email Draft</label>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="block font-bold text-slate-800 dark:text-slate-200">2. AI Draft + Reviewer Agent (For Office Managers)</label>
+          <button
+            type="button"
+            id="outreach-ai-draft-btn"
+            onclick="prepareTwoAgentDraft()"
+            class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-sm transition">
+            🤖 Draft &amp; Review Email (2 Agents)
+          </button>
+        </div>
+        <div id="outreach-review-box" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-[11px] text-indigo-950 dark:text-indigo-200 space-y-1">
+          <div class="font-bold text-indigo-900 dark:text-indigo-300">✅ Reviewer Agent Checks Completed (Ready for Admin Final Approval):</div>
+          <ul id="outreach-review-notes" class="list-disc pl-4 space-y-0.5"></ul>
+        </div>
         <p class="text-[11px] text-slate-500">Available personalization variables: <code class="font-mono">{business_name}</code>, <code class="font-mono">{decision_maker}</code>, <code class="font-mono">{why_termpatrol_fits}</code>, <code class="font-mono">{vertical_name}</code></p>
         <div>
           <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Subject</label>
@@ -1236,6 +1249,52 @@ hello@termpatrol.com</textarea>
         .replaceAll('{decision_maker}', dm)
         .replaceAll('{why_termpatrol_fits}', why)
         .replaceAll('{vertical_name}', vname);
+    }
+  }
+
+  async function prepareTwoAgentDraft() {
+    const checked = Array.from(document.querySelectorAll('.outreach-lead-cb:checked'));
+    const leadIds = checked.map(cb => Number(cb.value));
+    const vf = document.getElementById('outreach-vertical-filter').value;
+    const btn = document.getElementById('outreach-ai-draft-btn');
+    const revBox = document.getElementById('outreach-review-box');
+    const revNotes = document.getElementById('outreach-review-notes');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Agent 1 Drafting → Agent 2 Reviewing...';
+    try {
+      const resp = await fetch('/admin/leads/prepare-outreach-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          lead_ids: leadIds,
+          vertical_id: vf !== 'all' ? vf : ''
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        alert('Could not prepare reviewed draft: ' + (data.error || 'Unknown error'));
+        btn.disabled = false;
+        btn.textContent = '🤖 Draft & Review Email (2 Agents)';
+        return;
+      }
+      document.getElementById('outreach-subject').value = data.reviewed_subject || '';
+      document.getElementById('outreach-body').value = data.reviewed_body || '';
+      if (revBox && revNotes) {
+        revNotes.innerHTML = '';
+        (data.review_notes || []).forEach(note => {
+          const li = document.createElement('li');
+          li.textContent = note;
+          revNotes.appendChild(li);
+        });
+        revBox.classList.toggle('hidden', !(data.review_notes && data.review_notes.length));
+      }
+      updateOutreachPreview();
+    } catch (e) {
+      alert('Network error preparing draft: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🤖 Draft & Review Email (2 Agents)';
     }
   }
 

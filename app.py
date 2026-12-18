@@ -3572,6 +3572,27 @@ def admin_prune_broken_leads_action():
     return redirect(url_for("admin_universal_view", tab="leads"))
 
 
+@app.route("/admin/leads/prepare-outreach-draft", methods=["POST"])
+def admin_prepare_outreach_draft_action():
+    """Superuser action: run Agent 1 (Drafting) + Agent 2 (Office-Manager Reviewer) and return reviewed draft."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    data = request.get_json(silent=True) or {}
+    lead_ids = data.get("lead_ids") or []
+    leads = get_leads_by_ids(lead_ids) if lead_ids else []
+    vertical_id = (data.get("vertical_id") or "").strip()
+    if not vertical_id and leads:
+        vertical_id = (leads[0].get("vertical_id") or "general_b2b").strip()
+    if not vertical_id:
+        vertical_id = "general_b2b"
+
+    from leads_service import draft_and_review_outreach_email
+    res = draft_and_review_outreach_email(vertical_id=vertical_id, sample_leads=leads)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
 @app.route("/admin/leads/send-outreach", methods=["POST"])
 def admin_send_lead_outreach_action():
     """Superuser action: send personalized approved outreach emails from hello@termpatrol.com to selected leads."""
