@@ -193,7 +193,7 @@ def draft_and_review_outreach_email(
 
     def _call_json(prompt_text: str) -> Dict[str, Any]:
         last_err: Optional[Exception] = None
-        for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+        for model_name in ("gemini-3.5-flash-lite",):
             try:
                 def _invoke(m=model_name):
                     return client.models.generate_content(
@@ -204,8 +204,11 @@ def draft_and_review_outreach_email(
                             temperature=0.3,
                         ),
                     )
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    resp = pool.submit(_invoke).result(timeout=14)
+                pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                try:
+                    resp = pool.submit(_invoke).result(timeout=8)
+                finally:
+                    pool.shutdown(wait=False)
                 raw = (getattr(resp, "text", "") or "").strip()
                 fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.IGNORECASE)
                 if fence:

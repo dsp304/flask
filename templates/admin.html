@@ -1297,7 +1297,7 @@ hello@termpatrol.com</textarea>
     btn.disabled = true;
     btn.textContent = '⏳ Agent 1 Drafting → Agent 2 Reviewing...';
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), 45000);
     try {
       const resp = await fetch('/admin/leads/prepare-outreach-draft', {
         method: 'POST',
@@ -1329,7 +1329,12 @@ hello@termpatrol.com</textarea>
       }
       updateOutreachPreview();
     } catch (e) {
-      alert('Network error preparing draft: ' + e.message);
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') {
+        alert('AI agents took too long to respond. Please try again.');
+      } else {
+        alert('Network error preparing draft: ' + (e ? e.message : 'Unknown error'));
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = '🤖 Draft & Review Email (2 Agents)';
