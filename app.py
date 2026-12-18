@@ -646,6 +646,44 @@ def _dispatch_outreach_email(
         f"</div>"
     )
 
+    # 1. Optional Resend API (if RESEND_API_KEY is configured in Railway)
+    resend_key = (os.environ.get("RESEND_API_KEY") or "").strip()
+    if resend_key:
+        try:
+            res_payload = json.dumps({
+                "from": "TermPatrol <hello@termpatrol.com>",
+                "to": [clean_recipient],
+                "reply_to": "hello@termpatrol.com",
+                "subject": subject,
+                "text": body_text,
+                "html": html_body,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=res_payload,
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {resend_key}",
+                    "User-Agent": "TermPatrol-Server/1.0",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8") or "{}")
+                if resp.status in (200, 201, 202) and resp_data.get("id"):
+                    return True, str(resp_data["id"])
+        except urllib.error.HTTPError as he:
+            try:
+                err_body = he.read().decode("utf-8", errors="ignore")
+            except Exception:
+                err_body = str(he)
+            logger.warning(f"Resend outreach failed for {clean_recipient}: {err_body}")
+            return False, f"Resend error: {err_body[:180]}"
+        except Exception as res_err:
+            logger.warning(f"Resend outreach failed for {clean_recipient}: {res_err}")
+            return False, str(res_err)
+
+    # 2. Optional direct SMTP delivery if SMTP credentials are configured
     smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
     smtp_user = (os.environ.get("SMTP_USER") or "").strip()
     smtp_pass = os.environ.get("SMTP_PASSWORD") or ""
@@ -672,9 +710,11 @@ def _dispatch_outreach_email(
         except Exception as smtp_err:
             logger.warning(f"Direct SMTP outreach failed, trying Cloudflare relay: {smtp_err}")
 
+    # 3. Cloudflare Email Relay
     relay_url = (os.environ.get("EMAIL_RELAY_URL") or "https://relay.termpatrol.com/send-email").strip()
     relay_secret = (os.environ.get("EMAIL_RELAY_SECRET") or "").strip()
     if relay_url and relay_secret:
+        last_err = "Relay send failed"
         for from_addr in ("hello@termpatrol.com", "hello@mail.termpatrol.com"):
             try:
                 payload_bytes = json.dumps({
@@ -700,11 +740,19 @@ def _dispatch_outreach_email(
                     if resp.status in (200, 201, 202) and resp_data.get("success"):
                         msg_id = str(resp_data.get("messageId") or "cf_relay_ok")
                         return True, msg_id
-            except Exception as relay_err:
-                logger.warning(f"Cloudflare outreach relay ({from_addr} -> {clean_recipient}) notice: {relay_err}")
-                last_err = str(relay_err)
+            except urllib.error.HTTPError as he:
+                try:
+                    err_json = json.loads(he.read().decode("utf-8", errors="ignore") or "{}")
+                    last_err = err_json.get("error") or str(he)
+                except Exception:
+                    last_err = str(he)
+                logger.warning(f"Cloudflare outreach relay ({from_addr} -> {clean_recipient}) notice: {last_err}")
                 continue
-        return False, last_err if "last_err" in locals() else "Relay send failed"
+            except Exception as relay_err:
+                last_err = str(relay_err)
+                logger.warning(f"Cloudflare outreach relay ({from_addr} -> {clean_recipient}) notice: {last_err}")
+                continue
+        return False, last_err
 
     return False, "relay_unconfigured"
 
