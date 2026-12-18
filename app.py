@@ -86,6 +86,8 @@ from db import (
     record_contact_inquiry,
     update_contact_inquiry_delivery,
     update_contact_inquiry_status,
+    delete_contact_inquiry,
+    is_relevant_customer_inquiry,
     get_admin_universal_snapshot,
     admin_update_user_billing,
     admin_update_workspace_billing,
@@ -3279,14 +3281,6 @@ def inbound_support_email_webhook():
     from_header = str(payload.get("From") or sender_email)
     sender_name = from_header.split("<")[0].strip().strip('"') if "<" in from_header else ""
 
-    inq_id = record_contact_inquiry(
-        sender_name=sender_name,
-        sender_email=sender_email or "unknown@external",
-        topic=subject[:120],
-        routed_to_email=envelope_to or "support@termpatrol.com",
-        message=body_text[:8000],
-        delivery_status="inbound_received",
-    )
     lead_match = None
     try:
         lead_match = match_and_record_lead_reply(
@@ -3297,6 +3291,23 @@ def inbound_support_email_webhook():
         )
     except Exception as lm_err:
         logger.warning(f"Lead reply matching notice: {lm_err}")
+
+    if not is_relevant_customer_inquiry(sender_email, subject, body_text, delivery_status="inbound_received"):
+        logger.info(f"Filtered irrelevant system/verification email from {sender_email} ({subject[:80]})")
+        return jsonify({
+            "status": "ignored_irrelevant",
+            "routed_to": envelope_to,
+            "lead_match": lead_match,
+        }), 200
+
+    inq_id = record_contact_inquiry(
+        sender_name=sender_name,
+        sender_email=sender_email or "unknown@external",
+        topic=subject[:120],
+        routed_to_email=envelope_to or "support@termpatrol.com",
+        message=body_text[:8000],
+        delivery_status="inbound_received",
+    )
     return jsonify({
         "status": "recorded",
         "inquiry_id": inq_id,
@@ -3508,6 +3519,20 @@ def admin_update_inquiry_status_action(inquiry_id: int):
         flash(f"Marked inquiry #{inquiry_id} as {new_status}.", "success")
     else:
         flash(f"Could not update inquiry #{inquiry_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="inquiries"))
+
+
+@app.route("/admin/inquiries/<int:inquiry_id>/delete", methods=["POST"])
+def admin_delete_inquiry_action(inquiry_id: int):
+    """Superuser action: delete an inquiry from the Support & Billing Inbox."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    if delete_contact_inquiry(inquiry_id):
+        flash(f"Deleted inquiry #{inquiry_id}.", "info")
+    else:
+        flash(f"Could not delete inquiry #{inquiry_id}.", "error")
     return redirect(url_for("admin_universal_view", tab="inquiries"))
 
 

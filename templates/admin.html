@@ -737,9 +737,27 @@
                 {{ 'Mark Resolved' if is_open else 'Reopen' }}
               </button>
             </form>
+            <form method="POST" action="/admin/inquiries/{{ inq.id }}/delete" onsubmit="return confirm('Delete this email from Support & Billing Inbox?');">
+              <button type="submit" class="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900 transition">
+                Delete
+              </button>
+            </form>
           </div>
         </div>
-        <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ inq.message }}</p>
+        <div
+          id="inq-summary-{{ inq.id }}"
+          onclick="toggleInquiryAccordion({{ inq.id }})"
+          class="inq-summary-body cursor-pointer rounded-xl p-2 -mx-2 hover:bg-indigo-50/60 dark:hover:bg-slate-800/60 transition">
+          <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200">{{ inq.summary_short }}</p>
+          <span class="inline-block mt-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">Click to read full email &darr;</span>
+        </div>
+        <div
+          id="inq-full-{{ inq.id }}"
+          onclick="toggleInquiryAccordion({{ inq.id }})"
+          class="inq-full-body hidden cursor-pointer rounded-xl p-2.5 -mx-2 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700">
+          <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ inq.message }}</p>
+          <span class="inline-block mt-1.5 text-[11px] font-semibold text-slate-500">Click to show summary &uarr;</span>
+        </div>
       </div>
       {% endfor %}
     </div>
@@ -1186,6 +1204,22 @@ hello@termpatrol.com</textarea>
 {% endif %}
 <script>
   const ADMIN_TABS = ['users', 'contracts', 'payments', 'unpaid', 'cancelled', 'leads', 'inquiries'];
+
+  function toggleInquiryAccordion(inqId) {
+    const targetFull = document.getElementById('inq-full-' + inqId);
+    const targetSum = document.getElementById('inq-summary-' + inqId);
+    if (!targetFull || !targetSum) return;
+    const willExpand = targetFull.classList.contains('hidden');
+
+    // Collapse all inquiries back to 1-2 sentence summary first
+    document.querySelectorAll('.inq-full-body').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.inq-summary-body').forEach(el => el.classList.remove('hidden'));
+
+    if (willExpand) {
+      targetSum.classList.add('hidden');
+      targetFull.classList.remove('hidden');
+    }
+  }
 
   function openLeadOutreachModal() {
     document.getElementById('lead-outreach-modal').classList.remove('hidden');

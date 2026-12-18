@@ -6209,17 +6209,25 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     pd["payment_source_label"] = "Manual (Admin)"
                 payments_list.append(pd)
 
-            # 5. All Contact & Support Inquiries
+            # 5. All Contact & Support Inquiries (filtered to relevant customer emails only)
             inq_rows = conn.execute(text("""
                 SELECT *
                 FROM contact_inquiries
                 ORDER BY created_at DESC, id DESC
-                LIMIT 200
+                LIMIT 300
             """)).mappings().all()
             for ir in inq_rows:
                 idict = dict(ir)
+                if not is_relevant_customer_inquiry(
+                    idict.get("sender_email") or "",
+                    idict.get("topic") or "",
+                    idict.get("message") or "",
+                    delivery_status=idict.get("delivery_status") or "",
+                ):
+                    continue
                 ca = idict.get("created_at")
                 idict["created_at_display"] = ca.strftime("%b %d, %Y %I:%M %p") if isinstance(ca, (date, datetime)) else (str(ca)[:16] if ca else "Recent")
+                idict["summary_short"] = _summarize_inquiry_text(idict.get("message") or "")
                 if str(idict.get("inquiry_status") or "open").lower() == "open":
                     open_inq_count += 1
                 inquiries_list.append(idict)
@@ -7804,3 +7812,83 @@ def match_and_record_lead_reply(
     except Exception as e:
         logger.error(f"Error matching lead reply from {clean_sender}: {e}")
         return None
+
+
+
+def is_relevant_customer_inquiry(
+    sender_email: str,
+    topic: str,
+    message: str,
+    delivery_status: str = "",
+) -> bool:
+    """
+    Filter out automated system/verification/OAuth/partner-program emails from Microsoft, Google,
+    Cloudflare, Resend, Stripe, etc., so Support & Billing Inbox only displays relevant customer emails.
+    Always keeps messages submitted directly from the TermPatrol Contact Us form.
+    """
+    ds = (delivery_status or "").strip().lower()
+    if ds and ds not in ("inbound_received",):
+        return True
+
+    em = (sender_email or "").strip().lower()
+    top = (topic or "").strip().lower()
+    msg = (message or "").strip().lower()
+    combined = f"{top}\n{msg[:1500]}"
+
+    automated_sender_markers = (
+        "noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon",
+        "postmaster@", "notify.cloudflare.com", "cloudflare.com",
+        "microsoft.com", "microsoftonline.com", "accountprotection.microsoft.com",
+        "partner.microsoft.com", "google.com", "accounts.google.com",
+        "cloud.google.com", "resend.com", "stripe.com", "github.com", "railway.app",
+    )
+    if any(m in em for m in automated_sender_markers):
+        return False
+
+    irrelevant_content_markers = (
+        "verify your email", "email routing", "oauth", "partner center",
+        "partner program", "mpn id", "verification code", "security alert",
+        "confirm your forwarding", "dns record", "domain verification",
+        "new sign-in", "two-step verification", "delivery status notification",
+        "enrollment submission", "publisher verification", "google cloud platform",
+        "microsoft ai cloud partner", "verify domain ownership",
+    )
+    if any(m in combined for m in irrelevant_content_markers):
+        return False
+
+    return True
+
+
+def _summarize_inquiry_text(message: str) -> str:
+    """Return a clean 1-2 sentence summary of an inquiry email body."""
+    raw = re.sub(r"\s+", " ", (message or "").strip())
+    if not raw:
+        return "(No message content)"
+    sentences = re.split(r"(?<=[.!?])\s+", raw)
+    selected: List[str] = []
+    for s in sentences:
+        if not s:
+            continue
+        selected.append(s)
+        if len(selected) >= 2 or len(" ".join(selected)) >= 180:
+            break
+    summary = " ".join(selected).strip()
+    if len(summary) > 220:
+        summary = summary[:217].rstrip() + "..."
+    elif len(raw) > len(summary) and not summary.endswith((".", "!", "?", "...")):
+        summary += "..."
+    return summary
+
+
+def delete_contact_inquiry(inquiry_id: int) -> bool:
+    """Delete an inquiry row from `contact_inquiries`."""
+    if not inquiry_id:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("DELETE FROM contact_inquiries WHERE id = :id"), {"id": inquiry_id})
+            return (res.rowcount or 0) > 0
+    except Exception as e:
+        logger.error(f"Error deleting inquiry #{inquiry_id}: {e}")
+        return False
