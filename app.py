@@ -99,6 +99,10 @@ from db import (
     get_existing_lead_names,
     save_vertical_leads,
     delete_vertical_lead,
+    get_leads_by_ids,
+    mark_lead_outreach_sent,
+    prune_broken_lead_websites,
+    match_and_record_lead_reply,
 )
 from calendar_service import (
     auto_setup_critical_contract_calendar_reminders,
@@ -613,6 +617,94 @@ def _dispatch_contact_email(
         except Exception as relay_err:
             logger.warning(f"Cloudflare email relay dispatch notice for {clean_recipient}: {relay_err}")
             return False, str(relay_err)
+
+    return False, "relay_unconfigured"
+
+
+def _dispatch_outreach_email(
+    recipient_email: str,
+    subject: str,
+    body_text: str,
+) -> tuple[bool, str]:
+    """
+    Send an approved personalized B2B outreach email from `hello@termpatrol.com`
+    using Cloudflare Email Relay (or configured SMTP), with Reply-To set to `hello@termpatrol.com`.
+    """
+    clean_recipient = (recipient_email or "").strip()
+    if not clean_recipient or "@" not in clean_recipient:
+        return False, "Invalid recipient email"
+
+    escaped_msg = (
+        body_text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", "<br>")
+    )
+    html_body = (
+        f"<div style='font-family:sans-serif;max-width:620px;color:#0f172a;font-size:14px;line-height:1.6;'>"
+        f"{escaped_msg}"
+        f"</div>"
+    )
+
+    smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = os.environ.get("SMTP_PASSWORD") or ""
+    if smtp_host and smtp_user and smtp_pass:
+        try:
+            smtp_port = int(os.environ.get("SMTP_PORT") or 465)
+            mime_msg = MIMEMultipart("alternative")
+            mime_msg["Subject"] = subject
+            mime_msg["From"] = "TermPatrol <hello@termpatrol.com>"
+            mime_msg["To"] = clean_recipient
+            mime_msg["Reply-To"] = "hello@termpatrol.com"
+            mime_msg.attach(MIMEText(body_text, "plain", "utf-8"))
+            mime_msg.attach(MIMEText(html_body, "html", "utf-8"))
+            if smtp_port == 465:
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as srv:
+                    srv.login(smtp_user, smtp_pass)
+                    srv.sendmail(smtp_user, [clean_recipient], mime_msg.as_string())
+            else:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as srv:
+                    srv.starttls()
+                    srv.login(smtp_user, smtp_pass)
+                    srv.sendmail(smtp_user, [clean_recipient], mime_msg.as_string())
+            return True, f"smtp:{smtp_host}"
+        except Exception as smtp_err:
+            logger.warning(f"Direct SMTP outreach failed, trying Cloudflare relay: {smtp_err}")
+
+    relay_url = (os.environ.get("EMAIL_RELAY_URL") or "https://relay.termpatrol.com/send-email").strip()
+    relay_secret = (os.environ.get("EMAIL_RELAY_SECRET") or "").strip()
+    if relay_url and relay_secret:
+        for from_addr in ("hello@termpatrol.com", "hello@mail.termpatrol.com"):
+            try:
+                payload_bytes = json.dumps({
+                    "from": {"email": from_addr, "name": "TermPatrol"},
+                    "to": clean_recipient,
+                    "replyTo": "hello@termpatrol.com",
+                    "subject": subject,
+                    "text": body_text,
+                    "html": html_body,
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    relay_url,
+                    data=payload_bytes,
+                    method="POST",
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {relay_secret}",
+                        "User-Agent": "TermPatrol-Server/1.0",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8") or "{}")
+                    if resp.status in (200, 201, 202) and resp_data.get("success"):
+                        msg_id = str(resp_data.get("messageId") or "cf_relay_ok")
+                        return True, msg_id
+            except Exception as relay_err:
+                logger.warning(f"Cloudflare outreach relay ({from_addr} -> {clean_recipient}) notice: {relay_err}")
+                last_err = str(relay_err)
+                continue
+        return False, last_err if "last_err" in locals() else "Relay send failed"
 
     return False, "relay_unconfigured"
 
@@ -3147,7 +3239,22 @@ def inbound_support_email_webhook():
         message=body_text[:8000],
         delivery_status="inbound_received",
     )
-    return jsonify({"status": "recorded", "inquiry_id": inq_id, "routed_to": envelope_to}), 200
+    lead_match = None
+    try:
+        lead_match = match_and_record_lead_reply(
+            sender_email=sender_email,
+            subject=subject,
+            body_text=body_text,
+            routed_to=envelope_to,
+        )
+    except Exception as lm_err:
+        logger.warning(f"Lead reply matching notice: {lm_err}")
+    return jsonify({
+        "status": "recorded",
+        "inquiry_id": inq_id,
+        "routed_to": envelope_to,
+        "lead_match": lead_match,
+    }), 200
 
 
 # ---------------------------------------------------------------------------
@@ -3448,6 +3555,88 @@ def admin_delete_vertical_lead_action(lead_id: int):
     else:
         flash(f"Could not remove lead #{lead_id}.", "error")
     return redirect(url_for("admin_universal_view", tab="leads"))
+
+
+@app.route("/admin/leads/prune-websites", methods=["POST"])
+def admin_prune_broken_leads_action():
+    """Superuser action: verify all saved lead websites are online and remove broken ones."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    res = prune_broken_lead_websites()
+    flash(
+        f"Website check complete: {res.get('checked', 0)} checked, {res.get('kept', 0)} online, {res.get('removed', 0)} broken removed.",
+        "info" if res.get("removed", 0) > 0 else "success",
+    )
+    return redirect(url_for("admin_universal_view", tab="leads"))
+
+
+@app.route("/admin/leads/send-outreach", methods=["POST"])
+def admin_send_lead_outreach_action():
+    """Superuser action: send personalized approved outreach emails from hello@termpatrol.com to selected leads."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    data = request.get_json(silent=True) or {}
+    lead_ids = data.get("lead_ids") or []
+    subj_tpl = (data.get("subject") or "").strip()
+    body_tpl = (data.get("body") or "").strip()
+    if not lead_ids:
+        return jsonify({"ok": False, "error": "Please select at least one lead."}), 400
+    if not subj_tpl or not body_tpl:
+        return jsonify({"ok": False, "error": "Subject and email body are required."}), 400
+
+    leads = get_leads_by_ids(lead_ids)
+    sent_count = 0
+    failed_count = 0
+    errors: list = []
+
+    for ld in leads:
+        raw_em = str(ld.get("email_addresses") or "").strip()
+        target_em = ""
+        for part in raw_em.split(","):
+            cand = part.strip()
+            if "@" in cand:
+                target_em = cand
+                break
+        if not target_em:
+            failed_count += 1
+            errors.append(f"{ld.get('business_name')}: No email address")
+            continue
+
+        bname = ld.get("business_name") or "your team"
+        dm = ld.get("key_decision_maker") or "Team"
+        why = ld.get("why_termpatrol_fits") or "Track vendor renewal deadlines and avoid unwanted auto-renewals."
+        v_name = VERTICAL_CONFIGS.get(ld.get("vertical_id") or "general_b2b", {}).get("display_name", "your industry")
+
+        pers_subj = (
+            subj_tpl.replace("{business_name}", bname)
+            .replace("{decision_maker}", dm)
+            .replace("{vertical_name}", v_name)
+        )
+        pers_body = (
+            body_tpl.replace("{business_name}", bname)
+            .replace("{decision_maker}", dm)
+            .replace("{why_termpatrol_fits}", why)
+            .replace("{vertical_name}", v_name)
+        )
+
+        ok, detail = _dispatch_outreach_email(target_em, pers_subj, pers_body)
+        if ok:
+            mark_lead_outreach_sent(int(ld["id"]), target_em, pers_subj)
+            sent_count += 1
+        else:
+            failed_count += 1
+            errors.append(f"{bname} ({target_em}): {detail}")
+
+    return jsonify({
+        "ok": sent_count > 0 or failed_count == 0,
+        "sent_count": sent_count,
+        "failed_count": failed_count,
+        "errors": errors[:5],
+    }), 200
 
 
 if __name__ == "__main__":

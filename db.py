@@ -5323,15 +5323,45 @@ def ensure_billing_and_admin_tables() -> None:
                     industry_subsegment VARCHAR(255) NULL,
                     address VARCHAR(512) NULL,
                     website VARCHAR(512) NULL,
+                    website_verified TINYINT(1) NOT NULL DEFAULT 1,
                     email_addresses VARCHAR(512) NULL,
                     phone VARCHAR(128) NULL,
                     social_media_json TEXT NULL,
                     key_decision_maker VARCHAR(255) NULL,
                     why_termpatrol_fits TEXT NULL,
                     region_hint VARCHAR(255) NULL,
+                    outreach_status VARCHAR(32) NOT NULL DEFAULT 'new',
+                    outreach_sent_at TIMESTAMP NULL,
+                    outreach_email_to VARCHAR(255) NULL,
+                    outreach_subject VARCHAR(512) NULL,
+                    reply_status VARCHAR(32) NULL,
+                    reply_from_email VARCHAR(255) NULL,
+                    reply_subject VARCHAR(512) NULL,
+                    reply_snippet TEXT NULL,
+                    reply_received_at TIMESTAMP NULL,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
+
+            vl_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM vertical_leads")).fetchall()]
+            vl_extra_cols = {
+                "website_verified": "TINYINT(1) NOT NULL DEFAULT 1",
+                "outreach_status": "VARCHAR(32) NOT NULL DEFAULT 'new'",
+                "outreach_sent_at": "TIMESTAMP NULL",
+                "outreach_email_to": "VARCHAR(255) NULL",
+                "outreach_subject": "VARCHAR(512) NULL",
+                "reply_status": "VARCHAR(32) NULL",
+                "reply_from_email": "VARCHAR(255) NULL",
+                "reply_subject": "VARCHAR(512) NULL",
+                "reply_snippet": "TEXT NULL",
+                "reply_received_at": "TIMESTAMP NULL",
+            }
+            for col_name, col_ddl in vl_extra_cols.items():
+                if col_name not in vl_cols:
+                    try:
+                        conn.execute(text(f"ALTER TABLE vertical_leads ADD COLUMN {col_name} {col_ddl};"))
+                    except Exception as col_err:
+                        logger.info(f"vertical_leads column {col_name} migration skipped: {col_err}")
 
             conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS billing_job_runs (
@@ -6200,6 +6230,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 ORDER BY created_at DESC, id DESC
                 LIMIT 300
             """)).mappings().all()
+            interested_leads_list: List[Dict[str, Any]] = []
             for lr in lead_rows:
                 ld = dict(lr)
                 try:
@@ -6208,8 +6239,29 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                     ld["social_media"] = {}
                 ca = ld.get("created_at")
                 ld["created_at_display"] = ca.strftime("%b %d, %Y %I:%M %p") if isinstance(ca, datetime) else (str(ca)[:16] if ca else "Recent")
+                osa = ld.get("outreach_sent_at")
+                ld["outreach_sent_at_display"] = osa.strftime("%b %d, %Y %I:%M %p") if isinstance(osa, datetime) else (str(osa)[:16] if osa else "")
+                rra = ld.get("reply_received_at")
+                ld["reply_received_at_display"] = rra.strftime("%b %d, %Y %I:%M %p") if isinstance(rra, datetime) else (str(rra)[:16] if rra else "")
+                raw_em = str(ld.get("email_addresses") or "").strip()
+                first_em = ""
+                for part in raw_em.split(","):
+                    cand = part.strip()
+                    if "@" in cand:
+                        first_em = cand
+                        break
+                ld["primary_email"] = first_em
                 leads_list.append(ld)
                 leads_by_vertical.setdefault(ld.get("vertical_id") or "general_b2b", []).append(ld)
+                if str(ld.get("reply_status") or "").lower() in ("interested", "replied"):
+                    interested_leads_list.append(ld)
+
+            interested_leads_list.sort(
+                key=lambda x: (
+                    0 if str(x.get("reply_status") or "").lower() == "interested" else 1,
+                    -(x["reply_received_at"].timestamp() if isinstance(x.get("reply_received_at"), datetime) else 0),
+                )
+            )
 
     except Exception as e:
         logger.error(f"Error building admin universal snapshot: {e}")
@@ -6236,6 +6288,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             "rejected_contracts": rejected_c_count,
             "open_inquiries": open_inq_count,
             "total_leads": len(leads_list),
+            "interested_leads": len([x for x in interested_leads_list if str(x.get("reply_status") or "").lower() == "interested"]),
         },
         "users": users_list,
         "unpaid_pro_users": unpaid_pro_users,
@@ -6246,6 +6299,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "inquiries": inquiries_list,
         "leads": leads_list,
         "leads_by_vertical": leads_by_vertical,
+        "interested_leads": interested_leads_list,
     }
 
 
@@ -7570,3 +7624,183 @@ def run_daily_billing_if_due(
     except Exception:
         pass
     return summary
+
+
+
+def get_leads_by_ids(lead_ids: List[int]) -> List[Dict[str, Any]]:
+    """Fetch vertical_leads rows for a list of integer IDs."""
+    ensure_billing_and_admin_tables()
+    clean_ids = []
+    for x in lead_ids or []:
+        try:
+            clean_ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    if not clean_ids:
+        return []
+    try:
+        placeholders = ", ".join(str(i) for i in clean_ids)
+        with engine.connect() as conn:
+            rows = conn.execute(text(f"SELECT * FROM vertical_leads WHERE id IN ({placeholders})")).mappings().all()
+        return [dict(r) for r in rows]
+    except Exception as e:
+        logger.error(f"Error fetching leads by IDs: {e}")
+        return []
+
+
+def mark_lead_outreach_sent(lead_id: int, sent_to_email: str, subject: str) -> bool:
+    """Update a lead row after outreach email has been sent from hello@termpatrol.com."""
+    if not lead_id:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE vertical_leads
+                SET outreach_status = CASE WHEN reply_status = 'interested' THEN 'interested' ELSE 'sent' END,
+                    outreach_sent_at = CURRENT_TIMESTAMP,
+                    outreach_email_to = :em,
+                    outreach_subject = :subj
+                WHERE id = :id
+            """), {
+                "id": int(lead_id),
+                "em": (sent_to_email or "")[:255],
+                "subj": (subject or "")[:512],
+            })
+        return True
+    except Exception as e:
+        logger.error(f"Error marking lead #{lead_id} outreach sent: {e}")
+        return False
+
+
+def prune_broken_lead_websites() -> Dict[str, int]:
+    """
+    Check all saved leads in `vertical_leads` and remove any whose website is offline or unreachable.
+    Returns {'checked': N, 'removed': M, 'kept': K}.
+    """
+    ensure_billing_and_admin_tables()
+    import concurrent.futures
+    from leads_service import verify_website_online
+
+    checked = 0
+    removed_ids: List[int] = []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT id, website FROM vertical_leads")).mappings().all()
+        checked = len(rows)
+        if not rows:
+            return {"checked": 0, "removed": 0, "kept": 0}
+
+        def _probe(r):
+            ok, norm = verify_website_online(str(r.get("website") or ""))
+            return int(r["id"]), ok, norm
+
+        updates: List[Tuple[int, str]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+            for lid, ok, norm in pool.map(_probe, rows):
+                if ok:
+                    updates.append((lid, norm))
+                else:
+                    removed_ids.append(lid)
+
+        with engine.begin() as conn:
+            if removed_ids:
+                ph = ", ".join(str(i) for i in removed_ids)
+                conn.execute(text(f"DELETE FROM vertical_leads WHERE id IN ({ph})"))
+            for lid, norm in updates:
+                conn.execute(text("""
+                    UPDATE vertical_leads SET website = :web, website_verified = 1 WHERE id = :id
+                """), {"web": norm[:512], "id": lid})
+
+        return {"checked": checked, "removed": len(removed_ids), "kept": len(updates)}
+    except Exception as e:
+        logger.error(f"Error pruning broken lead websites: {e}")
+        return {"checked": checked, "removed": 0, "kept": checked}
+
+
+def match_and_record_lead_reply(
+    sender_email: str,
+    subject: str,
+    body_text: str,
+    routed_to: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Monitor inbound emails (especially to hello@termpatrol.com) for replies from saved leads.
+    Matches by exact email or corporate website domain, classifies whether the lead expressed
+    further interest, and updates `vertical_leads`.
+    """
+    clean_sender = (sender_email or "").strip().lower()
+    if not clean_sender or "@" not in clean_sender:
+        return None
+    ensure_billing_and_admin_tables()
+
+    sender_domain = clean_sender.split("@", 1)[1].lower()
+    free_domains = {
+        "gmail.com", "googlemail.com", "hotmail.com", "outlook.com", "live.com",
+        "yahoo.com", "icloud.com", "aol.com", "proton.me", "protonmail.com",
+    }
+
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT id, business_name, email_addresses, outreach_email_to, website
+                FROM vertical_leads
+                ORDER BY outreach_sent_at DESC, id DESC
+                LIMIT 400
+            """)).mappings().all()
+
+        matched_row = None
+        for r in rows:
+            out_to = str(r.get("outreach_email_to") or "").strip().lower()
+            em_list = [x.strip().lower() for x in str(r.get("email_addresses") or "").split(",") if x.strip()]
+            if clean_sender == out_to or clean_sender in em_list:
+                matched_row = dict(r)
+                break
+
+        if not matched_row and sender_domain not in free_domains:
+            for r in rows:
+                web = str(r.get("website") or "").strip().lower()
+                if web and sender_domain in web:
+                    matched_row = dict(r)
+                    break
+
+        if not matched_row:
+            return None
+
+        from leads_service import classify_lead_reply_interest
+        cls = classify_lead_reply_interest(
+            subject=subject or "",
+            body_text=body_text or "",
+            business_name=matched_row.get("business_name") or "",
+        )
+        rep_status = cls.get("status") or "replied"
+        rep_summary = cls.get("summary") or (body_text or "")[:240]
+
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE vertical_leads
+                SET reply_status = :rst,
+                    outreach_status = :ost,
+                    reply_from_email = :rf,
+                    reply_subject = :rsub,
+                    reply_snippet = :rsnip,
+                    reply_received_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            """), {
+                "id": matched_row["id"],
+                "rst": rep_status[:32],
+                "ost": rep_status[:32],
+                "rf": clean_sender[:255],
+                "rsub": (subject or "")[:512],
+                "rsnip": rep_summary[:2000],
+            })
+
+        return {
+            "lead_id": matched_row["id"],
+            "business_name": matched_row.get("business_name"),
+            "reply_status": rep_status,
+            "summary": rep_summary,
+        }
+    except Exception as e:
+        logger.error(f"Error matching lead reply from {clean_sender}: {e}")
+        return None

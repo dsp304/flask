@@ -4,11 +4,15 @@ Researches real B2B businesses tailored to each TermPatrol vertical using Google
 (with Google Search grounding when available, falling back to structured generation).
 """
 
+import concurrent.futures
 import json
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 from google.genai import types
 
@@ -39,6 +43,117 @@ class VerticalLeadItem(BaseModel):
 
 class VerticalLeadBatch(BaseModel):
     leads: List[VerticalLeadItem] = Field(default_factory=list)
+
+
+def verify_website_online(url: str, timeout: float = 4.5) -> Tuple[bool, str]:
+    """
+    Verify that a lead's website URL is syntactically valid, resolves, and responds online.
+    Returns (is_online, normalized_url).
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return False, ""
+    if not raw.startswith(("http://", "https://")):
+        raw = "https://" + raw
+    parsed = urllib.parse.urlparse(raw)
+    if not parsed.netloc or "." not in parsed.netloc:
+        return False, raw
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    for method in ("HEAD", "GET"):
+        try:
+            req = urllib.request.Request(raw, method=method, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                code = getattr(resp, "status", 200) or 200
+                final_url = resp.geturl() or raw
+                if 200 <= code < 400:
+                    return True, final_url
+        except urllib.error.HTTPError as he:
+            # 403/429 often come from Cloudflare/WAF on real active websites; 405 means HEAD not allowed -> try GET
+            if he.code == 405 and method == "HEAD":
+                continue
+            if he.code in (401, 403, 429):
+                return True, raw
+            return False, raw
+        except Exception:
+            if method == "HEAD":
+                continue
+            return False, raw
+    return False, raw
+
+
+def filter_verified_online_leads(leads: List[Dict[str, Any]], max_count: int = 20) -> List[Dict[str, Any]]:
+    """Concurrently verify lead websites and return only leads whose websites are online."""
+    if not leads:
+        return []
+
+    def _check(lead: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        ok, norm_url = verify_website_online(str(lead.get("website") or ""))
+        if not ok:
+            return None
+        copy = dict(lead)
+        copy["website"] = norm_url
+        copy["website_verified"] = True
+        return copy
+
+    verified: List[Dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+        for res in pool.map(_check, leads):
+            if res is not None:
+                verified.append(res)
+                if len(verified) >= max_count:
+                    break
+    return verified
+
+
+def classify_lead_reply_interest(
+    subject: str,
+    body_text: str,
+    business_name: str = "",
+) -> Dict[str, str]:
+    """
+    Classify an inbound email reply from a contacted lead at hello@termpatrol.com
+    into ('interested', 'not_interested', 'auto_reply', 'replied') with a 1-line summary.
+    """
+    combined = f"Subject: {subject}\n\n{body_text}".strip()
+    low = combined.lower()
+
+    # Fast deterministic checks for out-of-office / bounce / unsubscribe
+    if any(k in low for k in ("out of office", "automatic reply", "auto-reply", "delivery status notification", "undeliverable", "mailer-daemon")):
+        return {"status": "auto_reply", "summary": "Automated out-of-office or delivery notice."}
+    if any(k in low for k in ("unsubscribe", "remove me", "not interested", "no thanks", "stop emailing")):
+        return {"status": "not_interested", "summary": "Lead declined or requested removal."}
+
+    try:
+        client = get_genai_client()
+        prompt = (
+            f"Classify this email reply from B2B prospect '{business_name or 'Lead'}' sent to hello@termpatrol.com.\n"
+            "Return JSON with:\n"
+            '- "status": one of "interested" (asks for info, pricing, demo, call, forwards to colleague, or expresses interest), '
+            '"not_interested", "auto_reply", or "replied" (neutral/unclear).\n'
+            '- "summary": concise 1-sentence summary of what the lead said.\n\n'
+            f"{combined[:2500]}"
+        )
+        resp = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1,
+            ),
+        )
+        data = json.loads((getattr(resp, "text", "") or "{}").strip())
+        st = str(data.get("status") or "replied").strip().lower()
+        if st not in ("interested", "not_interested", "auto_reply", "replied"):
+            st = "replied"
+        return {"status": st, "summary": str(data.get("summary") or body_text[:180]).strip()}
+    except Exception:
+        if any(k in low for k in ("demo", "pricing", "call", "schedule", "interested", "tell me more", "sounds good", "let's talk", "meeting")):
+            return {"status": "interested", "summary": body_text[:180].strip()}
+        return {"status": "replied", "summary": body_text[:180].strip()}
 
 
 def _extract_json_leads(raw_text: str) -> List[Dict[str, Any]]:
@@ -89,6 +204,8 @@ def generate_leads_for_vertical(
             "biohazard waste contracts, LIS/EMR software, and courier/supply agreements.\n"
         )
 
+    # Ask for extra candidates so after verifying live websites we still have up to `count` online leads
+    candidate_count = min(30, count + 8)
     prompt = f"""You are a B2B sales research agent for TermPatrol, an AI-powered vendor contract renewal and cancellation-deadline tracker.
 
 TARGET VERTICAL: {v_cfg['display_name']}
@@ -96,7 +213,8 @@ VERTICAL VALUE PROPOSITION: {v_cfg['roi_hook']}
 COMMON VENDOR CONTRACT CATEGORIES IN THIS VERTICAL: {', '.join(v_cfg.get('categories', []))}
 TARGET GEOGRAPHY / FOCUS: {region_str}
 {vertical_extra}{excl_block}
-Find {count} real, established businesses in the "{v_cfg['display_name']}" vertical in {region_str} that manage multiple vendor contracts (leases, SaaS, maintenance, suppliers) and are strong prospects for TermPatrol.
+Find {candidate_count} real, established businesses in the "{v_cfg['display_name']}" vertical in {region_str} that manage multiple vendor contracts (leases, SaaS, maintenance, suppliers) and are strong prospects for TermPatrol.
+IMPORTANT: Only include businesses whose official website is currently active and online.
 
 For EACH business, return:
 - business_name
@@ -143,7 +261,9 @@ Return ONLY valid JSON matching:
                 )
                 leads = _extract_json_leads(getattr(resp, "text", "") or "")
                 if leads:
-                    return {"ok": True, "leads": leads, "grounded": True, "model": g_model}
+                    verified = filter_verified_online_leads(leads, max_count=count)
+                    if verified:
+                        return {"ok": True, "leads": verified, "grounded": True, "model": g_model, "checked": len(leads)}
                 break
             except Exception as g_err:
                 err_msg = str(g_err)
@@ -170,10 +290,14 @@ Return ONLY valid JSON matching:
                 parsed = getattr(resp, "parsed", None)
                 if parsed and getattr(parsed, "leads", None):
                     leads_dicts = [item.model_dump() for item in parsed.leads]
-                    return {"ok": True, "leads": leads_dicts, "grounded": False, "model": model_name}
+                    verified = filter_verified_online_leads(leads_dicts, max_count=count)
+                    if verified:
+                        return {"ok": True, "leads": verified, "grounded": False, "model": model_name, "checked": len(leads_dicts)}
                 leads = _extract_json_leads(getattr(resp, "text", "") or "")
                 if leads:
-                    return {"ok": True, "leads": leads, "grounded": False, "model": model_name}
+                    verified = filter_verified_online_leads(leads, max_count=count)
+                    if verified:
+                        return {"ok": True, "leads": verified, "grounded": False, "model": model_name, "checked": len(leads)}
                 break
             except Exception as e:
                 last_err = e

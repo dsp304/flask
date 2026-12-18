@@ -560,10 +560,56 @@
   <!-- PANEL 3D: AI VERTICAL LEADS GENERATOR                                 -->
   <!-- ===================================================================== -->
   <div id="adm-panel-leads" class="hidden space-y-5">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm">
-      <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">AI B2B Lead Finder by Vertical</h2>
-      <p class="text-xs text-slate-500 mt-0.5">Select any vertical below and click <strong>Generate Leads</strong> to have the AI agent research high-fit businesses with key contact info (name, address, email addresses, phone, website, and social media).</p>
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">AI B2B Lead Finder &amp; Outreach</h2>
+        <p class="text-xs text-slate-500 mt-0.5">All generated leads are checked to verify their websites are online. Send personalized outreach from <code class="font-mono">hello@termpatrol.com</code> and monitor replies expressing interest.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onclick="openLeadOutreachModal()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+          ✉️ Draft &amp; Send Outreach Email
+        </button>
+        <form method="POST" action="/admin/leads/prune-websites" class="inline">
+          <button
+            type="submit"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            🔍 Verify Websites
+          </button>
+        </form>
+      </div>
     </div>
+
+    {% if snapshot.interested_leads %}
+    <div class="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-emerald-900 dark:text-emerald-200">🔥 Replies Monitored at <code class="font-mono">hello@termpatrol.com</code></h3>
+          <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80">Leads that replied to <code class="font-mono">hello@termpatrol.com</code>, automatically classified for buying interest.</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">{{ kpis.interested_leads }} Interested</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {% for rl in snapshot.interested_leads %}
+        <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 text-xs space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-sm text-slate-900 dark:text-white">{{ rl.business_name }}</span>
+            {% if rl.reply_status == 'interested' %}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">🔥 Interested</span>
+            {% else %}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">💬 Replied</span>
+            {% endif %}
+          </div>
+          <div class="text-[11px] text-slate-500 font-mono">From: {{ rl.reply_from_email }} &middot; {{ rl.reply_received_at_display }}</div>
+          <div class="text-[11px] font-semibold text-slate-800 dark:text-slate-200">{{ rl.reply_subject }}</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-300">{{ rl.reply_snippet }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
 
     {% for vid, vcfg in all_verticals.items() %}
     {% set v_leads = snapshot.leads_by_vertical.get(vid, []) %}
@@ -600,7 +646,16 @@
         <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-2 text-xs">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <div class="font-bold text-sm text-slate-900 dark:text-white">{{ lead.business_name }}</div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-sm text-slate-900 dark:text-white">{{ lead.business_name }}</span>
+                {% if lead.reply_status == 'interested' %}
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">🔥 Interested</span>
+                {% elif lead.reply_status %}
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">💬 {{ lead.reply_status|replace('_', ' ')|title }}</span>
+                {% elif lead.outreach_status == 'sent' %}
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">✉️ Sent</span>
+                {% endif %}
+              </div>
               {% if lead.industry_subsegment or lead.key_decision_maker %}
               <div class="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold">
                 {{ lead.industry_subsegment }}{% if lead.industry_subsegment and lead.key_decision_maker %} &middot; {% endif %}{{ lead.key_decision_maker }}
@@ -1005,11 +1060,224 @@
   </div>
 </div>
 
+<!-- ======================================================================= -->
+<!-- MODAL: DRAFT & SEND PERSONALIZED LEAD OUTREACH (FROM hello@termpatrol)  -->
+<!-- ======================================================================= -->
+<div id="lead-outreach-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Draft &amp; Send Lead Outreach</h3>
+        <p class="text-xs text-slate-500">Sending from <code class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">hello@termpatrol.com</code> &middot; Replies are monitored automatically.</p>
+      </div>
+      <button type="button" onclick="document.getElementById('lead-outreach-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+    </div>
+
+    <div class="space-y-4 text-xs">
+      <!-- Step 1: Select Leads -->
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="font-bold text-slate-800 dark:text-slate-200">1. Select Leads to Email (<span id="outreach-selected-count">0</span> selected)</label>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="outreach-vertical-filter" onchange="filterOutreachLeadRows()" class="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px]">
+              <option value="all">All Verticals</option>
+              {% for vid, vcfg in all_verticals.items() %}
+              <option value="{{ vid }}">{{ vcfg.display_name }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" onclick="selectOutreachLeads('all')" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold hover:bg-slate-200">Select Visible</button>
+            <button type="button" onclick="selectOutreachLeads('uncontacted')" class="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-100">Uncontacted Only</button>
+            <button type="button" onclick="selectOutreachLeads('none')" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold hover:bg-slate-200">Clear</button>
+          </div>
+        </div>
+        <div class="max-h-44 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+          {% for ld in snapshot.leads %}
+          {% if ld.primary_email %}
+          <label
+            class="outreach-lead-row flex items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+            data-vertical="{{ ld.vertical_id }}"
+            data-status="{{ ld.outreach_status or 'new' }}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input
+                type="checkbox"
+                class="outreach-lead-cb rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                value="{{ ld.id }}"
+                data-bname="{{ ld.business_name|e }}"
+                data-dm="{{ (ld.key_decision_maker or 'Team')|e }}"
+                data-why="{{ (ld.why_termpatrol_fits or '')|e }}"
+                data-vname="{{ (all_verticals.get(ld.vertical_id, {}).get('display_name', ld.vertical_id))|e }}"
+                data-email="{{ ld.primary_email|e }}"
+                onchange="updateOutreachPreview()" />
+              <div class="min-w-0">
+                <div class="font-bold text-slate-900 dark:text-white truncate">{{ ld.business_name }}</div>
+                <div class="text-[11px] text-slate-500 font-mono truncate">{{ ld.primary_email }} &middot; {{ all_verticals.get(ld.vertical_id, {}).get('display_name', ld.vertical_id) }}</div>
+              </div>
+            </div>
+            <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold {% if ld.outreach_status == 'sent' %}bg-indigo-100 text-indigo-700{% elif ld.reply_status == 'interested' %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+              {{ (ld.reply_status or ld.outreach_status or 'new')|title }}
+            </span>
+          </label>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Step 2: Review & Edit Draft -->
+      <div class="space-y-2">
+        <label class="block font-bold text-slate-800 dark:text-slate-200">2. Review &amp; Approve Personalized Email Draft</label>
+        <p class="text-[11px] text-slate-500">Available personalization variables: <code class="font-mono">{business_name}</code>, <code class="font-mono">{decision_maker}</code>, <code class="font-mono">{why_termpatrol_fits}</code>, <code class="font-mono">{vertical_name}</code></p>
+        <div>
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Subject</label>
+          <input type="text" id="outreach-subject" oninput="updateOutreachPreview()" value="Quick question for {business_name} on vendor contract renewals" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Message Body</label>
+          <textarea id="outreach-body" rows="6" oninput="updateOutreachPreview()" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white">Hi {decision_maker} at {business_name},
+
+Quick question — how does your team currently track 30-to-90-day vendor cancellation windows before {vertical_name} agreements auto-renew?
+
+{why_termpatrol_fits}
+
+We built TermPatrol (https://termpatrol.com) to extract renewal dates, notice windows, and price escalations automatically from your inbox and add calendar reminders before lock-in cutoffs pass.
+
+Would you be open to a quick 10-minute look this week? Just reply to this email.
+
+Best regards,
+TermPatrol Team
+hello@termpatrol.com</textarea>
+        </div>
+      </div>
+
+      <!-- Step 3: Live Personalized Preview -->
+      <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Live Preview (<span id="outreach-preview-target">select a lead above</span>)</div>
+        <div class="font-bold text-slate-900 dark:text-white" id="outreach-preview-subj">—</div>
+        <pre class="whitespace-pre-wrap font-sans text-[11px] text-slate-700 dark:text-slate-300 mt-1" id="outreach-preview-body">—</pre>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <span id="outreach-status-msg" class="text-[11px] text-slate-500"></span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="document.getElementById('lead-outreach-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
+          <button type="button" id="outreach-send-btn" onclick="sendApprovedOutreach()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm">
+            Send Approved Emails from hello@termpatrol.com
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% if stripe_publishable_key %}
 <script src="https://js.stripe.com/v3/"></script>
 {% endif %}
 <script>
   const ADMIN_TABS = ['users', 'contracts', 'payments', 'unpaid', 'cancelled', 'leads', 'inquiries'];
+
+  function openLeadOutreachModal() {
+    document.getElementById('lead-outreach-modal').classList.remove('hidden');
+    updateOutreachPreview();
+  }
+
+  function filterOutreachLeadRows() {
+    const vf = document.getElementById('outreach-vertical-filter').value;
+    document.querySelectorAll('.outreach-lead-row').forEach(row => {
+      const show = (vf === 'all' || row.getAttribute('data-vertical') === vf);
+      row.classList.toggle('hidden', !show);
+    });
+  }
+
+  function selectOutreachLeads(mode) {
+    document.querySelectorAll('.outreach-lead-row').forEach(row => {
+      const cb = row.querySelector('.outreach-lead-cb');
+      if (!cb) return;
+      if (mode === 'none') {
+        cb.checked = false;
+      } else if (!row.classList.contains('hidden')) {
+        if (mode === 'all') cb.checked = true;
+        else if (mode === 'uncontacted') cb.checked = (row.getAttribute('data-status') === 'new');
+      }
+    });
+    updateOutreachPreview();
+  }
+
+  function updateOutreachPreview() {
+    const checked = Array.from(document.querySelectorAll('.outreach-lead-cb:checked'));
+    const cntEl = document.getElementById('outreach-selected-count');
+    if (cntEl) cntEl.textContent = String(checked.length);
+
+    const subjTpl = document.getElementById('outreach-subject').value || '';
+    const bodyTpl = document.getElementById('outreach-body').value || '';
+    const first = checked[0];
+    const targetEl = document.getElementById('outreach-preview-target');
+    const prevSubj = document.getElementById('outreach-preview-subj');
+    const prevBody = document.getElementById('outreach-preview-body');
+    if (!first) {
+      if (targetEl) targetEl.textContent = 'select a lead above';
+      if (prevSubj) prevSubj.textContent = subjTpl;
+      if (prevBody) prevBody.textContent = bodyTpl;
+      return;
+    }
+    const bname = first.getAttribute('data-bname') || 'Company';
+    const dm = first.getAttribute('data-dm') || 'Team';
+    const why = first.getAttribute('data-why') || '';
+    const vname = first.getAttribute('data-vname') || 'your industry';
+    const em = first.getAttribute('data-email') || '';
+    if (targetEl) targetEl.textContent = bname + ' <' + em + '>';
+    if (prevSubj) {
+      prevSubj.textContent = subjTpl
+        .replaceAll('{business_name}', bname)
+        .replaceAll('{decision_maker}', dm)
+        .replaceAll('{vertical_name}', vname);
+    }
+    if (prevBody) {
+      prevBody.textContent = bodyTpl
+        .replaceAll('{business_name}', bname)
+        .replaceAll('{decision_maker}', dm)
+        .replaceAll('{why_termpatrol_fits}', why)
+        .replaceAll('{vertical_name}', vname);
+    }
+  }
+
+  async function sendApprovedOutreach() {
+    const checked = Array.from(document.querySelectorAll('.outreach-lead-cb:checked'));
+    if (!checked.length) {
+      alert('Please select at least one lead.');
+      return;
+    }
+    const leadIds = checked.map(cb => Number(cb.value));
+    const subj = (document.getElementById('outreach-subject').value || '').trim();
+    const body = (document.getElementById('outreach-body').value || '').trim();
+    if (!subj || !body) {
+      alert('Subject and message body are required.');
+      return;
+    }
+    const btn = document.getElementById('outreach-send-btn');
+    const msgEl = document.getElementById('outreach-status-msg');
+    btn.disabled = true;
+    btn.textContent = '⏳ Sending from hello@termpatrol.com...';
+    if (msgEl) msgEl.textContent = 'Sending ' + leadIds.length + ' personalized email(s)...';
+    try {
+      const resp = await fetch('/admin/leads/send-outreach', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ lead_ids: leadIds, subject: subj, body: body })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        alert('Outreach error: ' + (data.error || (data.errors || []).join('; ') || 'Failed to send'));
+        btn.disabled = false;
+        btn.textContent = 'Send Approved Emails from hello@termpatrol.com';
+        return;
+      }
+      alert('Sent ' + data.sent_count + ' email(s) from hello@termpatrol.com' + (data.failed_count ? (' (' + data.failed_count + ' failed)') : '') + '.');
+      window.location.href = '/admin?tab=leads';
+    } catch (e) {
+      alert('Network error: ' + e.message);
+      btn.disabled = false;
+      btn.textContent = 'Send Approved Emails from hello@termpatrol.com';
+    }
+  }
 
   async function generateVerticalLeads(ev, verticalId) {
     ev.preventDefault();
