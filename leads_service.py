@@ -37,7 +37,7 @@ class VerticalLeadItem(BaseModel):
     email_addresses: List[str] = Field(default_factory=list, description="Public contact, info, procurement, or partnership email addresses.")
     phone: str = Field(default="", description="Public main phone number.")
     social_media: LeadSocialMedia = Field(default_factory=LeadSocialMedia)
-    key_decision_maker: str = Field(default="", description="Target buyer title/role (e.g., VP of Operations, Director of Facilities, Managing Partner).")
+    key_decision_maker: str = Field(default="", description="Practical small-business contact role (e.g., Office Manager, Clinic Manager, Practice Manager, Property Manager, Operations Manager — avoid formal C-suite titles like Chief Operating Officer or VP).")
     why_termpatrol_fits: str = Field(description="Concise 1-sentence explanation of why this business benefits from TermPatrol contract renewal tracking.")
 
 
@@ -246,7 +246,7 @@ def draft_and_review_outreach_email(
     fb_ex = fallback_examples.get(clean_v, fallback_examples["general_b2b"])
     fb_subject = f"Quick question for {{business_name}} about vendor renewals"
     fb_body = (
-        f"Hi {{decision_maker}} at {{business_name}},\n\n"
+        f"Hi {{business_name}} Team,\n\n"
         "Quick question — how does your office currently keep track of vendor cancellation dates so agreements don't quietly renew without your approval?\n\n"
         f"We built TermPatrol (https://termpatrol.com) to make this effortless for busy {v_name} offices. Just forward vendor emails (or let TermPatrol watch your inbox), and it puts a reminder on your calendar before any deadline passes—for example:\n"
         f"{fb_ex}\n\n"
@@ -260,7 +260,7 @@ Write a concise, friendly cold outreach email for businesses in the "{v_name}" i
 Target categories: {cats}
 Sample businesses selected: {sample_names or v_name}
 
-Keep the personalization placeholders {{decision_maker}} and {{business_name}} intact so we can send to multiple selected leads.
+Keep the personalization placeholder {{business_name}} intact so we can send to multiple selected leads. Avoid overly formal C-suite titles like "Chief Operating Officer" — address them casually as "Hi {{business_name}} Team," or "Hi there,".
 Sign off from "TermPatrol Team" / "hello@termpatrol.com".
 
 Return JSON ONLY:
@@ -297,7 +297,7 @@ Review and rewrite the draft below to strictly satisfy ALL of these rules:
 1. **Layman's Terms Only**: Remove any technical or legal jargon (avoid terms like "SaaS", "API", "AI extraction", "automation pipeline", "evergreen clause", "metadata", "onboarding workflow"). Explain how TermPatrol works in simple, everyday words (e.g., forward vendor emails or let TermPatrol watch your inbox, and it puts a reminder on your calendar before a deadline passes).
 2. **Include 2 Concrete Vertical Examples**: Show 2 practical examples of how TermPatrol helps in "{v_name}".
 3. **Include Smaller Contracts Too (Not Just Huge Ones)**: Make sure the examples cover BOTH larger agreements AND smaller everyday contracts like supplies or routine services ({ex_hint}).
-4. **Preserve Placeholders**: Keep {{decision_maker}} and {{business_name}} intact, keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
+4. **Casual Small-Business Greeting**: Keep {{business_name}} intact and use a friendly, casual greeting like "Hi {{business_name}} Team," (never formal titles like "Chief Operating Officer"). Keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
 
 FIRST DRAFT SUBJECT: {initial_subject}
 FIRST DRAFT BODY:

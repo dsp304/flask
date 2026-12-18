@@ -3701,7 +3701,11 @@ def admin_send_lead_outreach_action():
             continue
 
         bname = ld.get("business_name") or "your team"
-        dm = ld.get("key_decision_maker") or "Team"
+        raw_dm = (ld.get("key_decision_maker") or "Team").strip()
+        if any(t in raw_dm.lower() for t in ("chief", "officer", "coo", "ceo", "cfo", "president", "vp", "vice president")):
+            dm = "Office Manager"
+        else:
+            dm = raw_dm
         why = ld.get("why_termpatrol_fits") or "Track vendor renewal deadlines and avoid unwanted auto-renewals."
         v_name = VERTICAL_CONFIGS.get(ld.get("vertical_id") or "general_b2b", {}).get("display_name", "your industry")
 
