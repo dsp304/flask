@@ -1296,15 +1296,19 @@ hello@termpatrol.com</textarea>
 
     btn.disabled = true;
     btn.textContent = '⏳ Agent 1 Drafting → Agent 2 Reviewing...';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
     try {
       const resp = await fetch('/admin/leads/prepare-outreach-draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           lead_ids: leadIds,
           vertical_id: vf !== 'all' ? vf : ''
         })
       });
+      clearTimeout(timer);
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         alert('Could not prepare reviewed draft: ' + (data.error || 'Unknown error'));
