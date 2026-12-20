@@ -403,6 +403,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "salons_spas": {
+        "display_name": "Salons, Spas & Personal Care",
+        "route_path": "/salons-spas",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Paying for Auto-Renewed Booking Software, Linen & Salon Equipment Traps",
+        "subheadline": "TermPatrol automated contract intelligence for multi-chair hair salons, nail salons, day spas, and med-spas. Catch 30-to-90-day cancellation cutoffs on booking/POS software, merchant processing, laser/aesthetic equipment leases, towel & cape laundry, and recurring beauty supplies.",
+        "roi_hook": "Save $6,800+ per salon annually by stopping unwanted booking software, towel-laundry, and equipment auto-renewals.",
+        "trust_strip": "Built for independent multi-chair hair salons, nail studios, barbershops, and day/med-spas.",
+        "trust_badges": ["Booking & POS Alerts", "Towel & Cape Laundry", "Aesthetic Equipment", "Music Licensing", "Zero Setup Required"],
+        "cta_text": "Protect Your Salon Now",
+        "stat_metric": "$6,800",
+        "stat_label": "Avg. Saved Per Salon Annually",
+        "traps_highlighted": [
+            {
+                "title": "Booking & Merchant Processing Lock-Ins",
+                "desc": "Salon booking platforms, POS systems, and credit-card processing agreements quietly auto-renew for 12–36 months with early exit fees.",
+            },
+            {
+                "title": "Towel, Cape & Linen Evergreen Contracts",
+                "desc": "Commercial towel and cape laundry services frequently hide 60–90 day written cancellation windows and automatic annual price increases.",
+            },
+            {
+                "title": "Aesthetic Equipment & Music Licensing",
+                "desc": "Laser/aesthetic device leases, recurring color/nail supply shipments, and commercial music licenses auto-extend if cutoffs are missed.",
+            },
+        ],
+        "categories": [
+            "Booking & POS Software",
+            "Merchant & Payment Processing",
+            "Towel, Cape & Linen Service",
+            "Salon & Spa Equipment Leases",
+            "Beauty & Nail Supply Contracts",
+            "Music Licensing, Wi-Fi & Cleaning",
+            "Other Salon Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "booking", "POS", "Mindbody", "Vagaro",
+            "merchant", "towel", "laundry", "linen", "equipment lease",
+            "laser", "supply", "music licensing", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Salons, Spas & Personal Care
+ALLOWED CATEGORIES: ["Booking & POS Software", "Merchant & Payment Processing", "Towel, Cape & Linen Service", "Salon & Spa Equipment Leases", "Beauty & Nail Supply Contracts", "Music Licensing, Wi-Fi & Cleaning", "Other Salon Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Salon booking/POS software and merchant credit-card processing agreements frequently enforce 12-to-36-month auto-renewals with 30-to-90-day cancellation windows.
+- Commercial towel, cape, and linen laundry rentals often hide 36-month evergreen rollovers and annual price escalators.
+- Aesthetic/laser equipment leases, recurring supply contracts, and commercial music licensing agreements often require advance written notice to cancel.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -461,6 +511,7 @@ VERTICAL_ROUTE_MAP = {
     "/motels-bnbs": "motels_bnbs",
     "/restaurants": "restaurants",
     "/law-offices": "law_offices",
+    "/salons-spas": "salons_spas",
     "/": "general_b2b",
 }
 
@@ -474,5 +525,6 @@ VERTICAL_URL_PATHS = {
     "motels_bnbs": "/motels-bnbs",
     "restaurants": "/restaurants",
     "law_offices": "/law-offices",
+    "salons_spas": "/salons-spas",
     "general_b2b": "/",
 }

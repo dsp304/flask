@@ -183,6 +183,7 @@ def draft_and_review_outreach_email(
         "motels_bnbs": "booking/PMS software or commercial Wi-Fi & TV contracts as well as smaller everyday contracts like linen/towel rentals, pest control, waste pickup, or breakfast/guest supplies",
         "restaurants": "POS/ordering software or dishwasher & ice-machine leases as well as smaller everyday contracts like linen/apron rentals, grease-trap pickup, pest control, or coffee/kitchen supplies",
         "law_offices": "legal research subscriptions or office copier leases as well as smaller everyday contracts like document shredding, answering services, courier deliveries, or office supplies",
+        "salons_spas": "booking/POS software or spa/aesthetic equipment leases as well as smaller everyday contracts like towel & cape laundry, recurring hair/nail supplies, music licensing, or cleaning",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -257,6 +258,10 @@ def draft_and_review_outreach_email(
         "law_offices": (
             "1) Big agreements like legal research subscriptions or office copier leases with 60–90 day cancellation windows.\n"
             "2) Smaller everyday contracts like document shredding, off-site file storage, answering services, or office supplies."
+        ),
+        "salons_spas": (
+            "1) Big agreements like salon booking/POS software or spa equipment leases that auto-renew unless cancelled early.\n"
+            "2) Smaller everyday contracts like towel & cape laundry, recurring color/nail supplies, music licensing, or cleaning."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -439,6 +444,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR LAW OFFICES (SMB ONLY): Target ONLY small-to-mid-sized independent law offices and boutique legal practices "
             "(1–50 attorneys, roughly 2 to 75 employees, e.g., family, real estate, immigration, estate planning, or personal injury firms). "
             "STRICTLY EXCLUDE giant global AmLaw 100 mega-firms (do NOT include Latham & Watkins, Kirkland & Ellis, DLA Piper, Baker McKenzie, Skadden, or Dentons).\n"
+        )
+    elif clean_v == "salons_spas":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR SALONS, SPAS & PERSONAL CARE (MULTI-CHAIR SMB ONLY): Target established independent multi-chair hair salons, "
+            "nail studios, barbershops, day spas, and med-spas (roughly 5 to 60 employees). STRICTLY EXCLUDE giant national franchise chains "
+            "(do NOT include Great Clips, Supercuts, Sport Clips, Massage Envy, European Wax Center, or Drybar corporate).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

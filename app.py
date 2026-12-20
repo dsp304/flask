@@ -557,6 +557,12 @@ def landing_law_offices():
     return render_vertical_landing("law_offices")
 
 
+@app.route("/salons-spas", methods=["GET"])
+def landing_salons_spas():
+    """Salons, Spas & Personal Care landing page (vertical_id='salons_spas')."""
+    return render_vertical_landing("salons_spas")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""
