@@ -3,7 +3,7 @@
 {% block title %}TermPatrol · AI Powered Contract Tracker{% endblock %}
 
 {% block content %}
-{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'general_b2b'] %}
+{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'general_b2b'] %}
 {% set preselect_on_load = (request.path != '/') %}
 <div class="space-y-8 sm:space-y-10 py-2 sm:py-4 max-w-5xl mx-auto">
 
@@ -54,6 +54,7 @@
           class="w-full shrink-0 relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
           <img
             src="{{ url_for('static', filename='images/verticals/' ~ vid ~ '.jpg') }}"
+            onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/verticals/general_b2b.jpg') }}';"
             alt="{{ vcfg.display_name }}"
             draggable="false"
             class="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]" />
@@ -413,7 +414,7 @@
 
 <script>
   (function() {
-    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'general_b2b'];
+    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'general_b2b'];
     const VERTICAL_DATA = {
       {% for vid in vertical_order %}
       {% set v = all_verticals[vid] %}

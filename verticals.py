@@ -753,6 +753,106 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "gyms_playgrounds": {
+        "display_name": "Gyms, Fitness Studios & Indoor Playgrounds",
+        "route_path": "/gyms-playgrounds",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Member Software, Equipment Lease & Facility Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent gyms, boutique fitness studios, and indoor playgrounds. Catch 30-to-90-day cancellation cutoffs on member/booking software, cardio & play-equipment leases, commercial sanitization, towel laundry, and music licensing.",
+        "roi_hook": "Save $14,200+ per facility annually by catching unwanted fitness software lock-ins, equipment rollovers, and cleaning price hikes.",
+        "trust_strip": "Built for independent gyms, pilates/martial arts studios, and indoor play centers (1–5 locations).",
+        "trust_badges": ["Member & Booking Software", "Equipment Leases", "Sanitization & Towels", "Music & Liability", "Zero Setup Required"],
+        "cta_text": "Protect Your Facility Now",
+        "stat_metric": "$14,200",
+        "stat_label": "Avg. Saved Per Facility Annually",
+        "traps_highlighted": [
+            {
+                "title": "Member & Booking Software Lock-Ins",
+                "desc": "Gym management, waiver, and party-booking platforms auto-renew for 12–24 months if narrow 30–60 day cancellation windows are missed.",
+            },
+            {
+                "title": "Fitness & Play Equipment Leases",
+                "desc": "Cardio, strength, and indoor play-structure leases hide evergreen rollover clauses and strict buyout/return notice dates.",
+            },
+            {
+                "title": "Sanitization, Towel & Music Rollovers",
+                "desc": "Janitorial, towel/mat laundry, HVAC air filtration, and commercial music licensing agreements silently escalate rates every year.",
+            },
+        ],
+        "categories": [
+            "Member & Booking Software",
+            "Fitness & Play Equipment Leases",
+            "Sanitization, Janitorial & HVAC",
+            "Towel, Mat & Linen Laundry",
+            "Music Licensing & Vending",
+            "Liability Insurance & COI",
+            "Other Facility Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Mindbody", "Zen Planner", "Roller", "Pike13",
+            "equipment lease", "towel", "laundry", "sanitization", "janitorial",
+            "music licensing", "HVAC", "liability", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Gyms, Fitness Studios & Indoor Playgrounds
+ALLOWED CATEGORIES: ["Member & Booking Software", "Fitness & Play Equipment Leases", "Sanitization, Janitorial & HVAC", "Towel, Mat & Linen Laundry", "Music Licensing & Vending", "Liability Insurance & COI", "Other Facility Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Member management, waiver, and party-booking software agreements frequently auto-renew for 12 to 24 months unless cancelled 30 to 60 days in advance.
+- Commercial fitness and indoor play-structure equipment leases often contain evergreen rollover terms and strict written return/buyout notices.
+- Sanitization/janitorial, towel/mat laundry, HVAC maintenance, and commercial music licensing contracts commonly carry annual price escalators.
+""",
+    },
+
+    "real_estate_brokerages": {
+        "display_name": "Real Estate Brokerages",
+        "route_path": "/real-estate-brokerages",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Lead-Gen Retainer, Copier Lease & Brokerage Software Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent and boutique real estate brokerages. Catch 30-to-90-day cancellation cutoffs on IDX/lead-gen retainers, transaction & CRM platforms, multi-function copier leases, E&O insurance, and sign/lockbox vendors.",
+        "roi_hook": "Save $15,600+ per office annually by catching unwanted IDX/lead-gen retainers, copier rollovers, and brokerage SaaS auto-renewals.",
+        "trust_strip": "Built for independent residential & commercial real estate brokerages (5–80 agents).",
+        "trust_badges": ["IDX & Lead-Gen Retainers", "Copier & Printer Leases", "Transaction & CRM SaaS", "E&O Insurance Alerts", "Zero Setup Required"],
+        "cta_text": "Protect Your Brokerage Now",
+        "stat_metric": "$15,600",
+        "stat_label": "Avg. Saved Per Office Annually",
+        "traps_highlighted": [
+            {
+                "title": "IDX & Lead-Gen Retainer Lock-Ins",
+                "desc": "Property search portals, IDX websites, and ad-retainer contracts auto-renew for 6–12 months if 30–60 day cancellation notices are missed.",
+            },
+            {
+                "title": "Commercial Copier & Print Rollovers",
+                "desc": "Multi-function office copiers and print-maintenance plans hide 36–60 month evergreen extensions and annual click-rate increases.",
+            },
+            {
+                "title": "Transaction, CRM & E&O Renewals",
+                "desc": "Agent-seat CRM platforms, e-signature/transaction tools, sign-post installers, and E&O policies quietly renew at higher per-seat rates.",
+            },
+        ],
+        "categories": [
+            "IDX & Lead-Gen Retainers",
+            "Transaction & CRM Software",
+            "Copier & Office Equipment Leases",
+            "Signage, Lockbox & Photography",
+            "Office Cleaning & VoIP",
+            "E&O Insurance & COI",
+            "Other Brokerage Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "IDX", "lead gen", "CRM", "Dotloop", "SkySlope",
+            "Follow Up Boss", "copier lease", "Xerox", "Ricoh", "E&O insurance",
+            "sign installation", "VoIP", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Real Estate Brokerages
+ALLOWED CATEGORIES: ["IDX & Lead-Gen Retainers", "Transaction & CRM Software", "Copier & Office Equipment Leases", "Signage, Lockbox & Photography", "Office Cleaning & VoIP", "E&O Insurance & COI", "Other Brokerage Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- IDX website, portal, and lead-generation retainers frequently enforce 6-to-12-month auto-renewals with 30-to-60-day written cancellation windows.
+- Commercial multi-function copier/printer leases often carry 36-to-60-month evergreen rollovers and annual per-page price escalators.
+- Transaction management, CRM seat licenses, E&O insurance, VoIP, and yard-sign/photography vendor contracts commonly auto-renew annually.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -818,6 +918,8 @@ VERTICAL_ROUTE_MAP = {
     "/pharmacies": "pharmacies",
     "/opticians": "opticians",
     "/print-photo-centers": "print_photo",
+    "/gyms-playgrounds": "gyms_playgrounds",
+    "/real-estate-brokerages": "real_estate_brokerages",
     "/": "general_b2b",
 }
 
@@ -838,5 +940,7 @@ VERTICAL_URL_PATHS = {
     "pharmacies": "/pharmacies",
     "opticians": "/opticians",
     "print_photo": "/print-photo-centers",
+    "gyms_playgrounds": "/gyms-playgrounds",
+    "real_estate_brokerages": "/real-estate-brokerages",
     "general_b2b": "/",
 }

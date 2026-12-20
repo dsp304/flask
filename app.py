@@ -599,6 +599,18 @@ def landing_print_photo():
     return render_vertical_landing("print_photo")
 
 
+@app.route("/gyms-playgrounds", methods=["GET"])
+def landing_gyms_playgrounds():
+    """Gyms, Fitness Studios & Indoor Playgrounds landing page (vertical_id='gyms_playgrounds')."""
+    return render_vertical_landing("gyms_playgrounds")
+
+
+@app.route("/real-estate-brokerages", methods=["GET"])
+def landing_real_estate_brokerages():
+    """Real Estate Brokerages landing page (vertical_id='real_estate_brokerages')."""
+    return render_vertical_landing("real_estate_brokerages")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

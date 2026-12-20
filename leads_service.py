@@ -190,6 +190,8 @@ def draft_and_review_outreach_email(
         "pharmacies": "pharmacy dispensing software or pill-counter/packaging machine leases as well as smaller everyday contracts like sharps waste disposal, fridge monitoring, vial/label supplies, or local courier deliveries",
         "opticians": "optometry EMR software or retinal scanner/edger equipment leases as well as smaller everyday contracts like optical lab/frame supplies, contact-lens shipments, copier leases, or clinic cleaning",
         "print_photo": "commercial digital press, wide-format plotter, or photo lab minilab leases as well as smaller everyday contracts like paper/ink/toner supplies, framing & mounting vendors, print-MIS software, or courier accounts",
+        "gyms_playgrounds": "member/booking software or fitness & play equipment leases as well as smaller everyday contracts like sanitization/janitorial, towel/mat laundry, music licensing, HVAC maintenance, or snack/party supplies",
+        "real_estate_brokerages": "IDX/lead-gen retainers, transaction/CRM platforms, or commercial copier leases as well as smaller everyday contracts like yard-sign/lockbox vendors, VoIP phones, photography retainers, or office cleaning",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -292,6 +294,14 @@ def draft_and_review_outreach_email(
         "print_photo": (
             "1) Big agreements like commercial digital press, wide-format plotter, or photo-lab minilab equipment leases with 60–90 day cancellation windows.\n"
             "2) Smaller everyday contracts like paper, ink & toner supply agreements, print-MIS software, framing materials, or local courier accounts."
+        ),
+        "gyms_playgrounds": (
+            "1) Big agreements like member/booking software (Mindbody, Roller, Zen Planner) or fitness/play-structure equipment leases with 30–60 day cancellation windows.\n"
+            "2) Smaller everyday contracts like commercial sanitization, towel/mat laundry, music licensing, HVAC maintenance, or snack/party supplies."
+        ),
+        "real_estate_brokerages": (
+            "1) Big agreements like IDX/lead-gen marketing retainers, transaction/CRM seat licenses, or 36–60 month office copier leases with 60-day notice windows.\n"
+            "2) Smaller everyday contracts like yard-sign/lockbox vendors, VoIP phones, listing photography retainers, or office cleaning."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -516,6 +526,18 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR PRINT SHOPS & PHOTO CENTERS (INDEPENDENT SMB ONLY): Target independent commercial print shops, quick-print/copy centers, "
             "sign & banner shops, and full-service photo labs (1–5 locations, roughly 3 to 60 employees). STRICTLY EXCLUDE giant national chains "
             "(do NOT include Staples, FedEx Office, The UPS Store corporate, Vistaprint, Shutterfly, or Walmart/CVS/Walgreens photo).\n"
+        )
+    elif clean_v == "gyms_playgrounds":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR GYMS, FITNESS STUDIOS & INDOOR PLAYGROUNDS (INDEPENDENT SMB ONLY): Target independent gyms, boutique fitness studios "
+            "(pilates, boxing, CrossFit, yoga, martial arts), and indoor kids playgrounds/play cafes (1–5 locations, roughly 3 to 50 employees). "
+            "STRICTLY EXCLUDE giant national chains (do NOT include Planet Fitness, LA Fitness, Equinox, Orangetheory corporate, Chuck E. Cheese, or Sky Zone corporate).\n"
+        )
+    elif clean_v == "real_estate_brokerages":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR REAL ESTATE BROKERAGES (INDEPENDENT & BOUTIQUE SMB ONLY): Target independent residential and commercial real estate "
+            "brokerages (1–4 offices, roughly 5 to 80 agents/staff). STRICTLY EXCLUDE giant national corporate headquarters or mega-franchises "
+            "(do NOT include Keller Williams corporate, RE/MAX corporate, Coldwell Banker corporate, Compass corporate, or eXp Realty corporate).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads
