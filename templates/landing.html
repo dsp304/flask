@@ -3,7 +3,7 @@
 {% block title %}TermPatrol · AI Powered Contract Tracker{% endblock %}
 
 {% block content %}
-{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship', 'vet_clinics', 'home_services', 'accounting_cpa'] %}
+{% set vertical_order = ['dental_medical', 'vet_clinics', 'opticians', 'pharmacies', 'rehab_therapy', 'salons_spas', 'property_mgmt', 'real_estate_brokerages', 'home_services', 'logistics_mfg', 'restaurants', 'motels_bnbs', 'gyms_playgrounds', 'kids_daycare', 'learning_centers', 'nonprofits_worship', 'funeral_homes', 'law_offices', 'accounting_cpa', 'msp_it', 'auto_dealerships', 'print_photo'] %}
 {% set preselect_on_load = (request.path != '/') %}
 <div class="space-y-8 sm:space-y-10 py-2 sm:py-4 max-w-5xl mx-auto">
 
@@ -414,7 +414,7 @@
 
 <script>
   (function() {
-    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship', 'vet_clinics', 'home_services', 'accounting_cpa'];
+    const VERTICAL_ORDER = ['dental_medical', 'vet_clinics', 'opticians', 'pharmacies', 'rehab_therapy', 'salons_spas', 'property_mgmt', 'real_estate_brokerages', 'home_services', 'logistics_mfg', 'restaurants', 'motels_bnbs', 'gyms_playgrounds', 'kids_daycare', 'learning_centers', 'nonprofits_worship', 'funeral_homes', 'law_offices', 'accounting_cpa', 'msp_it', 'auto_dealerships', 'print_photo'];
     const VERTICAL_DATA = {
       {% for vid in vertical_order %}
       {% set v = all_verticals[vid] %}
@@ -445,7 +445,7 @@
     let suppressNextClick = false;
 
     function updateAuthLinks(vid) {
-      const targetVid = vid || VERTICAL_ORDER[currentSlideIdx] || 'property_mgmt';
+      const targetVid = vid || VERTICAL_ORDER[currentSlideIdx] || 'dental_medical';
       const primaryLink = document.getElementById('primary-cta-login-link');
       const freeLink = document.getElementById('free-tier-login-link');
       const proLink = document.getElementById('pro-tier-login-link');
