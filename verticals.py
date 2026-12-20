@@ -853,6 +853,106 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "funeral_homes": {
+        "display_name": "Independent Funeral Homes & Crematoriums",
+        "route_path": "/funeral-homes",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Case Software, Fleet Lease & Facility Contract Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent and family-owned funeral homes and crematoriums. Catch 30-to-90-day cancellation cutoffs on case-management & tribute software, hearse/fleet leases, refrigeration/cremation service plans, 24/7 answering services, and copier leases.",
+        "roi_hook": "Save $15,200+ per chapel annually by catching unwanted funeral software lock-ins, fleet rollovers, and facility auto-renewals.",
+        "trust_strip": "Built for independent family-owned funeral homes, chapels, and crematoriums (1–5 locations).",
+        "trust_badges": ["Case & Tribute Software", "Hearse & Fleet Leases", "Cremation & HVAC Service", "Answering & Copier Plans", "Zero Setup Required"],
+        "cta_text": "Protect Your Funeral Home Now",
+        "stat_metric": "$15,200",
+        "stat_label": "Avg. Saved Per Chapel Annually",
+        "traps_highlighted": [
+            {
+                "title": "Case Software & Obituary Platform Lock-Ins",
+                "desc": "Funeral management, tribute-video, and website hosting contracts auto-renew for 12–24 months if 60-day cancellation windows are missed.",
+            },
+            {
+                "title": "Hearse, Fleet & Equipment Service Rollovers",
+                "desc": "Coach/hearse leases, cremation retort maintenance, and refrigeration service agreements hide strict written return or buyout deadlines.",
+            },
+            {
+                "title": "Answering Service, Copier & Grounds Contracts",
+                "desc": "24/7 call-answering retainers, program-printer leases, floral/linen deliveries, and landscaping agreements silently escalate rates each year.",
+            },
+        ],
+        "categories": [
+            "Case & Tribute Software",
+            "Hearse & Fleet Leases",
+            "Cremation & Refrigeration Service",
+            "24/7 Answering & Copier Leases",
+            "Floral, Linen & Grounds Care",
+            "Liability Insurance & COI",
+            "Other Funeral Home Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Passare", "FrontRunner", "SRS", "obituary",
+            "hearse", "fleet lease", "cremation", "refrigeration", "answering service",
+            "copier lease", "landscaping", "linen", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Independent Funeral Homes & Crematoriums
+ALLOWED CATEGORIES: ["Case & Tribute Software", "Hearse & Fleet Leases", "Cremation & Refrigeration Service", "24/7 Answering & Copier Leases", "Floral, Linen & Grounds Care", "Liability Insurance & COI", "Other Funeral Home Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Funeral case-management, obituary website, and tribute-video platforms frequently auto-renew for 12 to 24 months unless cancelled 30 to 60 days ahead.
+- Hearse/coach fleet leases, cremation equipment maintenance, and refrigeration service contracts carry strict advance notice windows.
+- 24/7 answering services, program-printing copier leases, linen laundry, and landscaping agreements often include silent annual rate escalators.
+""",
+    },
+
+    "nonprofits_worship": {
+        "display_name": "Non-Profits & Places of Worship",
+        "route_path": "/nonprofits-worship",
+        "default_alert_lead_days": 60,
+        "headline": "Protect Donor Dollars From Silent Software, Copier & Facility Auto-Renewals",
+        "subheadline": "TermPatrol automated contract intelligence for independent non-profits, community centers, charity thrift shops, and places of worship. Catch 30-to-90-day cancellation cutoffs on donor CRM & church management software, bulletin/office copier leases, waste hauling, HVAC, and music licensing.",
+        "roi_hook": "Save $11,800+ per organization annually by stopping unwanted donor-software hikes, copier rollovers, and facility auto-renewals.",
+        "trust_strip": "Built for independent non-profits, community centers, and places of worship (5–60 staff).",
+        "trust_badges": ["Donor & ChMS Software", "Copier & Print Leases", "Waste, HVAC & Cleaning", "Music & Streaming Licenses", "Zero Setup Required"],
+        "cta_text": "Protect Your Organization Now",
+        "stat_metric": "$11,800",
+        "stat_label": "Avg. Saved Per Org Annually",
+        "traps_highlighted": [
+            {
+                "title": "Donor CRM & ChMS Software Escalators",
+                "desc": "Fundraising, donor-management, and church-management platforms lock in 12–24 month terms with automatic annual price increases.",
+            },
+            {
+                "title": "Bulletin & Office Copier Evergreen Leases",
+                "desc": "Multi-function copiers and print-maintenance contracts hide 36–60 month rollover clauses if 60–90 day written notices are missed.",
+            },
+            {
+                "title": "Waste, HVAC, Security & Music Licensing",
+                "desc": "Dumpster/recycling hauling, boiler/HVAC service, alarm monitoring, janitorial, and CCLI/streaming licenses auto-renew every year.",
+            },
+        ],
+        "categories": [
+            "Donor CRM & ChMS Software",
+            "Copier & Print Equipment Leases",
+            "HVAC, Boiler & Facility Service",
+            "Waste Hauling, Cleaning & Pest",
+            "Music Licensing & Security",
+            "Liability Insurance & COI",
+            "Other Organization Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "donor CRM", "Bloomerang", "Planning Center", "Tithe.ly",
+            "copier lease", "Xerox", "waste hauling", "HVAC", "boiler",
+            "janitorial", "CCLI", "security", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Non-Profits & Places of Worship
+ALLOWED CATEGORIES: ["Donor CRM & ChMS Software", "Copier & Print Equipment Leases", "HVAC, Boiler & Facility Service", "Waste Hauling, Cleaning & Pest", "Music Licensing & Security", "Liability Insurance & COI", "Other Organization Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Donor CRM, fundraising, and church-management software contracts frequently auto-renew for 12 to 24 months with annual seat or tier escalators.
+- Bulletin and office multi-function copier leases commonly enforce 36-to-60-month evergreen rollovers unless cancelled 60 to 90 days ahead.
+- Waste/recycling hauling, HVAC/boiler maintenance, janitorial, alarm monitoring, and music licensing agreements frequently auto-extend annually.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -920,6 +1020,8 @@ VERTICAL_ROUTE_MAP = {
     "/print-photo-centers": "print_photo",
     "/gyms-playgrounds": "gyms_playgrounds",
     "/real-estate-brokerages": "real_estate_brokerages",
+    "/funeral-homes": "funeral_homes",
+    "/nonprofits-worship": "nonprofits_worship",
     "/": "general_b2b",
 }
 
@@ -942,5 +1044,7 @@ VERTICAL_URL_PATHS = {
     "print_photo": "/print-photo-centers",
     "gyms_playgrounds": "/gyms-playgrounds",
     "real_estate_brokerages": "/real-estate-brokerages",
+    "funeral_homes": "/funeral-homes",
+    "nonprofits_worship": "/nonprofits-worship",
     "general_b2b": "/",
 }

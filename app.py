@@ -611,6 +611,18 @@ def landing_real_estate_brokerages():
     return render_vertical_landing("real_estate_brokerages")
 
 
+@app.route("/funeral-homes", methods=["GET"])
+def landing_funeral_homes():
+    """Independent Funeral Homes & Crematoriums landing page (vertical_id='funeral_homes')."""
+    return render_vertical_landing("funeral_homes")
+
+
+@app.route("/nonprofits-worship", methods=["GET"])
+def landing_nonprofits_worship():
+    """Non-Profits & Places of Worship landing page (vertical_id='nonprofits_worship')."""
+    return render_vertical_landing("nonprofits_worship")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

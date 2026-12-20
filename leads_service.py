@@ -192,6 +192,8 @@ def draft_and_review_outreach_email(
         "print_photo": "commercial digital press, wide-format plotter, or photo lab minilab leases as well as smaller everyday contracts like paper/ink/toner supplies, framing & mounting vendors, print-MIS software, or courier accounts",
         "gyms_playgrounds": "member/booking software or fitness & play equipment leases as well as smaller everyday contracts like sanitization/janitorial, towel/mat laundry, music licensing, HVAC maintenance, or snack/party supplies",
         "real_estate_brokerages": "IDX/lead-gen retainers, transaction/CRM platforms, or commercial copier leases as well as smaller everyday contracts like yard-sign/lockbox vendors, VoIP phones, photography retainers, or office cleaning",
+        "funeral_homes": "case-management/tribute software, hearse fleet leases, or cremation/refrigeration service plans as well as smaller everyday contracts like 24/7 answering services, program-printer copier leases, linen laundry, or landscaping",
+        "nonprofits_worship": "donor CRM/church-management software or bulletin/office copier leases as well as smaller everyday contracts like waste/recycling hauling, HVAC/boiler maintenance, janitorial, alarm monitoring, or music licensing",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -302,6 +304,14 @@ def draft_and_review_outreach_email(
         "real_estate_brokerages": (
             "1) Big agreements like IDX/lead-gen marketing retainers, transaction/CRM seat licenses, or 36–60 month office copier leases with 60-day notice windows.\n"
             "2) Smaller everyday contracts like yard-sign/lockbox vendors, VoIP phones, listing photography retainers, or office cleaning."
+        ),
+        "funeral_homes": (
+            "1) Big agreements like funeral case-management/obituary software, hearse fleet leases, or cremation/refrigeration service plans with 60-day notice windows.\n"
+            "2) Smaller everyday contracts like 24/7 answering services, program-printer copier leases, linen laundry, floral supplies, or groundskeeping."
+        ),
+        "nonprofits_worship": (
+            "1) Big agreements like donor CRM/church-management software or 36–60 month bulletin/office copier leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like waste/recycling hauling, HVAC/boiler maintenance, janitorial, alarm monitoring, or music licensing."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -538,6 +548,19 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR REAL ESTATE BROKERAGES (INDEPENDENT & BOUTIQUE SMB ONLY): Target independent residential and commercial real estate "
             "brokerages (1–4 offices, roughly 5 to 80 agents/staff). STRICTLY EXCLUDE giant national corporate headquarters or mega-franchises "
             "(do NOT include Keller Williams corporate, RE/MAX corporate, Coldwell Banker corporate, Compass corporate, or eXp Realty corporate).\n"
+        )
+    elif clean_v == "funeral_homes":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR INDEPENDENT FUNERAL HOMES & CREMATORIUMS (FAMILY-OWNED SMB ONLY): Target independent and family-owned funeral homes, "
+            "chapels, and crematoriums (1–5 locations, roughly 4 to 40 staff). STRICTLY EXCLUDE giant corporate funeral roll-ups "
+            "(do NOT include Service Corporation International / SCI, Dignity Memorial, Carriage Services, or Arbor Memorial corporate).\n"
+        )
+    elif clean_v == "nonprofits_worship":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR NON-PROFITS & PLACES OF WORSHIP (INDEPENDENT LOCAL ONLY): Target independent local non-profits, community centers, "
+            "local charity thrift shops, food banks, and places of worship (churches, synagogues, mosques, temples with roughly 5 to 60 staff). "
+            "STRICTLY EXCLUDE giant national/regional headquarters (do NOT include Goodwill Industries corporate/regional HQs, Salvation Army national HQ, "
+            "Red Cross, or United Way national).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads
