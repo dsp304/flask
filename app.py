@@ -575,6 +575,12 @@ def landing_kids_daycare():
     return render_vertical_landing("kids_daycare")
 
 
+@app.route("/learning-centers", methods=["GET"])
+def landing_learning_centers():
+    """Kids Learning & Enrichment Centers landing page (vertical_id='learning_centers')."""
+    return render_vertical_landing("learning_centers")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

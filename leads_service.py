@@ -186,6 +186,7 @@ def draft_and_review_outreach_email(
         "salons_spas": "booking/POS software or spa/aesthetic equipment leases as well as smaller everyday contracts like towel & cape laundry, recurring hair/nail supplies, music licensing, or cleaning",
         "rehab_therapy": "clinic booking/EMR software or rehab equipment leases as well as smaller everyday contracts like towel & sheet laundry, therapy/clinic supplies, cleaning, or insurance",
         "kids_daycare": "childcare billing/parent software or security/HVAC contracts as well as smaller everyday contracts like food/milk delivery, cleaning & paper supplies, or pest control",
+        "learning_centers": "student scheduling/tuition software or copier/printer leases as well as smaller everyday contracts like curriculum/classroom supplies, cleaning, Wi-Fi, or insurance",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -272,6 +273,10 @@ def draft_and_review_outreach_email(
         "kids_daycare": (
             "1) Big agreements like childcare billing/parent software or security/HVAC contracts with 30–60 day cancellation windows.\n"
             "2) Smaller everyday contracts like lunch/milk deliveries, cleaning & paper supplies, or pest control."
+        ),
+        "learning_centers": (
+            "1) Big agreements like student scheduling/tuition software or copier/printer leases with 60-day cancellation windows.\n"
+            "2) Smaller everyday contracts like classroom/curriculum supplies, cleaning/janitorial, Wi-Fi, or liability insurance."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -472,6 +477,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR KIDS DAYCARE & PRESCHOOLS (INDEPENDENT SMB ONLY): Target independent childcare centers, Montessori schools, "
             "and preschools (1–5 locations, roughly 5 to 80 employees). STRICTLY EXCLUDE giant national/global chains "
             "(do NOT include Bright Horizons, KinderCare, Learning Care Group, or Goddard corporate).\n"
+        )
+    elif clean_v == "learning_centers":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR KIDS LEARNING & ENRICHMENT CENTERS (INDEPENDENT SMB ONLY): Target independent tutoring academies, "
+            "STEM/coding schools, music/art studios, martial arts schools, and swim/enrichment centers (1–5 locations, roughly 5 to 60 employees). "
+            "STRICTLY EXCLUDE giant national franchise headquarters (do NOT include Kumon corporate, Sylvan corporate, Mathnasium corporate, or Huntington corporate).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

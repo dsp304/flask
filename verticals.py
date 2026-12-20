@@ -553,6 +553,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "learning_centers": {
+        "display_name": "Kids Learning & Enrichment Centers",
+        "route_path": "/learning-centers",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Missing Student Software, Copier Lease & Center Vendor Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent tutoring, STEM/coding, music, martial arts, and enrichment centers. Catch 30-to-90-day cancellation cutoffs on scheduling/tuition software, copier/printer leases, workbook & supply deliveries, cleaning, and liability insurance.",
+        "roi_hook": "Save $7,800+ per center annually by stopping unwanted scheduling software, copier lease, and supply auto-renewals.",
+        "trust_strip": "Built for independent tutoring academies, STEM/coding labs, music schools, and enrichment centers.",
+        "trust_badges": ["Scheduling & Billing Alerts", "Copier Lease Cutoffs", "Supply & Print Orders", "Cleaning & Wi-Fi", "Zero Setup Required"],
+        "cta_text": "Protect Your Center Now",
+        "stat_metric": "$7,800",
+        "stat_label": "Avg. Saved Per Center Annually",
+        "traps_highlighted": [
+            {
+                "title": "Scheduling & Tuition Software Lock-Ins",
+                "desc": "Student scheduling, parent portal, and tuition-billing software agreements auto-renew annually unless cancelled 30–60 days early.",
+            },
+            {
+                "title": "Copier & Printer Evergreen Leases",
+                "desc": "High-volume worksheet printers and copiers carry 36–60 month leases with strict 60–90 day written return notice windows.",
+            },
+            {
+                "title": "Supplies, Cleaning & Insurance Rollovers",
+                "desc": "Curriculum/supply shipments, janitorial cleaning, commercial Wi-Fi, and liability insurance/COI renewals quietly lock in rate hikes.",
+            },
+        ],
+        "categories": [
+            "Scheduling & Tuition Software",
+            "Copier & Printer Leases",
+            "Curriculum & Supply Orders",
+            "Cleaning, Security & HVAC",
+            "Wi-Fi & Merchant Processing",
+            "Liability Insurance & COI",
+            "Other Learning Center Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Pike13", "Jackrabbit", "Opus1", "tuition",
+            "copier", "printer", "equipment lease", "curriculum", "supplies",
+            "janitorial", "cleaning", "insurance", "COI", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Kids Learning & Enrichment Centers
+ALLOWED CATEGORIES: ["Scheduling & Tuition Software", "Copier & Printer Leases", "Curriculum & Supply Orders", "Cleaning, Security & HVAC", "Wi-Fi & Merchant Processing", "Liability Insurance & COI", "Other Learning Center Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Student scheduling, class registration, and tuition-billing software contracts often auto-renew annually with 30-to-60-day notice windows.
+- Office copier and high-volume worksheet printer leases frequently enforce strict 60-to-90-day advance written return notice.
+- Recurring curriculum/supply deliveries, cleaning/janitorial, Wi-Fi, and liability insurance contracts often contain evergreen clauses.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -614,6 +664,7 @@ VERTICAL_ROUTE_MAP = {
     "/salons-spas": "salons_spas",
     "/physio-rehab-clinics": "rehab_therapy",
     "/daycare-centers": "kids_daycare",
+    "/learning-centers": "learning_centers",
     "/": "general_b2b",
 }
 
@@ -630,5 +681,6 @@ VERTICAL_URL_PATHS = {
     "salons_spas": "/salons-spas",
     "rehab_therapy": "/physio-rehab-clinics",
     "kids_daycare": "/daycare-centers",
+    "learning_centers": "/learning-centers",
     "general_b2b": "/",
 }
