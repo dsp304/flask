@@ -703,6 +703,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "print_photo": {
+        "display_name": "Print Shops & Photo Centers",
+        "route_path": "/print-photo-centers",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Digital Press, Plotter Lease & Supply Contract Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent print shops, sign/banner studios, and photo centers. Catch 60-to-90-day cancellation cutoffs on commercial digital presses, wide-format plotters, print-MIS software, paper/ink supply agreements, and courier accounts.",
+        "roi_hook": "Save $16,400+ per shop annually by catching unwanted press lease rollovers, click-charge escalators, and supply auto-renewals.",
+        "trust_strip": "Built for independent commercial print shops, copy centers, sign studios, and photo labs (1–5 locations).",
+        "trust_badges": ["Press & Plotter Leases", "Click-Charge Escalators", "Paper & Ink Supplies", "Print-MIS & Web2Print", "Zero Setup Required"],
+        "cta_text": "Protect Your Shop Now",
+        "stat_metric": "$16,400",
+        "stat_label": "Avg. Saved Per Shop Annually",
+        "traps_highlighted": [
+            {
+                "title": "Digital Press & Plotter Evergreen Leases",
+                "desc": "Commercial printer, wide-format plotter, and minilab leases auto-extend for 12–36 months if strict 60–90 day return notices are missed.",
+            },
+            {
+                "title": "Click-Charge & Toner Supply Escalators",
+                "desc": "Per-impression maintenance and ink/toner supply contracts silently raise per-click rates and minimum monthly billing commitments.",
+            },
+            {
+                "title": "Print-MIS, Web2Print & Courier Lock-Ins",
+                "desc": "Estimating/Web2Print SaaS, bindery service plans, and local courier agreements often auto-renew annually without advance warning.",
+            },
+        ],
+        "categories": [
+            "Digital Press & Plotter Leases",
+            "Maintenance & Click-Charge Plans",
+            "Paper, Ink & Photo Supplies",
+            "Print-MIS & Web2Print Software",
+            "Framing, Bindery & Courier",
+            "Liability Insurance & COI",
+            "Other Print Shop Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "digital press", "plotter", "wide-format", "minilab",
+            "click charge", "toner", "ink", "paper", "print MIS", "Web2Print",
+            "bindery", "courier", "equipment lease", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Print Shops & Photo Centers
+ALLOWED CATEGORIES: ["Digital Press & Plotter Leases", "Maintenance & Click-Charge Plans", "Paper, Ink & Photo Supplies", "Print-MIS & Web2Print Software", "Framing, Bindery & Courier", "Liability Insurance & COI", "Other Print Shop Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Commercial digital press, wide-format plotter, and photo minilab equipment leases frequently enforce 60-to-90-day written return/cancellation notice windows and 12-to-36-month evergreen rollovers.
+- Click-charge maintenance plans and ink/toner/paper supply contracts often include annual per-impression rate escalators and minimum monthly volume commitments.
+- Print-MIS/Web2Print software, bindery/finishing maintenance, and courier agreements commonly auto-renew annually unless cancelled ahead of cutoff.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -767,6 +817,7 @@ VERTICAL_ROUTE_MAP = {
     "/learning-centers": "learning_centers",
     "/pharmacies": "pharmacies",
     "/opticians": "opticians",
+    "/print-photo-centers": "print_photo",
     "/": "general_b2b",
 }
 
@@ -786,5 +837,6 @@ VERTICAL_URL_PATHS = {
     "learning_centers": "/learning-centers",
     "pharmacies": "/pharmacies",
     "opticians": "/opticians",
+    "print_photo": "/print-photo-centers",
     "general_b2b": "/",
 }

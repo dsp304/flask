@@ -593,6 +593,12 @@ def landing_opticians():
     return render_vertical_landing("opticians")
 
 
+@app.route("/print-photo-centers", methods=["GET"])
+def landing_print_photo():
+    """Print Shops & Photo Centers landing page (vertical_id='print_photo')."""
+    return render_vertical_landing("print_photo")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""
