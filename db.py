@@ -7605,6 +7605,21 @@ def delete_vertical_lead(lead_id: int) -> bool:
         return False
 
 
+def clear_vertical_leads(vertical_id: str) -> int:
+    """Delete all saved leads for a given `vertical_id`. Returns count deleted."""
+    clean_v = (vertical_id or "").strip()
+    if not clean_v:
+        return 0
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("DELETE FROM vertical_leads WHERE vertical_id = :vid"), {"vid": clean_v})
+            return int(res.rowcount or 0)
+    except Exception as e:
+        logger.error(f"Error clearing vertical leads for {clean_v}: {e}")
+        return 0
+
+
 def run_daily_billing_if_due(
     target_hour: Optional[int] = None,
     tz_name: Optional[str] = None,

@@ -684,21 +684,31 @@
           <p class="text-xs text-slate-500 mt-0.5">{{ vcfg.roi_hook }}</p>
         </div>
 
-        <form method="POST" action="/admin/leads/generate" onsubmit="return generateVerticalLeads(event, '{{ vid }}')" class="flex flex-wrap items-center gap-2">
-          <input type="hidden" name="vertical_id" value="{{ vid }}" />
-          <input
-            type="text"
-            name="region_hint"
-            id="lead-region-{{ vid }}"
-            placeholder="Region / City (e.g. Toronto, ON or US)"
-            class="w-56 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <button
-            type="submit"
-            id="lead-btn-{{ vid }}"
-            class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
-            {% if v_leads %}🔄 Fetch More (20){% else %}✨ Generate 20 Leads{% endif %}
-          </button>
-        </form>
+        <div class="flex flex-wrap items-center gap-2">
+          <form method="POST" action="/admin/leads/generate" onsubmit="return generateVerticalLeads(event, '{{ vid }}')" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="vertical_id" value="{{ vid }}" />
+            <input
+              type="text"
+              name="region_hint"
+              id="lead-region-{{ vid }}"
+              placeholder="Region / City (e.g. Toronto, ON or US)"
+              class="w-56 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button
+              type="submit"
+              id="lead-btn-{{ vid }}"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              {% if v_leads %}🔄 Fetch More (20){% else %}✨ Generate 20 Leads{% endif %}
+            </button>
+          </form>
+          {% if v_leads %}
+          <form method="POST" action="/admin/leads/clear-vertical" onsubmit="return confirm('Remove all {{ v_leads|length }} leads in {{ vcfg.display_name }}?');" class="inline">
+            <input type="hidden" name="vertical_id" value="{{ vid }}" />
+            <button type="submit" class="px-3 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+              🗑️ Clear All
+            </button>
+          </form>
+          {% endif %}
+        </div>
       </div>
 
       {% if v_leads %}

@@ -101,6 +101,7 @@ from db import (
     get_existing_lead_names,
     save_vertical_leads,
     delete_vertical_lead,
+    clear_vertical_leads,
     get_leads_by_ids,
     mark_lead_outreach_sent,
     record_lead_email_open,
@@ -3643,6 +3644,20 @@ def admin_delete_vertical_lead_action(lead_id: int):
         flash(f"Removed lead #{lead_id}.", "info")
     else:
         flash(f"Could not remove lead #{lead_id}.", "error")
+    return redirect(url_for("admin_universal_view", tab="leads"))
+
+
+@app.route("/admin/leads/clear-vertical", methods=["POST"])
+def admin_clear_vertical_leads_action():
+    """Superuser action: clear all saved leads for a vertical so admin can do a fresh pull."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    vertical_id = (request.form.get("vertical_id") or "").strip()
+    removed = clear_vertical_leads(vertical_id)
+    v_label = VERTICAL_CONFIGS.get(vertical_id, {}).get("display_name", vertical_id)
+    flash(f"Cleared {removed} lead(s) from {v_label}.", "info")
     return redirect(url_for("admin_universal_view", tab="leads"))
 
 
