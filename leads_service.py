@@ -182,6 +182,7 @@ def draft_and_review_outreach_email(
         "auto_dealerships": "DMS software or diagnostic/lift equipment leases as well as smaller recurring contracts like technician uniforms, shop towels, waste oil disposal, or shop supplies",
         "motels_bnbs": "booking/PMS software or commercial Wi-Fi & TV contracts as well as smaller everyday contracts like linen/towel rentals, pest control, waste pickup, or breakfast/guest supplies",
         "restaurants": "POS/ordering software or dishwasher & ice-machine leases as well as smaller everyday contracts like linen/apron rentals, grease-trap pickup, pest control, or coffee/kitchen supplies",
+        "law_offices": "legal research subscriptions or office copier leases as well as smaller everyday contracts like document shredding, answering services, courier deliveries, or office supplies",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -252,6 +253,10 @@ def draft_and_review_outreach_email(
         "restaurants": (
             "1) Big agreements like POS/ordering software or leased dishwashers & ice machines that auto-renew unless cancelled early.\n"
             "2) Smaller everyday contracts like linen/apron laundry, grease-trap/waste pickup, pest control, or coffee/kitchen supplies."
+        ),
+        "law_offices": (
+            "1) Big agreements like legal research subscriptions or office copier leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like document shredding, off-site file storage, answering services, or office supplies."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -428,6 +433,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR INDEPENDENT RESTAURANTS & CAFES (SMB ONLY): Target ONLY independent restaurants, cafes, bakeries, bistros, and local caterers "
             "(1–5 locations, roughly 5 to 100 employees). STRICTLY EXCLUDE national/global restaurant chains and fast-food franchises "
             "(do NOT include McDonald's, Starbucks, Chipotle, Subway, Wendy's, Darden, Yum Brands, or Restaurant Brands International).\n"
+        )
+    elif clean_v == "law_offices":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR LAW OFFICES (SMB ONLY): Target ONLY small-to-mid-sized independent law offices and boutique legal practices "
+            "(1–50 attorneys, roughly 2 to 75 employees, e.g., family, real estate, immigration, estate planning, or personal injury firms). "
+            "STRICTLY EXCLUDE giant global AmLaw 100 mega-firms (do NOT include Latham & Watkins, Kirkland & Ellis, DLA Piper, Baker McKenzie, Skadden, or Dentons).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

@@ -353,6 +353,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "law_offices": {
+        "display_name": "Law Offices & Legal Practices",
+        "route_path": "/law-offices",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Westlaw, Copier Lease & Shredding Cancellation Windows",
+        "subheadline": "TermPatrol automated contract intelligence for small and mid-sized law offices. Track your firm's own vendor agreements—catching 60-to-90-day cancellation cutoffs on legal research subscriptions, practice management software, copier/scanner leases, document shredding, and answering services.",
+        "roi_hook": "Save $12,800+ per office annually by catching multi-year legal research uplifts and copier lease auto-rollovers.",
+        "trust_strip": "Built for independent law offices, boutique practices, and regional firms (1–50 attorneys).",
+        "trust_badges": ["Legal Research Alerts", "Copier Lease Cutoffs", "Shredding & Storage", "Practice Mgmt SaaS", "Zero Setup Required"],
+        "cta_text": "Protect Your Firm Now",
+        "stat_metric": "$12,800",
+        "stat_label": "Avg. Saved Per Law Office Annually",
+        "traps_highlighted": [
+            {
+                "title": "Legal Research 24–36 Month Lock-Ins",
+                "desc": "Legal research databases often carry strict 60–90 day written non-renewal windows and compounding 7–10% annual price increases.",
+            },
+            {
+                "title": "Copier & Scanner Evergreen Leases",
+                "desc": "Multifunction office copiers and high-speed scanners auto-extend for 12 months at full payment if return notice isn't sent on time.",
+            },
+            {
+                "title": "Shredding, Storage & Reception Agreements",
+                "desc": "Confidential document shredding, off-site file storage, courier, and answering service contracts quietly roll over with hidden fee hikes.",
+            },
+        ],
+        "categories": [
+            "Legal Research & Databases",
+            "Practice Mgmt & Billing Software",
+            "Copier & Scanner Leases",
+            "Document Shredding & Storage",
+            "Answering & Reception Services",
+            "Office Supplies & Courier",
+            "Other Law Office Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Westlaw", "LexisNexis", "Clio",
+            "copier", "printer", "equipment lease", "shredding", "storage",
+            "answering service", "subscription agreement", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Law Offices & Legal Practices
+ALLOWED CATEGORIES: ["Legal Research & Databases", "Practice Mgmt & Billing Software", "Copier & Scanner Leases", "Document Shredding & Storage", "Answering & Reception Services", "Office Supplies & Courier", "Other Law Office Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Legal research subscriptions (Westlaw, LexisNexis, etc.) and practice management software frequently enforce 60-to-90-day non-renewal notice windows and multi-year terms with annual price escalators.
+- Office copier, printer, and high-speed scanner leases often require strict advance written notice to return or buy out equipment before auto-extending 12 months.
+- Document shredding, off-site records storage, courier, and answering service contracts often contain evergreen rollover clauses.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -410,6 +460,7 @@ VERTICAL_ROUTE_MAP = {
     "/auto-dealerships": "auto_dealerships",
     "/motels-bnbs": "motels_bnbs",
     "/restaurants": "restaurants",
+    "/law-offices": "law_offices",
     "/": "general_b2b",
 }
 
@@ -422,5 +473,6 @@ VERTICAL_URL_PATHS = {
     "auto_dealerships": "/auto-dealerships",
     "motels_bnbs": "/motels-bnbs",
     "restaurants": "/restaurants",
+    "law_offices": "/law-offices",
     "general_b2b": "/",
 }

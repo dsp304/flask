@@ -551,6 +551,12 @@ def landing_restaurants():
     return render_vertical_landing("restaurants")
 
 
+@app.route("/law-offices", methods=["GET"])
+def landing_law_offices():
+    """Law Offices & Legal Practices landing page (vertical_id='law_offices')."""
+    return render_vertical_landing("law_offices")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""
