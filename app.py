@@ -587,6 +587,12 @@ def landing_pharmacies():
     return render_vertical_landing("pharmacies")
 
 
+@app.route("/opticians", methods=["GET"])
+def landing_opticians():
+    """Opticians & Optometry Clinics landing page (vertical_id='opticians')."""
+    return render_vertical_landing("opticians")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

@@ -188,6 +188,7 @@ def draft_and_review_outreach_email(
         "kids_daycare": "childcare billing/parent software or security/HVAC contracts as well as smaller everyday contracts like food/milk delivery, cleaning & paper supplies, or pest control",
         "learning_centers": "student scheduling/tuition software or copier/printer leases as well as smaller everyday contracts like curriculum/classroom supplies, cleaning, Wi-Fi, or insurance",
         "pharmacies": "pharmacy dispensing software or pill-counter/packaging machine leases as well as smaller everyday contracts like sharps waste disposal, fridge monitoring, vial/label supplies, or local courier deliveries",
+        "opticians": "optometry EMR software or retinal scanner/edger equipment leases as well as smaller everyday contracts like optical lab/frame supplies, contact-lens shipments, copier leases, or clinic cleaning",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -282,6 +283,10 @@ def draft_and_review_outreach_email(
         "pharmacies": (
             "1) Big agreements like pharmacy dispensing software or pill-counter/blister-pack machine leases with 60–90 day cancellation windows.\n"
             "2) Smaller everyday contracts like sharps/pharma waste pickup, fridge monitoring, vial/label supplies, or local courier deliveries."
+        ),
+        "opticians": (
+            "1) Big agreements like optometry EMR software or retinal scanner/lens-edger equipment leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like optical lab/frame orders, contact-lens shipments, copier leases, or clinic cleaning."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -494,6 +499,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR INDEPENDENT PHARMACIES (COMMUNITY & COMPOUNDING SMB ONLY): Target independent community pharmacies, "
             "compounding pharmacies, and local apothecaries (1–5 locations, roughly 3 to 50 employees). STRICTLY EXCLUDE giant national pharmacy chains "
             "(do NOT include CVS, Walgreens, Rite Aid, Shoppers Drug Mart, Rexall corporate, Walmart, or Costco).\n"
+        )
+    elif clean_v == "opticians":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR OPTICIANS & OPTOMETRY CLINICS (INDEPENDENT SMB ONLY): Target independent optometrists, opticians, and optical boutiques "
+            "(1–5 locations, roughly 3 to 45 employees). STRICTLY EXCLUDE giant national optical chains "
+            "(do NOT include LensCrafters, Pearle Vision, Visionworks, Specsavers corporate, Hakim Optical, or America's Best).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

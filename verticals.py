@@ -653,6 +653,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "opticians": {
+        "display_name": "Opticians & Optometry Clinics",
+        "route_path": "/opticians",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Retinal Scanner Lease, EMR & Optical Lab Renewal Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent opticians, optometrists, and optical boutiques. Catch 30-to-90-day cancellation cutoffs on optometry EMR/POS software, OCT/edger equipment leases, optical lab & frame-line agreements, contact-lens supplies, and clinic cleaning.",
+        "roi_hook": "Save $11,800+ per clinic annually by catching unwanted OCT/edger lease rollovers and EMR price hikes.",
+        "trust_strip": "Built for independent optometrists, opticians, and optical clinics (1–5 locations).",
+        "trust_badges": ["OCT & Edger Leases", "Optometry EMR Alerts", "Optical Lab Agreements", "Frame & Lens Supplies", "Zero Setup Required"],
+        "cta_text": "Protect Your Clinic Now",
+        "stat_metric": "$11,800",
+        "stat_label": "Avg. Saved Per Optical Clinic Annually",
+        "traps_highlighted": [
+            {
+                "title": "OCT, Auto-Refractor & Edger Lease Windows",
+                "desc": "Retinal scanners and in-house lens-edging equipment leases require 60–90 days advance written notice to return or buy out before auto-extending.",
+            },
+            {
+                "title": "Optometry EMR & POS Auto-Rollovers",
+                "desc": "Practice management software and payment processing agreements auto-renew for 12–36 months with compounding annual fee uplifts.",
+            },
+            {
+                "title": "Optical Lab, Frame & Supply Contracts",
+                "desc": "Lab lens agreements, frame-line commitments, contact-lens supply deliveries, and cleaning/copier contracts quietly lock in.",
+            },
+        ],
+        "categories": [
+            "Optometry EMR & POS Software",
+            "OCT, Edger & Exam Equipment Leases",
+            "Optical Lab & Frame Agreements",
+            "Contact Lens & Clinic Supplies",
+            "Cleaning, Copier & Wi-Fi",
+            "Malpractice Insurance & COI",
+            "Other Optical Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "RevolutionEHR", "Eyefinity", "CrystalPM", "EMR",
+            "OCT", "lens edger", "equipment lease", "optical lab", "frame",
+            "contact lens", "buyout", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Opticians & Optometry Clinics
+ALLOWED CATEGORIES: ["Optometry EMR & POS Software", "OCT, Edger & Exam Equipment Leases", "Optical Lab & Frame Agreements", "Contact Lens & Clinic Supplies", "Cleaning, Copier & Wi-Fi", "Malpractice Insurance & COI", "Other Optical Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Retinal scanner (OCT), auto-refractor, and lens-edging equipment leases frequently enforce 60-to-90-day written buyout or return notice windows before 12-month auto-extensions.
+- Optometry EMR/practice management software and POS/merchant processing contracts often auto-renew for 12 to 36 months.
+- Optical lab supply contracts, frame-line volume commitments, contact-lens shipments, and copier/cleaning agreements often contain evergreen rollovers.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -716,6 +766,7 @@ VERTICAL_ROUTE_MAP = {
     "/daycare-centers": "kids_daycare",
     "/learning-centers": "learning_centers",
     "/pharmacies": "pharmacies",
+    "/opticians": "opticians",
     "/": "general_b2b",
 }
 
@@ -734,5 +785,6 @@ VERTICAL_URL_PATHS = {
     "kids_daycare": "/daycare-centers",
     "learning_centers": "/learning-centers",
     "pharmacies": "/pharmacies",
+    "opticians": "/opticians",
     "general_b2b": "/",
 }
