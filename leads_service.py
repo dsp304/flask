@@ -180,6 +180,7 @@ def draft_and_review_outreach_email(
         "msp_it": "software & internet/fiber contracts as well as smaller recurring vendor agreements like hardware warranties, backup tools, or office IT supplies",
         "logistics_mfg": "forklift/fleet leases and freight rates as well as smaller recurring contracts like packaging supplies, pallets, uniforms, or facility utilities",
         "auto_dealerships": "DMS software or diagnostic/lift equipment leases as well as smaller recurring contracts like technician uniforms, shop towels, waste oil disposal, or shop supplies",
+        "motels_bnbs": "booking/PMS software or commercial Wi-Fi & TV contracts as well as smaller everyday contracts like linen/towel rentals, pest control, waste pickup, or breakfast/guest supplies",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -242,6 +243,10 @@ def draft_and_review_outreach_email(
         "auto_dealerships": (
             "1) Big agreements like dealer/shop management software or diagnostic & lift equipment leases with 60–90 day cancellation windows.\n"
             "2) Smaller everyday contracts like technician uniforms, shop towels, waste oil disposal, or shop supplies."
+        ),
+        "motels_bnbs": (
+            "1) Big agreements like reservation/booking software or commercial Wi-Fi & TV packages that auto-renew for another year.\n"
+            "2) Smaller everyday contracts like linen/towel laundry, pest control, dumpster pickup, or breakfast/guest supplies."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -406,6 +411,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR AUTO DEALERSHIPS & SERVICE CENTERS (SMB ONLY): Target independent used/franchise car dealerships (1–5 rooftops), "
             "multi-bay auto repair shops, tire & alignment centers, and collision repair shops (roughly 5 to 150 employees). "
             "EXCLUDE giant public dealer conglomerates (e.g., AutoNation, Penske, Lithia, Sonic Automotive).\n"
+        )
+    elif clean_v == "motels_bnbs":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR INDEPENDENT MOTELS & B&Bs (SMB ONLY): Target ONLY independent motels, boutique inns, lodges, and Bed & Breakfasts "
+            "(roughly 1 to 75 employees). STRICTLY EXCLUDE big hotel chains and franchise mega-brands "
+            "(do NOT include Marriott, Hilton, IHG, Hyatt, Wyndham, Choice Hotels, Best Western, or Accor).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

@@ -253,6 +253,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "motels_bnbs": {
+        "display_name": "Independent Motels & B&Bs",
+        "route_path": "/motels-bnbs",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Losing Guest Margin to Auto-Renewed Linen, Cable & Booking Software Traps",
+        "subheadline": "TermPatrol automated contract intelligence for independent motels, boutique inns, and Bed & Breakfasts. Catch 30-to-90-day cancellation cutoffs on reservation software, linen/laundry rentals, commercial Wi-Fi & TV, pest control, and waste hauling.",
+        "roi_hook": "Save $9,500+ per property annually by stopping unwanted linen, cable/Wi-Fi, and booking-engine auto-renewals.",
+        "trust_strip": "Built for independent motels, boutique inns, lodges, and Bed & Breakfast owners across North America.",
+        "trust_badges": ["PMS & Booking Alerts", "Linen & Laundry Watch", "Wi-Fi & TV Contracts", "Pest & Waste Hauling", "Zero Setup Required"],
+        "cta_text": "Protect Your Property Now",
+        "stat_metric": "$9,500",
+        "stat_label": "Avg. Saved Per Inn Annually",
+        "traps_highlighted": [
+            {
+                "title": "Linen & Laundry 36-Month Rollovers",
+                "desc": "Commercial sheet, towel, and mat rental contracts often hide 60-to-90-day certified-mail notice windows and silent annual price hikes.",
+            },
+            {
+                "title": "Booking Software & Cable/Wi-Fi Lock-Ins",
+                "desc": "Property management software (PMS), channel managers, and commercial TV/internet agreements auto-renew for 12–36 months at full rate.",
+            },
+            {
+                "title": "Seasonal Pest, Pool & Waste Agreements",
+                "desc": "Dumpster hauling, pest control, and pool/HVAC service agreements quietly extend past seasonal cutoffs unless cancelled on time.",
+            },
+        ],
+        "categories": [
+            "Booking & PMS Software",
+            "Linen & Laundry Rentals",
+            "Commercial Wi-Fi & TV",
+            "Pest Control & Waste Hauling",
+            "HVAC, Pool & Maintenance",
+            "Guest Supplies & Coffee",
+            "Other Property Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "linen", "laundry", "towels",
+            "booking", "reservation", "PMS", "cable", "wifi",
+            "pest control", "waste", "dumpster", "service agreement", "notice period"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Independent Motels & B&Bs
+ALLOWED CATEGORIES: ["Booking & PMS Software", "Linen & Laundry Rentals", "Commercial Wi-Fi & TV", "Pest Control & Waste Hauling", "HVAC, Pool & Maintenance", "Guest Supplies & Coffee", "Other Property Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Commercial linen, towel, and laundry rental contracts frequently enforce 36-to-60-month terms with narrow 60-to-90-day cancellation windows and automatic annual price escalations.
+- Reservation/PMS software, channel managers, and commercial TV/Wi-Fi contracts often auto-renew for 12 to 36 months.
+- Pest control, dumpster/waste hauling, and seasonal pool/HVAC maintenance agreements often require advance written cancellation notice.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -308,6 +358,7 @@ VERTICAL_ROUTE_MAP = {
     "/msp": "msp_it",
     "/logistics": "logistics_mfg",
     "/auto-dealerships": "auto_dealerships",
+    "/motels-bnbs": "motels_bnbs",
     "/": "general_b2b",
 }
 
@@ -318,5 +369,6 @@ VERTICAL_URL_PATHS = {
     "msp_it": "/msp",
     "logistics_mfg": "/logistics",
     "auto_dealerships": "/auto-dealerships",
+    "motels_bnbs": "/motels-bnbs",
     "general_b2b": "/",
 }
