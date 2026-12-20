@@ -184,6 +184,8 @@ def draft_and_review_outreach_email(
         "restaurants": "POS/ordering software or dishwasher & ice-machine leases as well as smaller everyday contracts like linen/apron rentals, grease-trap pickup, pest control, or coffee/kitchen supplies",
         "law_offices": "legal research subscriptions or office copier leases as well as smaller everyday contracts like document shredding, answering services, courier deliveries, or office supplies",
         "salons_spas": "booking/POS software or spa/aesthetic equipment leases as well as smaller everyday contracts like towel & cape laundry, recurring hair/nail supplies, music licensing, or cleaning",
+        "rehab_therapy": "clinic booking/EMR software or rehab equipment leases as well as smaller everyday contracts like towel & sheet laundry, therapy/clinic supplies, cleaning, or insurance",
+        "kids_daycare": "childcare billing/parent software or security/HVAC contracts as well as smaller everyday contracts like food/milk delivery, cleaning & paper supplies, or pest control",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -262,6 +264,14 @@ def draft_and_review_outreach_email(
         "salons_spas": (
             "1) Big agreements like salon booking/POS software or spa equipment leases that auto-renew unless cancelled early.\n"
             "2) Smaller everyday contracts like towel & cape laundry, recurring color/nail supplies, music licensing, or cleaning."
+        ),
+        "rehab_therapy": (
+            "1) Big agreements like clinic booking/EMR software or rehab equipment leases that auto-renew unless cancelled early.\n"
+            "2) Smaller everyday contracts like towel & sheet laundry, therapy/clinic supplies, cleaning, or liability insurance."
+        ),
+        "kids_daycare": (
+            "1) Big agreements like childcare billing/parent software or security/HVAC contracts with 30–60 day cancellation windows.\n"
+            "2) Smaller everyday contracts like lunch/milk deliveries, cleaning & paper supplies, or pest control."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -450,6 +460,18 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR SALONS, SPAS & PERSONAL CARE (MULTI-CHAIR SMB ONLY): Target established independent multi-chair hair salons, "
             "nail studios, barbershops, day spas, and med-spas (roughly 5 to 60 employees). STRICTLY EXCLUDE giant national franchise chains "
             "(do NOT include Great Clips, Supercuts, Sport Clips, Massage Envy, European Wax Center, or Drybar corporate).\n"
+        )
+    elif clean_v == "rehab_therapy":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR PHYSIOTHERAPY, OT & MASSAGE CLINICS (MULTI-PRACTITIONER SMB ONLY): Target established independent multi-practitioner "
+            "physiotherapy, occupational therapy, chiropractic, and massage wellness clinics (roughly 5 to 60 employees). "
+            "EXCLUDE solo 1-person therapists renting a room and giant hospital systems.\n"
+        )
+    elif clean_v == "kids_daycare":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR KIDS DAYCARE & PRESCHOOLS (INDEPENDENT SMB ONLY): Target independent childcare centers, Montessori schools, "
+            "and preschools (1–5 locations, roughly 5 to 80 employees). STRICTLY EXCLUDE giant national/global chains "
+            "(do NOT include Bright Horizons, KinderCare, Learning Care Group, or Goddard corporate).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

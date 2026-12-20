@@ -563,6 +563,18 @@ def landing_salons_spas():
     return render_vertical_landing("salons_spas")
 
 
+@app.route("/physio-rehab-clinics", methods=["GET"])
+def landing_rehab_therapy():
+    """Physiotherapy, OT & Massage Clinics landing page (vertical_id='rehab_therapy')."""
+    return render_vertical_landing("rehab_therapy")
+
+
+@app.route("/daycare-centers", methods=["GET"])
+def landing_kids_daycare():
+    """Kids Daycare & Preschools landing page (vertical_id='kids_daycare')."""
+    return render_vertical_landing("kids_daycare")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

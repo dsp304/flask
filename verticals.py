@@ -453,6 +453,106 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "rehab_therapy": {
+        "display_name": "Physiotherapy, OT & Massage Clinics",
+        "route_path": "/physio-rehab-clinics",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Losing Clinic Margin to Auto-Renewed EMR, Equipment & Linen Traps",
+        "subheadline": "TermPatrol automated contract intelligence for multi-practitioner physiotherapy, occupational therapy, chiropractic, and massage clinics. Catch 30-to-90-day cancellation cutoffs on clinic booking/EMR software, rehab equipment leases, towel & sheet laundry, and therapy supplies.",
+        "roi_hook": "Save $9,200+ per clinic annually by catching booking software, rehab equipment, and linen auto-renewals.",
+        "trust_strip": "Built for independent multi-practitioner PT, OT, chiropractic, and massage clinics (5–50 staff).",
+        "trust_badges": ["EMR & Booking Alerts", "Towel & Sheet Laundry", "Rehab Equipment Leases", "Clinic Supply Orders", "Zero Setup Required"],
+        "cta_text": "Protect Your Clinic Now",
+        "stat_metric": "$9,200",
+        "stat_label": "Avg. Saved Per Clinic Annually",
+        "traps_highlighted": [
+            {
+                "title": "Clinic EMR & Booking Lock-Ins",
+                "desc": "Clinic scheduling, billing, and EMR platforms auto-renew for 12–24 months if 30–60 day cancellation notices are missed.",
+            },
+            {
+                "title": "Towel, Sheet & Gown Evergreen Rentals",
+                "desc": "Commercial linen and laundry services hide 36-month rollover terms and automatic annual price increases.",
+            },
+            {
+                "title": "Rehab & Laser Equipment Leases",
+                "desc": "Ultrasound, shockwave, laser therapy, and motorized treatment table leases require strict buyout/return notice windows.",
+            },
+        ],
+        "categories": [
+            "Clinic EMR & Booking Software",
+            "Rehab & Therapy Equipment Leases",
+            "Towel, Sheet & Linen Laundry",
+            "Clinic & Therapy Supplies",
+            "Cleaning, Sanitation & Waste",
+            "Liability Insurance & COI",
+            "Other Clinic Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Jane App", "WebPT", "EMR", "booking",
+            "linen", "towel", "laundry", "equipment lease", "therapy",
+            "supplies", "insurance", "COI", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Physiotherapy, OT & Massage Clinics
+ALLOWED CATEGORIES: ["Clinic EMR & Booking Software", "Rehab & Therapy Equipment Leases", "Towel, Sheet & Linen Laundry", "Clinic & Therapy Supplies", "Cleaning, Sanitation & Waste", "Liability Insurance & COI", "Other Clinic Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Clinic scheduling/EMR software and payment processing agreements frequently auto-renew for 12 to 24 months with 30-to-60-day notice windows.
+- Commercial towel, sheet, and gown laundry contracts often enforce 36-month evergreen rollovers and annual price escalators.
+- Rehab, shockwave, laser, and treatment-table equipment leases require strict advance return/buyout notice.
+""",
+    },
+
+    "kids_daycare": {
+        "display_name": "Kids Daycare & Preschools",
+        "route_path": "/daycare-centers",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Missing Childcare Software, Food Delivery & Facility Contract Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent daycare centers and preschools. Catch 30-to-90-day cancellation cutoffs on childcare billing/parent apps, catering & milk deliveries, cleaning supplies, fire/HVAC inspections, and pest control.",
+        "roi_hook": "Save $10,500+ per center annually by catching unwanted childcare software, catering, and facility auto-renewals.",
+        "trust_strip": "Built for independent daycare centers, Montessori schools, and preschools (1–5 locations).",
+        "trust_badges": ["Childcare App Alerts", "Catering & Milk Delivery", "Cleaning & Paper Supplies", "Fire & HVAC Inspections", "Zero Setup Required"],
+        "cta_text": "Protect Your Center Now",
+        "stat_metric": "$10,500",
+        "stat_label": "Avg. Saved Per Center Annually",
+        "traps_highlighted": [
+            {
+                "title": "Childcare Billing & Parent App Lock-Ins",
+                "desc": "Tuition billing and parent-communication software agreements often auto-renew annually with narrow 60-day cancellation windows.",
+            },
+            {
+                "title": "Food, Milk & Supply Delivery Rollovers",
+                "desc": "Recurring lunch catering, milk/snack deliveries, and janitorial/diaper supply contracts quietly lock in annual price hikes.",
+            },
+            {
+                "title": "Security, Fire & Facility Service Contracts",
+                "desc": "Alarm monitoring, playground/fire inspections, pest control, and HVAC maintenance contracts auto-extend for 12–36 months.",
+            },
+        ],
+        "categories": [
+            "Childcare & Billing Software",
+            "Food, Catering & Milk Delivery",
+            "Cleaning, Diaper & Paper Supplies",
+            "Security, Fire & HVAC Service",
+            "Pest Control & Waste Hauling",
+            "Liability Insurance & COI",
+            "Other Daycare Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "Procare", "Brightwheel", "Lillio", "catering",
+            "milk", "supplies", "janitorial", "cleaning", "fire inspection",
+            "security", "pest control", "HVAC", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Kids Daycare & Preschools
+ALLOWED CATEGORIES: ["Childcare & Billing Software", "Food, Catering & Milk Delivery", "Cleaning, Diaper & Paper Supplies", "Security, Fire & HVAC Service", "Pest Control & Waste Hauling", "Liability Insurance & COI", "Other Daycare Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Childcare tuition billing and parent-communication software contracts often auto-renew annually unless cancelled 30 to 60 days ahead.
+- Catering, milk/snack delivery, and recurring janitorial/cleaning supply contracts often contain silent annual price escalators.
+- Security/alarm monitoring, fire safety inspections, pest control, and HVAC maintenance agreements frequently carry 12-to-36-month evergreen rollovers.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -512,6 +612,8 @@ VERTICAL_ROUTE_MAP = {
     "/restaurants": "restaurants",
     "/law-offices": "law_offices",
     "/salons-spas": "salons_spas",
+    "/physio-rehab-clinics": "rehab_therapy",
+    "/daycare-centers": "kids_daycare",
     "/": "general_b2b",
 }
 
@@ -526,5 +628,7 @@ VERTICAL_URL_PATHS = {
     "restaurants": "/restaurants",
     "law_offices": "/law-offices",
     "salons_spas": "/salons-spas",
+    "rehab_therapy": "/physio-rehab-clinics",
+    "kids_daycare": "/daycare-centers",
     "general_b2b": "/",
 }
