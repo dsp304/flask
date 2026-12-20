@@ -623,6 +623,24 @@ def landing_nonprofits_worship():
     return render_vertical_landing("nonprofits_worship")
 
 
+@app.route("/veterinary-clinics", methods=["GET"])
+def landing_vet_clinics():
+    """Veterinary Clinics & Animal Hospitals landing page (vertical_id='vet_clinics')."""
+    return render_vertical_landing("vet_clinics")
+
+
+@app.route("/home-services-trades", methods=["GET"])
+def landing_home_services():
+    """Home Services & Trades Contractors landing page (vertical_id='home_services')."""
+    return render_vertical_landing("home_services")
+
+
+@app.route("/accounting-cpa", methods=["GET"])
+def landing_accounting_cpa():
+    """Accounting, CPA & Bookkeeping Firms landing page (vertical_id='accounting_cpa')."""
+    return render_vertical_landing("accounting_cpa")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

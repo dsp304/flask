@@ -3,7 +3,7 @@
 {% block title %}TermPatrol · AI Powered Contract Tracker{% endblock %}
 
 {% block content %}
-{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship'] %}
+{% set vertical_order = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship', 'vet_clinics', 'home_services', 'accounting_cpa'] %}
 {% set preselect_on_load = (request.path != '/') %}
 <div class="space-y-8 sm:space-y-10 py-2 sm:py-4 max-w-5xl mx-auto">
 
@@ -414,7 +414,7 @@
 
 <script>
   (function() {
-    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship'];
+    const VERTICAL_ORDER = ['property_mgmt', 'dental_medical', 'msp_it', 'logistics_mfg', 'auto_dealerships', 'motels_bnbs', 'restaurants', 'law_offices', 'salons_spas', 'rehab_therapy', 'kids_daycare', 'learning_centers', 'pharmacies', 'opticians', 'print_photo', 'gyms_playgrounds', 'real_estate_brokerages', 'funeral_homes', 'nonprofits_worship', 'vet_clinics', 'home_services', 'accounting_cpa'];
     const VERTICAL_DATA = {
       {% for vid in vertical_order %}
       {% set v = all_verticals[vid] %}

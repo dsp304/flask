@@ -194,6 +194,9 @@ def draft_and_review_outreach_email(
         "real_estate_brokerages": "IDX/lead-gen retainers, transaction/CRM platforms, or commercial copier leases as well as smaller everyday contracts like yard-sign/lockbox vendors, VoIP phones, photography retainers, or office cleaning",
         "funeral_homes": "case-management/tribute software, hearse fleet leases, or cremation/refrigeration service plans as well as smaller everyday contracts like 24/7 answering services, program-printer copier leases, linen laundry, or landscaping",
         "nonprofits_worship": "donor CRM/church-management software or bulletin/office copier leases as well as smaller everyday contracts like waste/recycling hauling, HVAC/boiler maintenance, janitorial, alarm monitoring, or music licensing",
+        "vet_clinics": "reference-lab/diagnostic agreements, vet PIMS software, or X-ray/ultrasound leases as well as smaller everyday contracts like biohazard/sharps pickups, pet cremation, linen laundry, or clinic cleaning",
+        "home_services": "field-service dispatch SaaS, service-van leases, or GPS/telematics plans as well as smaller everyday contracts like uniform/mat laundry, tool/dumpster rentals, or after-hours answering services",
+        "accounting_cpa": "tax/practice-management SaaS or high-speed copier/scanner leases as well as smaller everyday contracts like secure document shredding, IT/cybersecurity retainers, or office cleaning & supplies",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -312,6 +315,18 @@ def draft_and_review_outreach_email(
         "nonprofits_worship": (
             "1) Big agreements like donor CRM/church-management software or 36–60 month bulletin/office copier leases with 60–90 day cancellation windows.\n"
             "2) Smaller everyday contracts like waste/recycling hauling, HVAC/boiler maintenance, janitorial, alarm monitoring, or music licensing."
+        ),
+        "vet_clinics": (
+            "1) Big agreements like diagnostic reference-lab contracts, vet PIMS software, or X-ray/ultrasound leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like medical waste pickups, pet cremation services, clinic linen laundry, or janitorial."
+        ),
+        "home_services": (
+            "1) Big agreements like field-service dispatch SaaS, service-van/GPS telematics leases, or 36–60 month uniform/mat laundry contracts with 90-day notice windows.\n"
+            "2) Smaller everyday contracts like tool/lift/dumpster rentals, after-hours answering services, or shop supplies."
+        ),
+        "accounting_cpa": (
+            "1) Big agreements like tax/practice-management SaaS or 36–60 month copier/scanner leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like secure document shredding, managed IT/cybersecurity retainers, or office cleaning."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -561,6 +576,24 @@ def generate_leads_for_vertical(
             "local charity thrift shops, food banks, and places of worship (churches, synagogues, mosques, temples with roughly 5 to 60 staff). "
             "STRICTLY EXCLUDE giant national/regional headquarters (do NOT include Goodwill Industries corporate/regional HQs, Salvation Army national HQ, "
             "Red Cross, or United Way national).\n"
+        )
+    elif clean_v == "vet_clinics":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR VETERINARY CLINICS & ANIMAL HOSPITALS (INDEPENDENT SMB ONLY): Target independent veterinary clinics, "
+            "animal hospitals, and specialty vet practices (1–5 locations, roughly 4 to 50 staff). STRICTLY EXCLUDE giant corporate vet consolidators "
+            "(do NOT include Banfield Pet Hospital, VCA Animal Hospitals, BluePearl, Thrive Pet Healthcare, or VetCor corporate).\n"
+        )
+    elif clean_v == "home_services":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR HOME SERVICES & TRADES CONTRACTORS (INDEPENDENT SMB ONLY): Target independent HVAC, plumbing, electrical, "
+            "roofing, and landscaping contractors (1–3 branches, roughly 5 to 60 technicians/staff). STRICTLY EXCLUDE giant national franchises/consolidators "
+            "(do NOT include Roto-Rooter corporate, Mr. Rooter corporate, One Hour Heating corporate, ServiceMaster corporate, or TruGreen corporate).\n"
+        )
+    elif clean_v == "accounting_cpa":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR ACCOUNTING, CPA & BOOKKEEPING FIRMS (INDEPENDENT SMB ONLY): Target independent CPA, tax, and bookkeeping firms "
+            "(1–4 offices, roughly 3 to 50 staff). STRICTLY EXCLUDE giant national/global accounting networks "
+            "(do NOT include Deloitte, PwC, EY, KPMG, BDO, RSM, Grant Thornton, or H&R Block corporate).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

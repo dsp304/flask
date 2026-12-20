@@ -953,6 +953,156 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "vet_clinics": {
+        "display_name": "Veterinary Clinics & Animal Hospitals",
+        "route_path": "/veterinary-clinics",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Vet Lab, Practice Software & Equipment Lease Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent veterinary clinics and animal hospitals. Catch 30-to-90-day cancellation cutoffs on diagnostic reference-lab agreements, vet PIMS software, X-ray & ultrasound leases, medical waste pickups, and linen laundry.",
+        "roi_hook": "Save $17,800+ per clinic annually by catching unwanted reference-lab lock-ins, PIMS escalators, and imaging lease rollovers.",
+        "trust_strip": "Built for independent veterinary clinics, animal hospitals, and mobile vets (1–5 locations).",
+        "trust_badges": ["Reference Lab Contracts", "Vet PIMS Software", "X-Ray & Imaging Leases", "Medical Waste & Laundry", "Zero Setup Required"],
+        "cta_text": "Protect Your Clinic Now",
+        "stat_metric": "$17,800",
+        "stat_label": "Avg. Saved Per Clinic Annually",
+        "traps_highlighted": [
+            {
+                "title": "Diagnostic Reference-Lab Lock-Ins",
+                "desc": "Lab analyzer and reference-testing agreements (IDEXX, Antech) often enforce multi-year commitments and strict volume minimums.",
+            },
+            {
+                "title": "Vet PIMS Software & Imaging Leases",
+                "desc": "Practice-management software and digital X-ray/ultrasound equipment leases auto-renew for 12–36 months if 60–90 day notices are missed.",
+            },
+            {
+                "title": "Medical Waste, Cremation & Linen Plans",
+                "desc": "Biohazard/sharps pickups, pet cremation partners, clinic linen laundry, and janitorial contracts silently raise rates every year.",
+            },
+        ],
+        "categories": [
+            "Diagnostic & Reference Lab",
+            "Vet PIMS & Client Software",
+            "Imaging & Surgical Equipment Leases",
+            "Medical Waste & Cremation",
+            "Linen, Cleaning & Supplies",
+            "Liability Insurance & COI",
+            "Other Veterinary Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "IDEXX", "Antech", "ezyVet", "Cornerstone",
+            "AVImark", "PIMS", "X-ray", "ultrasound", "medical waste",
+            "cremation", "linen", "equipment lease", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Veterinary Clinics & Animal Hospitals
+ALLOWED CATEGORIES: ["Diagnostic & Reference Lab", "Vet PIMS & Client Software", "Imaging & Surgical Equipment Leases", "Medical Waste & Cremation", "Linen, Cleaning & Supplies", "Liability Insurance & COI", "Other Veterinary Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Diagnostic reference-lab and in-house analyzer contracts frequently carry multi-year terms, volume minimums, and 60-to-90-day cancellation windows.
+- Veterinary PIMS software and digital X-ray/ultrasound leases often auto-renew for 12 to 36 months without advance warning.
+- Biohazard/medical waste hauling, pet cremation services, clinic linen laundry, and drug/supply contracts commonly include annual price escalators.
+""",
+    },
+
+    "home_services": {
+        "display_name": "Home Services & Trades Contractors",
+        "route_path": "/home-services-trades",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Field-Service Software, Fleet & Uniform Rollover Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent HVAC, plumbing, electrical, roofing, and landscaping contractors. Catch 30-to-90-day cancellation cutoffs on field-service SaaS, service-van & GPS/telematics leases, uniform/mat laundry, and tool rentals.",
+        "roi_hook": "Save $19,500+ per shop annually by catching unwanted field-service SaaS lock-ins, uniform evergreen rollovers, and fleet lease extensions.",
+        "trust_strip": "Built for independent HVAC, plumbing, electrical, roofing, and trades contractors (5–60 techs).",
+        "trust_badges": ["Field-Service SaaS", "Fleet & GPS Telematics", "Uniform & Mat Laundry", "Tool & Dump Rentals", "Zero Setup Required"],
+        "cta_text": "Protect Your Shop Now",
+        "stat_metric": "$19,500",
+        "stat_label": "Avg. Saved Per Shop Annually",
+        "traps_highlighted": [
+            {
+                "title": "Field-Service & Dispatch SaaS Lock-Ins",
+                "desc": "Dispatch, estimating, and CRM platforms (ServiceTitan, Jobber, Housecall Pro) often auto-renew annually with steep per-tech seat hikes.",
+            },
+            {
+                "title": "Uniform, Mat & Shop Towel Rollovers",
+                "desc": "Commercial uniform and shop-rag rental agreements (Cintas, UniFirst) hide 36–60 month evergreen auto-renewals and 90-day notice clauses.",
+            },
+            {
+                "title": "Fleet Van, GPS & Equipment Leases",
+                "desc": "Service-van leases, GPS/dashcam telematics (Samsara, Verizon Connect), and lift/tool rentals carry strict return and buyout deadlines.",
+            },
+        ],
+        "categories": [
+            "Field-Service & Dispatch Software",
+            "Fleet, Van & GPS Telematics",
+            "Uniform, Mat & Shop Laundry",
+            "Tool, Lift & Dump Rentals",
+            "Lead-Gen & Answering Services",
+            "Commercial Auto & GL Insurance",
+            "Other Trades Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "ServiceTitan", "Jobber", "Housecall Pro", "Samsara",
+            "telematics", "GPS", "uniform", "Cintas", "UniFirst", "fleet lease",
+            "tool rental", "answering service", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Home Services & Trades Contractors
+ALLOWED CATEGORIES: ["Field-Service & Dispatch Software", "Fleet, Van & GPS Telematics", "Uniform, Mat & Shop Laundry", "Tool, Lift & Dump Rentals", "Lead-Gen & Answering Services", "Commercial Auto & GL Insurance", "Other Trades Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Field-service dispatch/CRM software and GPS/dashcam telematics contracts frequently auto-renew for 12 to 36 months with 30-to-60-day notice windows.
+- Commercial uniform, floor-mat, and shop-towel rental contracts notoriously enforce 36-to-60-month evergreen rollovers unless cancelled 60 to 90 days ahead.
+- Service-van leases, equipment/dumpster rentals, and after-hours call-answering retainers often carry silent annual rate increases.
+""",
+    },
+
+    "accounting_cpa": {
+        "display_name": "Accounting, CPA & Bookkeeping Firms",
+        "route_path": "/accounting-cpa",
+        "default_alert_lead_days": 60,
+        "headline": "Stop Missing Tax Software, Scanner Lease & Practice Vendor Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent CPA, tax, and bookkeeping firms. Catch 30-to-90-day cancellation cutoffs on tax & practice-management SaaS, high-speed copier/scanner leases, secure shredding, IT/cybersecurity retainers, and E&O insurance.",
+        "roi_hook": "Save $14,600+ per firm annually by catching unwanted tax-suite price hikes, copier evergreen rollovers, and IT contract auto-renewals.",
+        "trust_strip": "Built for independent CPA, tax preparation, and bookkeeping practices (3–50 staff).",
+        "trust_badges": ["Tax & Practice SaaS", "Copier & Scanner Leases", "Shredding & Archiving", "IT & E&O Insurance", "Zero Setup Required"],
+        "cta_text": "Protect Your Firm Now",
+        "stat_metric": "$14,600",
+        "stat_label": "Avg. Saved Per Firm Annually",
+        "traps_highlighted": [
+            {
+                "title": "Tax & Practice-Management SaaS Hikes",
+                "desc": "Enterprise tax suites, engagement portals, and workflow tools (CCH, Thomson Reuters, Karbon) auto-renew with steep annual seat increases.",
+            },
+            {
+                "title": "Copier & High-Speed Scanner Leases",
+                "desc": "Multi-function office copiers and document-imaging leases hide 36–60 month evergreen extensions if 60–90 day written notices are missed.",
+            },
+            {
+                "title": "Shredding, IT Security & E&O Renewals",
+                "desc": "Secure document-destruction pickups, managed IT/cybersecurity retainers, and E&O policies quietly auto-extend every year.",
+            },
+        ],
+        "categories": [
+            "Tax & Practice Management SaaS",
+            "Copier & Scanner Leases",
+            "Document Shredding & Storage",
+            "IT, Cybersecurity & VoIP",
+            "Office Cleaning & Supplies",
+            "E&O Insurance & COI",
+            "Other Firm Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "CCH", "Thomson Reuters", "UltraTax", "Karbon",
+            "Drake", "copier lease", "scanner", "shredding", "Shred-it",
+            "cybersecurity", "E&O insurance", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Accounting, CPA & Bookkeeping Firms
+ALLOWED CATEGORIES: ["Tax & Practice Management SaaS", "Copier & Scanner Leases", "Document Shredding & Storage", "IT, Cybersecurity & VoIP", "Office Cleaning & Supplies", "E&O Insurance & COI", "Other Firm Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Tax preparation suites, client portals, and practice-management SaaS frequently auto-renew annually with 30-to-60-day notice windows and per-seat price hikes.
+- High-speed office copier and scanner leases commonly enforce 36-to-60-month evergreen rollovers unless cancelled 60 to 90 days ahead.
+- Secure document-shredding pickups, managed IT/cybersecurity retainers, and E&O insurance policies regularly auto-renew at higher rates.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -1022,6 +1172,9 @@ VERTICAL_ROUTE_MAP = {
     "/real-estate-brokerages": "real_estate_brokerages",
     "/funeral-homes": "funeral_homes",
     "/nonprofits-worship": "nonprofits_worship",
+    "/veterinary-clinics": "vet_clinics",
+    "/home-services-trades": "home_services",
+    "/accounting-cpa": "accounting_cpa",
     "/": "general_b2b",
 }
 
@@ -1046,5 +1199,8 @@ VERTICAL_URL_PATHS = {
     "real_estate_brokerages": "/real-estate-brokerages",
     "funeral_homes": "/funeral-homes",
     "nonprofits_worship": "/nonprofits-worship",
+    "vet_clinics": "/veterinary-clinics",
+    "home_services": "/home-services-trades",
+    "accounting_cpa": "/accounting-cpa",
     "general_b2b": "/",
 }
