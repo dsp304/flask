@@ -103,6 +103,8 @@ from db import (
     delete_vertical_lead,
     get_leads_by_ids,
     mark_lead_outreach_sent,
+    record_lead_email_open,
+    update_lead_delivery_event,
     prune_broken_lead_websites,
     match_and_record_lead_reply,
 )
@@ -627,10 +629,12 @@ def _dispatch_outreach_email(
     recipient_email: str,
     subject: str,
     body_text: str,
+    tracking_lead_id: Optional[int] = None,
 ) -> tuple[bool, str]:
     """
     Send an approved personalized B2B outreach email from `hello@termpatrol.com`
-    using Cloudflare Email Relay (or configured SMTP), with Reply-To set to `hello@termpatrol.com`.
+    using Resend, SMTP, or Cloudflare Email Relay, with Reply-To set to `hello@termpatrol.com`
+    and an embedded 1x1 open-tracking pixel when `tracking_lead_id` is provided.
     """
     clean_recipient = (recipient_email or "").strip()
     if not clean_recipient or "@" not in clean_recipient:
@@ -642,9 +646,14 @@ def _dispatch_outreach_email(
         .replace(">", "&gt;")
         .replace("\n", "<br>")
     )
+    pixel_html = (
+        f'<img src="https://termpatrol.com/api/leads/open/{int(tracking_lead_id)}.gif" '
+        f'width="1" height="1" alt="" style="display:none;opacity:0;" />'
+        if tracking_lead_id else ""
+    )
     html_body = (
         f"<div style='font-family:sans-serif;max-width:620px;color:#0f172a;font-size:14px;line-height:1.6;'>"
-        f"{escaped_msg}"
+        f"{escaped_msg}{pixel_html}"
         f"</div>"
     )
 
@@ -3666,6 +3675,33 @@ def admin_prepare_outreach_draft_action():
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
+@app.route("/api/leads/open/<int:lead_id>.gif", methods=["GET"])
+def api_lead_open_pixel(lead_id: int):
+    """1x1 transparent GIF tracking pixel for outreach email opens."""
+    try:
+        record_lead_email_open(lead_id=lead_id)
+    except Exception:
+        pass
+    gif_1x1 = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+    resp = make_response(gif_1x1)
+    resp.headers["Content-Type"] = "image/gif"
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
+
+
+@app.route("/api/webhooks/resend", methods=["POST"])
+def api_resend_webhook():
+    """Handle Resend delivery & open webhook events (email.opened, email.delivered, email.bounced)."""
+    payload = request.get_json(force=True, silent=True) or {}
+    etype = (payload.get("type") or "").strip().lower()
+    data = payload.get("data") or {}
+    msg_id = (data.get("email_id") or data.get("id") or "").strip()
+    if msg_id and etype:
+        update_lead_delivery_event(msg_id, etype)
+    return jsonify({"received": True, "type": etype}), 200
+
+
 @app.route("/admin/leads/send-outreach", methods=["POST"])
 def admin_send_lead_outreach_action():
     """Superuser action: send personalized approved outreach emails from hello@termpatrol.com to selected leads."""
@@ -3721,9 +3757,14 @@ def admin_send_lead_outreach_action():
             .replace("{vertical_name}", v_name)
         )
 
-        ok, detail = _dispatch_outreach_email(target_em, pers_subj, pers_body)
+        ok, detail = _dispatch_outreach_email(
+            target_em,
+            pers_subj,
+            pers_body,
+            tracking_lead_id=int(ld["id"]),
+        )
         if ok:
-            mark_lead_outreach_sent(int(ld["id"]), target_em, pers_subj)
+            mark_lead_outreach_sent(int(ld["id"]), target_em, pers_subj, message_id=detail)
             sent_count += 1
         else:
             failed_count += 1

@@ -5355,6 +5355,10 @@ def ensure_billing_and_admin_tables() -> None:
                 "reply_subject": "VARCHAR(512) NULL",
                 "reply_snippet": "TEXT NULL",
                 "reply_received_at": "TIMESTAMP NULL",
+                "outreach_message_id": "VARCHAR(255) NULL",
+                "email_opened_count": "INT NOT NULL DEFAULT 0",
+                "email_opened_at": "TIMESTAMP NULL",
+                "email_delivery_status": "VARCHAR(64) NULL",
             }
             for col_name, col_ddl in vl_extra_cols.items():
                 if col_name not in vl_cols:
@@ -6239,6 +6243,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 LIMIT 300
             """)).mappings().all()
             interested_leads_list: List[Dict[str, Any]] = []
+            opened_leads_list: List[Dict[str, Any]] = []
+            sent_leads_count = 0
             for lr in lead_rows:
                 ld = dict(lr)
                 try:
@@ -6251,6 +6257,13 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 ld["outreach_sent_at_display"] = osa.strftime("%b %d, %Y %I:%M %p") if isinstance(osa, datetime) else (str(osa)[:16] if osa else "")
                 rra = ld.get("reply_received_at")
                 ld["reply_received_at_display"] = rra.strftime("%b %d, %Y %I:%M %p") if isinstance(rra, datetime) else (str(rra)[:16] if rra else "")
+                eoa = ld.get("email_opened_at")
+                ld["email_opened_at_display"] = eoa.strftime("%b %d, %Y %I:%M %p") if isinstance(eoa, datetime) else (str(eoa)[:16] if eoa else "")
+                ld["email_opened_count"] = int(ld.get("email_opened_count") or 0)
+                if ld.get("outreach_sent_at") or str(ld.get("outreach_status") or "").lower() in ("sent", "replied", "interested"):
+                    sent_leads_count += 1
+                if ld["email_opened_count"] > 0:
+                    opened_leads_list.append(ld)
                 raw_em = str(ld.get("email_addresses") or "").strip()
                 first_em = ""
                 for part in raw_em.split(","):
@@ -6264,6 +6277,9 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 if str(ld.get("reply_status") or "").lower() in ("interested", "replied"):
                     interested_leads_list.append(ld)
 
+            opened_leads_list.sort(
+                key=lambda x: -(x["email_opened_at"].timestamp() if isinstance(x.get("email_opened_at"), datetime) else 0)
+            )
             interested_leads_list.sort(
                 key=lambda x: (
                     0 if str(x.get("reply_status") or "").lower() == "interested" else 1,
@@ -6296,6 +6312,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             "rejected_contracts": rejected_c_count,
             "open_inquiries": open_inq_count,
             "total_leads": len(leads_list),
+            "sent_leads": sent_leads_count,
+            "opened_leads": len(opened_leads_list),
             "interested_leads": len([x for x in interested_leads_list if str(x.get("reply_status") or "").lower() == "interested"]),
         },
         "users": users_list,
@@ -6308,6 +6326,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "leads": leads_list,
         "leads_by_vertical": leads_by_vertical,
         "interested_leads": interested_leads_list,
+        "opened_leads": opened_leads_list,
     }
 
 
@@ -7656,7 +7675,12 @@ def get_leads_by_ids(lead_ids: List[int]) -> List[Dict[str, Any]]:
         return []
 
 
-def mark_lead_outreach_sent(lead_id: int, sent_to_email: str, subject: str) -> bool:
+def mark_lead_outreach_sent(
+    lead_id: int,
+    sent_to_email: str,
+    subject: str,
+    message_id: str = "",
+) -> bool:
     """Update a lead row after outreach email has been sent from hello@termpatrol.com."""
     if not lead_id:
         return False
@@ -7668,16 +7692,84 @@ def mark_lead_outreach_sent(lead_id: int, sent_to_email: str, subject: str) -> b
                 SET outreach_status = CASE WHEN reply_status = 'interested' THEN 'interested' ELSE 'sent' END,
                     outreach_sent_at = CURRENT_TIMESTAMP,
                     outreach_email_to = :em,
-                    outreach_subject = :subj
+                    outreach_subject = :subj,
+                    outreach_message_id = COALESCE(NULLIF(:mid, ''), outreach_message_id),
+                    email_delivery_status = COALESCE(NULLIF(email_delivery_status, ''), 'sent')
                 WHERE id = :id
             """), {
                 "id": int(lead_id),
                 "em": (sent_to_email or "")[:255],
                 "subj": (subject or "")[:512],
+                "mid": (message_id or "")[:255],
             })
         return True
     except Exception as e:
         logger.error(f"Error marking lead #{lead_id} outreach sent: {e}")
+        return False
+
+
+def record_lead_email_open(
+    lead_id: Optional[int] = None,
+    message_id: Optional[str] = None,
+) -> bool:
+    """Record an email open event for a contacted lead (via tracking pixel or Resend webhook)."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            if lead_id:
+                res = conn.execute(text("""
+                    UPDATE vertical_leads
+                    SET email_opened_count = COALESCE(email_opened_count, 0) + 1,
+                        email_opened_at = COALESCE(email_opened_at, CURRENT_TIMESTAMP),
+                        email_delivery_status = 'opened'
+                    WHERE id = :id
+                """), {"id": int(lead_id)})
+                return (res.rowcount or 0) > 0
+            if message_id:
+                res = conn.execute(text("""
+                    UPDATE vertical_leads
+                    SET email_opened_count = COALESCE(email_opened_count, 0) + 1,
+                        email_opened_at = COALESCE(email_opened_at, CURRENT_TIMESTAMP),
+                        email_delivery_status = 'opened'
+                    WHERE outreach_message_id = :mid
+                """), {"mid": str(message_id)[:255]})
+                return (res.rowcount or 0) > 0
+        return False
+    except Exception as e:
+        logger.warning(f"Error recording lead email open: {e}")
+        return False
+
+
+def update_lead_delivery_event(message_id: str, event_type: str) -> bool:
+    """Update lead delivery status from Resend webhook events (email.delivered, email.bounced, email.opened)."""
+    if not message_id:
+        return False
+    ensure_billing_and_admin_tables()
+    et = (event_type or "").strip().lower()
+    if et == "email.opened":
+        return record_lead_email_open(message_id=message_id)
+    status_map = {
+        "email.delivered": "delivered",
+        "email.bounced": "bounced",
+        "email.complained": "complained",
+        "email.sent": "sent",
+    }
+    mapped = status_map.get(et)
+    if not mapped:
+        return False
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                UPDATE vertical_leads
+                SET email_delivery_status = CASE
+                    WHEN email_delivery_status = 'opened' THEN 'opened'
+                    ELSE :st
+                END
+                WHERE outreach_message_id = :mid
+            """), {"st": mapped, "mid": str(message_id)[:255]})
+            return (res.rowcount or 0) > 0
+    except Exception as e:
+        logger.warning(f"Error updating lead delivery event: {e}")
         return False
 
 
