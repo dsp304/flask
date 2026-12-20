@@ -5375,6 +5375,28 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS webapp_visitors (
+                    visitor_id VARCHAR(64) PRIMARY KEY,
+                    first_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    visit_count INT NOT NULL DEFAULT 1
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS webapp_visit_events (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    visitor_id VARCHAR(64) NOT NULL,
+                    visit_date DATE NOT NULL,
+                    is_new TINYINT(1) NOT NULL DEFAULT 0,
+                    path VARCHAR(255) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uniq_visitor_day (visitor_id, visit_date),
+                    INDEX idx_visit_date (visit_date)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -6331,6 +6353,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "leads_by_vertical": leads_by_vertical,
         "interested_leads": interested_leads_list,
         "opened_leads": opened_leads_list,
+        "visitor_analytics": get_visitor_analytics_snapshot(),
     }
 
 
@@ -8126,3 +8149,146 @@ def sync_resend_delivery_statuses() -> Dict[str, int]:
     except Exception as e:
         logger.warning(f"Error syncing Resend statuses to vertical_leads: {e}")
         return counts
+
+
+
+def record_webapp_visit(visitor_id: str, path: str = "/") -> None:
+    """Record a unique daily page visit (new vs returning) into webapp_visitors & webapp_visit_events."""
+    clean_vid = (visitor_id or "").strip()[:64]
+    if not clean_vid:
+        return
+    ensure_billing_and_admin_tables()
+    today_ymd = date.today().strftime("%Y-%m-%d")
+    try:
+        with engine.begin() as conn:
+            existing = conn.execute(text("""
+                SELECT DATE(first_seen_at) AS fdate FROM webapp_visitors WHERE visitor_id = :vid LIMIT 1
+            """), {"vid": clean_vid}).first()
+            is_new_today = 1 if (not existing or str(existing[0])[:10] == today_ymd) else 0
+            conn.execute(text("""
+                INSERT INTO webapp_visitors (visitor_id, first_seen_at, last_seen_at, visit_count)
+                VALUES (:vid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)
+                ON DUPLICATE KEY UPDATE
+                    last_seen_at = CURRENT_TIMESTAMP,
+                    visit_count = visit_count + 1
+            """), {"vid": clean_vid})
+            conn.execute(text("""
+                INSERT IGNORE INTO webapp_visit_events (visitor_id, visit_date, is_new, path)
+                VALUES (:vid, :vdate, :is_new, :path)
+            """), {
+                "vid": clean_vid,
+                "vdate": today_ymd,
+                "is_new": is_new_today,
+                "path": (path or "/")[:255],
+            })
+    except Exception as e:
+        logger.debug(f"Visitor tracking notice: {e}")
+
+
+def get_visitor_analytics_snapshot() -> Dict[str, Any]:
+    """Build Daily (14d), Weekly (12w), and Monthly (12m) new vs returning visitor series for Admin chart."""
+    ensure_billing_and_admin_tables()
+    today_d = date.today()
+    daily_labels: List[str] = []
+    daily_new: List[int] = []
+    daily_ret: List[int] = []
+
+    weekly_labels: List[str] = []
+    weekly_new: List[int] = []
+    weekly_ret: List[int] = []
+
+    monthly_labels: List[str] = []
+    monthly_new: List[int] = []
+    monthly_ret: List[int] = []
+
+    today_new = 0
+    today_ret = 0
+    all_time_unique = 0
+
+    try:
+        with engine.connect() as conn:
+            cnt_row = conn.execute(text("SELECT COUNT(*) FROM webapp_visitors")).first()
+            all_time_unique = int(cnt_row[0] or 0) if cnt_row else 0
+
+            # 1. Daily (last 14 days)
+            d_start = (today_d - timedelta(days=13)).strftime("%Y-%m-%d")
+            d_rows = conn.execute(text("""
+                SELECT visit_date,
+                       SUM(CASE WHEN is_new = 1 THEN 1 ELSE 0 END) AS new_cnt,
+                       SUM(CASE WHEN is_new = 0 THEN 1 ELSE 0 END) AS ret_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :d_start
+                GROUP BY visit_date
+            """), {"d_start": d_start}).mappings().all()
+            d_map = {str(r["visit_date"])[:10]: (int(r["new_cnt"] or 0), int(r["ret_cnt"] or 0)) for r in d_rows}
+            for i in range(13, -1, -1):
+                cur_d = today_d - timedelta(days=i)
+                ymd = cur_d.strftime("%Y-%m-%d")
+                n_c, r_c = d_map.get(ymd, (0, 0))
+                daily_labels.append(cur_d.strftime("%b %d"))
+                daily_new.append(n_c)
+                daily_ret.append(r_c)
+                if i == 0:
+                    today_new, today_ret = n_c, r_c
+
+            # 2. Weekly (last 12 weeks, grouped by Monday week start)
+            w_start = (today_d - timedelta(weeks=11, days=today_d.weekday())).strftime("%Y-%m-%d")
+            w_rows = conn.execute(text("""
+                SELECT DATE_SUB(visit_date, INTERVAL WEEKDAY(visit_date) DAY) AS wk_start,
+                       COUNT(DISTINCT CASE WHEN is_new = 1 THEN visitor_id END) AS new_cnt,
+                       COUNT(DISTINCT CASE WHEN is_new = 0 THEN visitor_id END) AS ret_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :w_start
+                GROUP BY wk_start
+            """), {"w_start": w_start}).mappings().all()
+            w_map = {str(r["wk_start"])[:10]: (int(r["new_cnt"] or 0), int(r["ret_cnt"] or 0)) for r in w_rows}
+            cur_monday = today_d - timedelta(days=today_d.weekday())
+            for i in range(11, -1, -1):
+                wk_d = cur_monday - timedelta(weeks=i)
+                ymd = wk_d.strftime("%Y-%m-%d")
+                n_c, r_c = w_map.get(ymd, (0, 0))
+                weekly_labels.append("Wk " + wk_d.strftime("%b %d"))
+                weekly_new.append(n_c)
+                weekly_ret.append(r_c)
+
+            # 3. Monthly (last 12 months)
+            m_start_d = (today_d.replace(day=1) - timedelta(days=335)).replace(day=1)
+            m_rows = conn.execute(text("""
+                SELECT DATE_FORMAT(visit_date, '%Y-%m') AS ym,
+                       COUNT(DISTINCT CASE WHEN is_new = 1 THEN visitor_id END) AS new_cnt,
+                       COUNT(DISTINCT CASE WHEN is_new = 0 THEN visitor_id END) AS ret_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :m_start
+                GROUP BY ym
+            """), {"m_start": m_start_d.strftime("%Y-%m-%d")}).mappings().all()
+            m_map = {str(r["ym"]): (int(r["new_cnt"] or 0), int(r["ret_cnt"] or 0)) for r in m_rows}
+            y, m = today_d.year, today_d.month
+            ym_list: List[Tuple[int, int]] = []
+            for _ in range(12):
+                ym_list.append((y, m))
+                m -= 1
+                if m == 0:
+                    m = 12
+                    y -= 1
+            ym_list.reverse()
+            for yy, mm in ym_list:
+                ym_key = f"{yy:04d}-{mm:02d}"
+                n_c, r_c = m_map.get(ym_key, (0, 0))
+                monthly_labels.append(date(yy, mm, 1).strftime("%b %Y"))
+                monthly_new.append(n_c)
+                monthly_ret.append(r_c)
+    except Exception as e:
+        logger.warning(f"Error building visitor analytics snapshot: {e}")
+
+    return {
+        "kpis": {
+            "today_new": today_new,
+            "today_returning": today_ret,
+            "week_total": (weekly_new[-1] + weekly_ret[-1]) if weekly_new else 0,
+            "month_total": (monthly_new[-1] + monthly_ret[-1]) if monthly_new else 0,
+            "all_time_unique": all_time_unique,
+        },
+        "daily": {"labels": daily_labels, "new": daily_new, "returning": daily_ret},
+        "weekly": {"labels": weekly_labels, "new": weekly_new, "returning": weekly_ret},
+        "monthly": {"labels": monthly_labels, "new": monthly_new, "returning": monthly_ret},
+    }

@@ -102,6 +102,7 @@ from db import (
     save_vertical_leads,
     delete_vertical_lead,
     clear_vertical_leads,
+    record_webapp_visit,
     get_leads_by_ids,
     mark_lead_outreach_sent,
     record_lead_email_open,
@@ -148,7 +149,45 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("TOKEN_ENC
 _billing_scheduler_started = False
 
 
-def _start_daily_billing_scheduler():
+def _start_daily_billing_scheduler()
+
+
+@app.before_request
+def track_webapp_visitor_before():
+    """Assign/read anonymous tp_vid cookie and record daily new vs returning page visits."""
+    if request.method != "GET":
+        return
+    p = request.path or "/"
+    if p.startswith(("/static/", "/api/", "/admin", "/favicon", "/robots.txt", "/sitemap")):
+        return
+    ua = (request.headers.get("User-Agent") or "").lower()
+    if not ua or any(b in ua for b in ("bot", "crawler", "spider", "curl/", "python-urllib", "healthcheck")):
+        return
+    import uuid
+    from flask import g
+    vid = (request.cookies.get("tp_vid") or "").strip()
+    if not vid or len(vid) > 64:
+        vid = uuid.uuid4().hex
+        g._set_tp_vid_cookie = vid
+    try:
+        record_webapp_visit(vid, path=p)
+    except Exception:
+        pass
+
+
+@app.after_request
+def track_webapp_visitor_after(response):
+    from flask import g
+    new_vid = getattr(g, "_set_tp_vid_cookie", None)
+    if new_vid:
+        response.set_cookie(
+            "tp_vid",
+            new_vid,
+            max_age=365 * 24 * 3600,
+            httponly=True,
+            samesite="Lax",
+        )
+    return response:
     """Start a background daemon thread that runs `process_due_pro_renewals` daily at 1:00 AM."""
     global _billing_scheduler_started
     if _billing_scheduler_started:
@@ -171,6 +210,44 @@ def _start_daily_billing_scheduler():
 
 
 _start_daily_billing_scheduler()
+
+
+@app.before_request
+def track_webapp_visitor_before():
+    """Assign/read anonymous tp_vid cookie and record daily new vs returning page visits."""
+    if request.method != "GET":
+        return
+    p = request.path or "/"
+    if p.startswith(("/static/", "/api/", "/admin", "/favicon", "/robots.txt", "/sitemap")):
+        return
+    ua = (request.headers.get("User-Agent") or "").lower()
+    if not ua or any(b in ua for b in ("bot", "crawler", "spider", "curl/", "python-urllib", "healthcheck")):
+        return
+    import uuid
+    from flask import g
+    vid = (request.cookies.get("tp_vid") or "").strip()
+    if not vid or len(vid) > 64:
+        vid = uuid.uuid4().hex
+        g._set_tp_vid_cookie = vid
+    try:
+        record_webapp_visit(vid, path=p)
+    except Exception:
+        pass
+
+
+@app.after_request
+def track_webapp_visitor_after(response):
+    from flask import g
+    new_vid = getattr(g, "_set_tp_vid_cookie", None)
+    if new_vid:
+        response.set_cookie(
+            "tp_vid",
+            new_vid,
+            max_age=365 * 24 * 3600,
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
 
 
 @app.context_processor
@@ -3359,7 +3436,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors"):
         active_tab = "users"
 
     if active_tab == "leads":
