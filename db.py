@@ -6245,6 +6245,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             interested_leads_list: List[Dict[str, Any]] = []
             opened_leads_list: List[Dict[str, Any]] = []
             sent_leads_count = 0
+            bounced_leads_count = 0
             for lr in lead_rows:
                 ld = dict(lr)
                 try:
@@ -6262,6 +6263,8 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
                 ld["email_opened_count"] = int(ld.get("email_opened_count") or 0)
                 if ld.get("outreach_sent_at") or str(ld.get("outreach_status") or "").lower() in ("sent", "replied", "interested"):
                     sent_leads_count += 1
+                if str(ld.get("email_delivery_status") or "").lower() == "bounced":
+                    bounced_leads_count += 1
                 if ld["email_opened_count"] > 0:
                     opened_leads_list.append(ld)
                 raw_em = str(ld.get("email_addresses") or "").strip()
@@ -6314,6 +6317,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
             "total_leads": len(leads_list),
             "sent_leads": sent_leads_count,
             "opened_leads": len(opened_leads_list),
+            "bounced_leads": bounced_leads_count,
             "interested_leads": len([x for x in interested_leads_list if str(x.get("reply_status") or "").lower() == "interested"]),
         },
         "users": users_list,
