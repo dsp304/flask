@@ -179,6 +179,7 @@ def draft_and_review_outreach_email(
         "dental_medical": "imaging/chair equipment leases as well as smaller recurring contracts like clinical/office supplies, linen & sterilization, or medical waste pickups",
         "msp_it": "software & internet/fiber contracts as well as smaller recurring vendor agreements like hardware warranties, backup tools, or office IT supplies",
         "logistics_mfg": "forklift/fleet leases and freight rates as well as smaller recurring contracts like packaging supplies, pallets, uniforms, or facility utilities",
+        "auto_dealerships": "DMS software or diagnostic/lift equipment leases as well as smaller recurring contracts like technician uniforms, shop towels, waste oil disposal, or shop supplies",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -237,6 +238,10 @@ def draft_and_review_outreach_email(
         "logistics_mfg": (
             "1) Big agreements like forklift/fleet leases or freight carrier rate tables with strict return windows.\n"
             "2) Smaller everyday contracts like packaging supplies, pallets, uniforms, or facility utilities."
+        ),
+        "auto_dealerships": (
+            "1) Big agreements like dealer/shop management software or diagnostic & lift equipment leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like technician uniforms, shop towels, waste oil disposal, or shop supplies."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -395,6 +400,12 @@ def generate_leads_for_vertical(
             "property management companies (roughly 5 to 150 employees, managing 5 to 100 residential, condo, HOA, or commercial properties). "
             "STRICTLY EXCLUDE giant global corporations, national REITs, and mega-brokerages with hundreds or thousands of employees "
             "(do NOT include CBRE, JLL, Colliers, Cushman & Wakefield, Savills, Greystar, Brookfield, FirstService Residential, or similar enterprise conglomerates).\n"
+        )
+    elif clean_v == "auto_dealerships":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR AUTO DEALERSHIPS & SERVICE CENTERS (SMB ONLY): Target independent used/franchise car dealerships (1–5 rooftops), "
+            "multi-bay auto repair shops, tire & alignment centers, and collision repair shops (roughly 5 to 150 employees). "
+            "EXCLUDE giant public dealer conglomerates (e.g., AutoNation, Penske, Lithia, Sonic Automotive).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

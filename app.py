@@ -533,6 +533,12 @@ def landing_logistics():
     return render_vertical_landing("logistics_mfg")
 
 
+@app.route("/auto-dealerships", methods=["GET"])
+def landing_auto_dealerships():
+    """Auto Dealerships & Service Centers landing page (vertical_id='auto_dealerships')."""
+    return render_vertical_landing("auto_dealerships")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""

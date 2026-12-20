@@ -203,6 +203,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "auto_dealerships": {
+        "display_name": "Auto Dealerships & Service Centers",
+        "route_path": "/auto-dealerships",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Paying for Auto-Renewed DMS, Uniform & Shop Equipment Contracts",
+        "subheadline": "TermPatrol automated contract intelligence for independent car dealerships, auto repair shops, and collision centers. Catch 60-to-90-day cancellation cutoffs on DMS software, diagnostic equipment leases, uniform/rag laundry, and hazardous waste pickups.",
+        "roi_hook": "Save $16,000+ per rooftop by eliminating unwanted uniform, listing-feed, and diagnostic equipment auto-renewals.",
+        "trust_strip": "Trusted by independent dealerships, multi-bay repair shops, and collision centers across North America.",
+        "trust_badges": ["DMS & Shop Software Ready", "Uniform & Laundry Watch", "Equipment Lease Alerts", "Waste & Oil Disposal", "Zero Setup Required"],
+        "cta_text": "Protect Your Dealership & Shop",
+        "stat_metric": "$16,200",
+        "stat_label": "Avg. Saved Per Rooftop Annually",
+        "traps_highlighted": [
+            {
+                "title": "DMS & Listing Feed Auto-Rollovers",
+                "desc": "Dealer management systems, shop software, and vehicle listing feeds quietly auto-renew for 12–36 months if 60–90 day written notice is missed.",
+            },
+            {
+                "title": "Uniform & Shop Supply Evergreen Lock-Ins",
+                "desc": "Technician uniform, shop towel, and parts-washer rental agreements often carry 3–5 year evergreen rollovers and steep annual price hikes.",
+            },
+            {
+                "title": "Diagnostic & Lift Equipment Lease Windows",
+                "desc": "Alignment racks, diagnostic scanners, and paint-booth maintenance contracts require advance return or buyout notice before extending at full rate.",
+            },
+        ],
+        "categories": [
+            "DMS & Shop Software",
+            "Diagnostic & Lift Leases",
+            "Uniforms & Shop Supplies",
+            "Waste & Oil Disposal",
+            "Inventory & Listing Feeds",
+            "Lot Security & Maintenance",
+            "Other Dealership Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "DMS", "uniform", "laundry",
+            "diagnostic", "equipment lease", "waste oil", "parts washer",
+            "listing", "service agreement", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Auto Dealerships & Service Centers
+ALLOWED CATEGORIES: ["DMS & Shop Software", "Diagnostic & Lift Leases", "Uniforms & Shop Supplies", "Waste & Oil Disposal", "Inventory & Listing Feeds", "Lot Security & Maintenance", "Other Dealership Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Dealer Management Systems (DMS), shop management software, and inventory listing feeds frequently require 60-to-90-day written notice to cancel before 12-to-36-month auto-renewals.
+- Uniform, shop rag/towel laundry, and parts-washer contracts commonly include 36-to-60-month evergreen rollovers and automatic annual price escalators.
+- Diagnostic scanner, lift/alignment rack, and compressor leases often enforce strict buyout or return notice windows.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -257,6 +307,7 @@ VERTICAL_ROUTE_MAP = {
     "/dental-clinics": "dental_medical",
     "/msp": "msp_it",
     "/logistics": "logistics_mfg",
+    "/auto-dealerships": "auto_dealerships",
     "/": "general_b2b",
 }
 
@@ -266,5 +317,6 @@ VERTICAL_URL_PATHS = {
     "dental_medical": "/dental-clinics",
     "msp_it": "/msp",
     "logistics_mfg": "/logistics",
+    "auto_dealerships": "/auto-dealerships",
     "general_b2b": "/",
 }
