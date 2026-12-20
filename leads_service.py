@@ -187,6 +187,7 @@ def draft_and_review_outreach_email(
         "rehab_therapy": "clinic booking/EMR software or rehab equipment leases as well as smaller everyday contracts like towel & sheet laundry, therapy/clinic supplies, cleaning, or insurance",
         "kids_daycare": "childcare billing/parent software or security/HVAC contracts as well as smaller everyday contracts like food/milk delivery, cleaning & paper supplies, or pest control",
         "learning_centers": "student scheduling/tuition software or copier/printer leases as well as smaller everyday contracts like curriculum/classroom supplies, cleaning, Wi-Fi, or insurance",
+        "pharmacies": "pharmacy dispensing software or pill-counter/packaging machine leases as well as smaller everyday contracts like sharps waste disposal, fridge monitoring, vial/label supplies, or local courier deliveries",
         "general_b2b": "annual software or service agreements as well as smaller everyday vendor contracts like office supplies, printer/copier maintenance, or cleaning services",
     }
     ex_hint = vertical_small_examples.get(clean_v, vertical_small_examples["general_b2b"])
@@ -277,6 +278,10 @@ def draft_and_review_outreach_email(
         "learning_centers": (
             "1) Big agreements like student scheduling/tuition software or copier/printer leases with 60-day cancellation windows.\n"
             "2) Smaller everyday contracts like classroom/curriculum supplies, cleaning/janitorial, Wi-Fi, or liability insurance."
+        ),
+        "pharmacies": (
+            "1) Big agreements like pharmacy dispensing software or pill-counter/blister-pack machine leases with 60–90 day cancellation windows.\n"
+            "2) Smaller everyday contracts like sharps/pharma waste pickup, fridge monitoring, vial/label supplies, or local courier deliveries."
         ),
         "general_b2b": (
             "1) Big agreements like annual software subscriptions or service retainers that auto-renew if you miss the cutoff.\n"
@@ -483,6 +488,12 @@ def generate_leads_for_vertical(
             "\nSPECIAL FOCUS FOR KIDS LEARNING & ENRICHMENT CENTERS (INDEPENDENT SMB ONLY): Target independent tutoring academies, "
             "STEM/coding schools, music/art studios, martial arts schools, and swim/enrichment centers (1–5 locations, roughly 5 to 60 employees). "
             "STRICTLY EXCLUDE giant national franchise headquarters (do NOT include Kumon corporate, Sylvan corporate, Mathnasium corporate, or Huntington corporate).\n"
+        )
+    elif clean_v == "pharmacies":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR INDEPENDENT PHARMACIES (COMMUNITY & COMPOUNDING SMB ONLY): Target independent community pharmacies, "
+            "compounding pharmacies, and local apothecaries (1–5 locations, roughly 3 to 50 employees). STRICTLY EXCLUDE giant national pharmacy chains "
+            "(do NOT include CVS, Walgreens, Rite Aid, Shoppers Drug Mart, Rexall corporate, Walmart, or Costco).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads

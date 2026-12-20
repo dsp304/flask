@@ -603,6 +603,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "pharmacies": {
+        "display_name": "Independent Pharmacies",
+        "route_path": "/pharmacies",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Missing Dispensing Software, Pill-Counter Lease & Waste Pickup Cutoffs",
+        "subheadline": "TermPatrol automated contract intelligence for independent community and compounding pharmacies. Catch 30-to-90-day cancellation cutoffs on pharmacy dispensing software, pill-counting & packaging machine leases, fridge temperature monitoring, sharps/pharmaceutical waste, and vial/label supply contracts.",
+        "roi_hook": "Save $11,400+ per pharmacy annually by stopping unwanted software, packaging-machine, and waste-disposal auto-renewals.",
+        "trust_strip": "Built for independent community pharmacies, compounding labs, and local apothecaries (1–5 locations).",
+        "trust_badges": ["Dispensing Software Alerts", "Packaging Machine Leases", "Sharps & Pharma Waste", "Cold-Chain Monitoring", "Zero Setup Required"],
+        "cta_text": "Protect Your Pharmacy Now",
+        "stat_metric": "$11,400",
+        "stat_label": "Avg. Saved Per Pharmacy Annually",
+        "traps_highlighted": [
+            {
+                "title": "Dispensing & POS Software Lock-Ins",
+                "desc": "Pharmacy management software and POS/merchant agreements often auto-renew for 12–36 months with 60–90 day written notice windows.",
+            },
+            {
+                "title": "Pill-Counter & Blister-Pack Leases",
+                "desc": "Automated counting, blister-packaging, and compounding equipment leases auto-extend unless return/buyout notice is sent early.",
+            },
+            {
+                "title": "Sharps Waste, Courier & Supply Rollovers",
+                "desc": "Pharmaceutical/sharps waste disposal, fridge temperature monitoring, vial/label supply deliveries, and local courier contracts lock in annual hikes.",
+            },
+        ],
+        "categories": [
+            "Pharmacy Dispensing & POS Software",
+            "Packaging & Compounding Leases",
+            "Sharps & Pharmaceutical Waste",
+            "Cold-Chain & Compliance Monitoring",
+            "Vial, Label & Rx Supply Orders",
+            "Courier Delivery & Insurance",
+            "Other Pharmacy Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "PioneerRx", "Kroll", "BestRx", "dispensing",
+            "blister pack", "pill counter", "equipment lease", "sharps", "pharmaceutical waste",
+            "temperature monitoring", "courier", "vials", "notice period", "cancellation"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Independent Pharmacies
+ALLOWED CATEGORIES: ["Pharmacy Dispensing & POS Software", "Packaging & Compounding Leases", "Sharps & Pharmaceutical Waste", "Cold-Chain & Compliance Monitoring", "Vial, Label & Rx Supply Orders", "Courier Delivery & Insurance", "Other Pharmacy Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Pharmacy dispensing/management software and POS/merchant agreements frequently enforce 60-to-90-day cancellation notice windows before 12-to-36-month auto-renewals.
+- Automated pill-counting, blister-packaging, and compounding machine leases often require strict advance written return or buyout notice.
+- Sharps/medical waste disposal, vaccine fridge temperature monitoring, Rx vial/label supply contracts, and local courier agreements commonly contain evergreen rollovers.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -665,6 +715,7 @@ VERTICAL_ROUTE_MAP = {
     "/physio-rehab-clinics": "rehab_therapy",
     "/daycare-centers": "kids_daycare",
     "/learning-centers": "learning_centers",
+    "/pharmacies": "pharmacies",
     "/": "general_b2b",
 }
 
@@ -682,5 +733,6 @@ VERTICAL_URL_PATHS = {
     "rehab_therapy": "/physio-rehab-clinics",
     "kids_daycare": "/daycare-centers",
     "learning_centers": "/learning-centers",
+    "pharmacies": "/pharmacies",
     "general_b2b": "/",
 }

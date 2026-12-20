@@ -581,6 +581,12 @@ def landing_learning_centers():
     return render_vertical_landing("learning_centers")
 
 
+@app.route("/pharmacies", methods=["GET"])
+def landing_pharmacies():
+    """Independent Pharmacies landing page (vertical_id='pharmacies')."""
+    return render_vertical_landing("pharmacies")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""
