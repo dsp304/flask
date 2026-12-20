@@ -385,17 +385,24 @@ def generate_leads_for_vertical(
     vertical_extra = ""
     if clean_v == "dental_medical":
         vertical_extra = (
-            "\nSPECIAL FOCUS FOR DENTAL & MEDICAL CLINICS: In addition to dental/medical clinics and DSOs, "
-            "actively include diagnostic & medical test labs (e.g., LifeLabs, Dynacare, Quest Diagnostics, Labcorp, "
-            "pathology, bloodwork, and diagnostic imaging lab networks) that manage lab equipment leases, "
-            "biohazard waste contracts, LIS/EMR software, and courier/supply agreements.\n"
+            "\nSPECIAL FOCUS FOR DENTAL & MEDICAL CLINICS: In addition to independent dental/medical clinics and small regional DSOs, "
+            "actively include regional diagnostic & medical test labs (pathology, bloodwork, and diagnostic imaging lab networks) "
+            "that manage lab equipment leases, biohazard waste contracts, LIS/EMR software, and courier/supply agreements.\n"
+        )
+    elif clean_v == "property_mgmt":
+        vertical_extra = (
+            "\nSPECIAL FOCUS FOR PROPERTY MANAGEMENT (SMB ONLY): Target ONLY small-to-mid-sized, independent, local or regional "
+            "property management companies (roughly 5 to 150 employees, managing 5 to 100 residential, condo, HOA, or commercial properties). "
+            "STRICTLY EXCLUDE giant global corporations, national REITs, and mega-brokerages with hundreds or thousands of employees "
+            "(do NOT include CBRE, JLL, Colliers, Cushman & Wakefield, Savills, Greystar, Brookfield, FirstService Residential, or similar enterprise conglomerates).\n"
         )
 
     # Ask for extra candidates so after verifying live websites we still have up to `count` online leads
     candidate_count = min(30, count + 8)
-    prompt = f"""You are a B2B sales research agent for TermPatrol, an AI-powered vendor contract renewal and cancellation-deadline tracker.
+    prompt = f"""You are a B2B sales research agent for TermPatrol, an AI-powered vendor contract renewal and cancellation-deadline tracker built for small-to-mid-sized businesses.
 
 TARGET VERTICAL: {v_cfg['display_name']}
+TARGET COMPANY SIZE: Small-to-mid-sized independent or regional businesses (5–150 employees) where an office manager, operations manager, or owner handles vendor contracts. Do NOT return massive enterprise corporations with thousands of employees.
 VERTICAL VALUE PROPOSITION: {v_cfg['roi_hook']}
 COMMON VENDOR CONTRACT CATEGORIES IN THIS VERTICAL: {', '.join(v_cfg.get('categories', []))}
 TARGET GEOGRAPHY / FOCUS: {region_str}
