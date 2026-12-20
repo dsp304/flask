@@ -105,6 +105,7 @@ from db import (
     mark_lead_outreach_sent,
     record_lead_email_open,
     update_lead_delivery_event,
+    sync_resend_delivery_statuses,
     prune_broken_lead_websites,
     match_and_record_lead_reply,
 )
@@ -3360,6 +3361,12 @@ def admin_universal_view():
     if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries"):
         active_tab = "users"
 
+    if active_tab == "leads":
+        try:
+            sync_resend_delivery_statuses()
+        except Exception:
+            pass
+
     snapshot = get_admin_universal_snapshot()
     return render_template(
         "admin.html",
@@ -3650,6 +3657,21 @@ def admin_prune_broken_leads_action():
     flash(
         f"Website check complete: {res.get('checked', 0)} checked, {res.get('kept', 0)} online, {res.get('removed', 0)} broken removed.",
         "info" if res.get("removed", 0) > 0 else "success",
+    )
+    return redirect(url_for("admin_universal_view", tab="leads"))
+
+
+@app.route("/admin/leads/sync-resend", methods=["POST"])
+def admin_sync_resend_action():
+    """Superuser action: manually sync bounced/delivered/opened statuses from Resend API."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+
+    res = sync_resend_delivery_statuses()
+    flash(
+        f"Synced Resend statuses: {res.get('synced', 0)} lead(s) updated ({res.get('bounced', 0)} bounced, {res.get('opened', 0)} opened, {res.get('delivered', 0)} delivered).",
+        "info",
     )
     return redirect(url_for("admin_universal_view", tab="leads"))
 

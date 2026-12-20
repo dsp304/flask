@@ -7988,3 +7988,126 @@ def delete_contact_inquiry(inquiry_id: int) -> bool:
     except Exception as e:
         logger.error(f"Error deleting inquiry #{inquiry_id}: {e}")
         return False
+
+
+
+def sync_resend_delivery_statuses() -> Dict[str, int]:
+    """
+    Pull recent email delivery statuses (bounced, delivered, opened, complained) directly
+    from Resend's GET /emails API and sync them onto `vertical_leads` by message ID or recipient email.
+    """
+    resend_key = (os.environ.get("RESEND_API_KEY") or "").strip()
+    if not resend_key:
+        return {"synced": 0, "bounced": 0, "delivered": 0, "opened": 0}
+
+    ensure_billing_and_admin_tables()
+    import urllib.request
+    try:
+        req = urllib.request.Request(
+            "https://api.resend.com/emails?limit=100",
+            method="GET",
+            headers={
+                "Authorization": f"Bearer {resend_key}",
+                "User-Agent": "TermPatrol-Server/1.0",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            payload = json.loads(resp.read().decode("utf-8") or "{}")
+    except Exception as e:
+        logger.warning(f"Resend email status sync notice: {e}")
+        return {"synced": 0, "bounced": 0, "delivered": 0, "opened": 0}
+
+    emails = payload.get("data") or []
+    if not emails:
+        return {"synced": 0, "bounced": 0, "delivered": 0, "opened": 0}
+
+    counts = {"synced": 0, "bounced": 0, "delivered": 0, "opened": 0}
+    try:
+        with engine.begin() as conn:
+            for item in emails:
+                msg_id = str(item.get("id") or "").strip()
+                last_ev = str(item.get("last_event") or "").strip().lower()
+                to_addrs = [str(x).strip().lower() for x in (item.get("to") or []) if str(x).strip()]
+                if not last_ev:
+                    continue
+
+                if last_ev == "bounced":
+                    mapped = "bounced"
+                elif last_ev == "complained":
+                    mapped = "complained"
+                elif last_ev == "opened":
+                    mapped = "opened"
+                elif last_ev == "delivered":
+                    mapped = "delivered"
+                else:
+                    continue
+
+                updated_rows = 0
+                if msg_id:
+                    if mapped == "opened":
+                        res = conn.execute(text("""
+                            UPDATE vertical_leads
+                            SET email_delivery_status = 'opened',
+                                email_opened_count = GREATEST(COALESCE(email_opened_count, 0), 1),
+                                email_opened_at = COALESCE(email_opened_at, CURRENT_TIMESTAMP)
+                            WHERE outreach_message_id = :mid
+                        """), {"mid": msg_id[:255]})
+                    elif mapped in ("bounced", "complained"):
+                        res = conn.execute(text("""
+                            UPDATE vertical_leads
+                            SET email_delivery_status = :st
+                            WHERE outreach_message_id = :mid
+                        """), {"st": mapped, "mid": msg_id[:255]})
+                    else:
+                        res = conn.execute(text("""
+                            UPDATE vertical_leads
+                            SET email_delivery_status = CASE
+                                WHEN email_delivery_status IN ('opened', 'bounced', 'complained') THEN email_delivery_status
+                                ELSE :st
+                            END
+                            WHERE outreach_message_id = :mid
+                        """), {"st": mapped, "mid": msg_id[:255]})
+                    updated_rows += (res.rowcount or 0)
+
+                if updated_rows == 0 and to_addrs:
+                    for to_em in to_addrs:
+                        if mapped == "opened":
+                            res = conn.execute(text("""
+                                UPDATE vertical_leads
+                                SET email_delivery_status = 'opened',
+                                    email_opened_count = GREATEST(COALESCE(email_opened_count, 0), 1),
+                                    email_opened_at = COALESCE(email_opened_at, CURRENT_TIMESTAMP),
+                                    outreach_message_id = COALESCE(NULLIF(outreach_message_id, ''), :mid)
+                                WHERE LOWER(TRIM(COALESCE(outreach_email_to, ''))) = :em
+                                   OR LOWER(COALESCE(email_addresses, '')) LIKE :em_like
+                            """), {"em": to_em, "em_like": f"%{to_em}%", "mid": msg_id[:255]})
+                        elif mapped in ("bounced", "complained"):
+                            res = conn.execute(text("""
+                                UPDATE vertical_leads
+                                SET email_delivery_status = :st,
+                                    outreach_message_id = COALESCE(NULLIF(outreach_message_id, ''), :mid)
+                                WHERE LOWER(TRIM(COALESCE(outreach_email_to, ''))) = :em
+                                   OR LOWER(COALESCE(email_addresses, '')) LIKE :em_like
+                            """), {"st": mapped, "em": to_em, "em_like": f"%{to_em}%", "mid": msg_id[:255]})
+                        else:
+                            res = conn.execute(text("""
+                                UPDATE vertical_leads
+                                SET email_delivery_status = CASE
+                                        WHEN email_delivery_status IN ('opened', 'bounced', 'complained') THEN email_delivery_status
+                                        ELSE :st
+                                    END,
+                                    outreach_message_id = COALESCE(NULLIF(outreach_message_id, ''), :mid)
+                                WHERE LOWER(TRIM(COALESCE(outreach_email_to, ''))) = :em
+                                   OR LOWER(COALESCE(email_addresses, '')) LIKE :em_like
+                            """), {"st": mapped, "em": to_em, "em_like": f"%{to_em}%", "mid": msg_id[:255]})
+                        updated_rows += (res.rowcount or 0)
+
+                if updated_rows > 0:
+                    counts["synced"] += updated_rows
+                    if mapped in counts:
+                        counts[mapped] += 1
+
+        return counts
+    except Exception as e:
+        logger.warning(f"Error syncing Resend statuses to vertical_leads: {e}")
+        return counts
