@@ -341,6 +341,7 @@ def draft_and_review_outreach_email(
         f"We built TermPatrol (https://termpatrol.com) to make this effortless for busy {v_name} offices. Just forward vendor emails (or let TermPatrol watch your inbox), and it puts a reminder on your calendar before any deadline passes—for example:\n"
         f"{fb_ex}\n\n"
         "Would you like a quick 10-minute look this week? Just reply to this email.\n\n"
+        "If this isn't relevant for you, just reply 'no thanks' and I won't follow up.\n\n"
         "Best regards,\nTermPatrol Team\nhello@termpatrol.com"
     )
 
@@ -351,6 +352,7 @@ Target categories: {cats}
 Sample businesses selected: {sample_names or v_name}
 
 Keep the personalization placeholder {{business_name}} intact so we can send to multiple selected leads. Avoid overly formal C-suite titles like "Chief Operating Officer" — address them casually as "Hi {{business_name}} Team," or "Hi there,".
+Keep it spam-safe: plain conversational tone, no ALL CAPS, no exclamation marks, no hype or spam-trigger words (like "free", "guarantee", "act now", "limited time", "100%", "buy now"), at most 1 link (https://termpatrol.com), and end with a polite one-line opt-out ("If this isn't relevant for you, just reply 'no thanks' and I won't follow up.").
 Sign off from "TermPatrol Team" / "hello@termpatrol.com".
 
 Return JSON ONLY:
@@ -376,6 +378,7 @@ Return JSON ONLY:
             "review_notes": [
                 "Used layman's terms tailored for office managers (AI fallback mode).",
                 "Included 2 vertical examples covering both major agreements and smaller everyday supply/service contracts.",
+                "Applied spam-safety checks (no hype words, single link, polite opt-out line included).",
             ],
         }
 
@@ -388,6 +391,7 @@ Review and rewrite the draft below to strictly satisfy ALL of these rules:
 2. **Include 2 Concrete Vertical Examples**: Show 2 practical examples of how TermPatrol helps in "{v_name}".
 3. **Include Smaller Contracts Too (Not Just Huge Ones)**: Make sure the examples cover BOTH larger agreements AND smaller everyday contracts like supplies or routine services ({ex_hint}).
 4. **Casual Small-Business Greeting**: Keep {{business_name}} intact and use a friendly, casual greeting like "Hi {{business_name}} Team," (never formal titles like "Chief Operating Officer"). Keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
+5. **Spam-Filter Safety & Polite Opt-Out**: Remove any spam-trigger words or sales hype (e.g., "free", "guarantee", "act now", "limited time", "100%", "risk-free", "buy now", ALL CAPS, or exclamation marks). Keep at most 1 link (https://termpatrol.com). Always include a polite one-line opt-out right before the sign-off: "If this isn't relevant for you, just reply 'no thanks' and I won't follow up."
 
 FIRST DRAFT SUBJECT: {initial_subject}
 FIRST DRAFT BODY:

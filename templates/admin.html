@@ -1340,6 +1340,11 @@
     </div>
 
     <div class="space-y-4 text-xs">
+      <!-- Deliverability & Spam-Safety Warning -->
+      <div id="outreach-spam-warning" class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+        <strong>Spam-safety reminder:</strong> Send <strong>10–15 emails/day</strong> during warm-up (max 30–50/day once warmed). Keep emails plain, avoid ALL CAPS/hype words and extra links, and always include a polite opt-out line so recipients reply instead of flagging spam.
+      </div>
+
       <!-- Step 1: Select Leads -->
       <div class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1551,6 +1556,21 @@ hello@termpatrol.com</textarea>
     const checked = Array.from(document.querySelectorAll('.outreach-lead-cb:checked'));
     const cntEl = document.getElementById('outreach-selected-count');
     if (cntEl) cntEl.textContent = String(checked.length);
+
+    const warnEl = document.getElementById('outreach-spam-warning');
+    if (warnEl) {
+      const n = checked.length;
+      if (n > 30) {
+        warnEl.className = 'rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-[11px] text-rose-800 dark:text-rose-200 leading-relaxed';
+        warnEl.innerHTML = `<strong>High spam risk (${n} selected):</strong> Sending more than 30 emails in one batch from <code class="font-mono">hello@termpatrol.com</code> can trigger spam filters or throttling and hurt customer email deliverability. Split this into smaller daily batches of 10–15.`;
+      } else if (n > 15) {
+        warnEl.className = 'rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2.5 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed';
+        warnEl.innerHTML = `<strong>Heads up (${n} selected):</strong> Sending more than 15 emails/day on a newer domain can trigger spam flags. Consider trimming to 10–15 today and keeping bounce rates under 2–3%.`;
+      } else {
+        warnEl.className = 'rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed';
+        warnEl.innerHTML = '<strong>Spam-safety reminder:</strong> Send <strong>10–15 emails/day</strong> during warm-up (max 30–50/day once warmed). Keep emails plain, avoid ALL CAPS/hype words and extra links, and always include a polite opt-out line so recipients reply instead of flagging spam.';
+      }
+    }
 
     const subjTpl = document.getElementById('outreach-subject').value || '';
     const bodyTpl = document.getElementById('outreach-body').value || '';
