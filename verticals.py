@@ -303,6 +303,56 @@ INDUSTRY TRAPS TO PRIORITIZE:
 """,
     },
 
+    "restaurants": {
+        "display_name": "Independent Restaurants & Cafes",
+        "route_path": "/restaurants",
+        "default_alert_lead_days": 45,
+        "headline": "Stop Losing Restaurant Margin to Auto-Renewed Linen, POS & Kitchen Equipment Traps",
+        "subheadline": "TermPatrol automated contract intelligence for independent restaurants, cafes, bakeries, and caterers. Catch 30-to-90-day cancellation cutoffs on POS/payment agreements, dishwasher & ice-machine leases, linen/apron rentals, grease-trap hauling, and pest control.",
+        "roi_hook": "Save $8,400+ per location annually by stopping unwanted linen, POS, and kitchen equipment auto-renewals.",
+        "trust_strip": "Built for independent restaurants, cafes, bakeries, and local hospitality groups (1–5 locations).",
+        "trust_badges": ["POS & Ordering Alerts", "Linen & Apron Watch", "Kitchen Equipment Leases", "Grease Trap & Waste", "Zero Setup Required"],
+        "cta_text": "Protect Your Restaurant Now",
+        "stat_metric": "$8,400",
+        "stat_label": "Avg. Saved Per Location Annually",
+        "traps_highlighted": [
+            {
+                "title": "Linen, Apron & Mat 36-Month Rollovers",
+                "desc": "Commercial linen and kitchen towel rental agreements often hide 60-to-90-day certified-mail cancellation windows and automatic annual price hikes.",
+            },
+            {
+                "title": "POS & Kitchen Equipment Lock-Ins",
+                "desc": "POS software, payment processing, and leased dishwashers or ice machines quietly auto-renew for 12–36 months if notice cutoffs are missed.",
+            },
+            {
+                "title": "Grease Trap, Hood & Pest Contracts",
+                "desc": "Used cooking oil, hood-cleaning, pest control, and dumpster hauling agreements auto-extend unless cancelled ahead of the renewal deadline.",
+            },
+        ],
+        "categories": [
+            "POS & Ordering Software",
+            "Linen, Aprons & Mats",
+            "Kitchen Equipment Leases",
+            "Grease Trap, Hood & Waste",
+            "Pest Control & Sanitation",
+            "Coffee & Beverage Supplies",
+            "Other Restaurant Vendor",
+        ],
+        "search_keywords": [
+            "renewal", "auto-renew", "linen", "apron", "towels",
+            "POS", "dishwasher", "ice machine", "grease trap", "hood cleaning",
+            "pest control", "waste", "dumpster", "service agreement", "notice period"
+        ],
+        "llm_domain_hints": """
+ACTIVE VERTICAL: Independent Restaurants & Cafes
+ALLOWED CATEGORIES: ["POS & Ordering Software", "Linen, Aprons & Mats", "Kitchen Equipment Leases", "Grease Trap, Hood & Waste", "Pest Control & Sanitation", "Coffee & Beverage Supplies", "Other Restaurant Vendor"]
+INDUSTRY TRAPS TO PRIORITIZE:
+- Commercial linen, apron, and kitchen towel/mat rental contracts frequently enforce 36-to-60-month terms with narrow 60-to-90-day cancellation windows and annual price escalators.
+- POS, online ordering, and leased kitchen equipment (dishwashers, ice machines, coffee dispensers) often auto-renew for 12 to 36 months.
+- Grease trap pumping, hood/exhaust cleaning, pest control, and waste/compost hauling agreements often require advance written notice to cancel.
+""",
+    },
+
     "general_b2b": {
         "display_name": "General Business",
         "route_path": "/",
@@ -359,6 +409,7 @@ VERTICAL_ROUTE_MAP = {
     "/logistics": "logistics_mfg",
     "/auto-dealerships": "auto_dealerships",
     "/motels-bnbs": "motels_bnbs",
+    "/restaurants": "restaurants",
     "/": "general_b2b",
 }
 
@@ -370,5 +421,6 @@ VERTICAL_URL_PATHS = {
     "logistics_mfg": "/logistics",
     "auto_dealerships": "/auto-dealerships",
     "motels_bnbs": "/motels-bnbs",
+    "restaurants": "/restaurants",
     "general_b2b": "/",
 }

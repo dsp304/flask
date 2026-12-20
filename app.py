@@ -545,6 +545,12 @@ def landing_motels_bnbs():
     return render_vertical_landing("motels_bnbs")
 
 
+@app.route("/restaurants", methods=["GET"])
+def landing_restaurants():
+    """Independent Restaurants & Cafes landing page (vertical_id='restaurants')."""
+    return render_vertical_landing("restaurants")
+
+
 @app.route("/privacy", methods=["GET"])
 def privacy_page():
     """Privacy Policy page."""
