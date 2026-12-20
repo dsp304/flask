@@ -5397,6 +5397,19 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            wve_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM webapp_visit_events")).fetchall()]
+            wve_extra_cols = {
+                "referrer": "VARCHAR(255) NULL",
+                "utm_source": "VARCHAR(100) NULL",
+                "utm_medium": "VARCHAR(100) NULL",
+                "utm_campaign": "VARCHAR(100) NULL",
+                "country": "VARCHAR(64) NULL",
+                "device_type": "VARCHAR(32) NULL",
+            }
+            for col_name, col_def in wve_extra_cols.items():
+                if col_name not in wve_cols:
+                    conn.execute(text(f"ALTER TABLE webapp_visit_events ADD COLUMN {col_name} {col_def};"))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -8152,8 +8165,17 @@ def sync_resend_delivery_statuses() -> Dict[str, int]:
 
 
 
-def record_webapp_visit(visitor_id: str, path: str = "/") -> None:
-    """Record a unique daily page visit (new vs returning) into webapp_visitors & webapp_visit_events."""
+def record_webapp_visit(
+    visitor_id: str,
+    path: str = "/",
+    referrer: str = "",
+    utm_source: str = "",
+    utm_medium: str = "",
+    utm_campaign: str = "",
+    country: str = "",
+    device_type: str = "",
+) -> None:
+    """Record a unique daily page visit (new vs returning) with attribution into webapp_visitors & webapp_visit_events."""
     clean_vid = (visitor_id or "").strip()[:64]
     if not clean_vid:
         return
@@ -8173,13 +8195,21 @@ def record_webapp_visit(visitor_id: str, path: str = "/") -> None:
                     visit_count = visit_count + 1
             """), {"vid": clean_vid})
             conn.execute(text("""
-                INSERT IGNORE INTO webapp_visit_events (visitor_id, visit_date, is_new, path)
-                VALUES (:vid, :vdate, :is_new, :path)
+                INSERT IGNORE INTO webapp_visit_events
+                    (visitor_id, visit_date, is_new, path, referrer, utm_source, utm_medium, utm_campaign, country, device_type)
+                VALUES
+                    (:vid, :vdate, :is_new, :path, :referrer, :utm_source, :utm_medium, :utm_campaign, :country, :device_type)
             """), {
                 "vid": clean_vid,
                 "vdate": today_ymd,
                 "is_new": is_new_today,
                 "path": (path or "/")[:255],
+                "referrer": (referrer or "Direct")[:255],
+                "utm_source": (utm_source or "")[:100] or None,
+                "utm_medium": (utm_medium or "")[:100] or None,
+                "utm_campaign": (utm_campaign or "")[:100] or None,
+                "country": (country or "")[:64] or None,
+                "device_type": (device_type or "")[:32] or None,
             })
     except Exception as e:
         logger.debug(f"Visitor tracking notice: {e}")
@@ -8204,6 +8234,12 @@ def get_visitor_analytics_snapshot() -> Dict[str, Any]:
     today_new = 0
     today_ret = 0
     all_time_unique = 0
+
+    top_pages: List[Dict[str, Any]] = []
+    top_sources: List[Dict[str, Any]] = []
+    top_countries: List[Dict[str, Any]] = []
+    devices: List[Dict[str, Any]] = []
+    recent_visits: List[Dict[str, Any]] = []
 
     try:
         with engine.connect() as conn:
@@ -8277,6 +8313,78 @@ def get_visitor_analytics_snapshot() -> Dict[str, Any]:
                 monthly_labels.append(date(yy, mm, 1).strftime("%b %Y"))
                 monthly_new.append(n_c)
                 monthly_ret.append(r_c)
+
+            # 4. Attribution & breakdown stats (last 14 days + today count)
+            today_ymd = today_d.strftime("%Y-%m-%d")
+            p_rows = conn.execute(text("""
+                SELECT COALESCE(NULLIF(path, ''), '/') AS label,
+                       COUNT(*) AS total_cnt,
+                       SUM(CASE WHEN visit_date = :today_ymd THEN 1 ELSE 0 END) AS today_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :d_start
+                GROUP BY label
+                ORDER BY total_cnt DESC
+                LIMIT 10
+            """), {"d_start": d_start, "today_ymd": today_ymd}).mappings().all()
+            top_pages = [{"label": str(r["label"]), "total": int(r["total_cnt"] or 0), "today": int(r["today_cnt"] or 0)} for r in p_rows]
+
+            s_rows = conn.execute(text("""
+                SELECT COALESCE(NULLIF(utm_source, ''), NULLIF(referrer, ''), 'Direct') AS label,
+                       COUNT(*) AS total_cnt,
+                       SUM(CASE WHEN visit_date = :today_ymd THEN 1 ELSE 0 END) AS today_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :d_start
+                GROUP BY label
+                ORDER BY total_cnt DESC
+                LIMIT 10
+            """), {"d_start": d_start, "today_ymd": today_ymd}).mappings().all()
+            top_sources = [{"label": str(r["label"]), "total": int(r["total_cnt"] or 0), "today": int(r["today_cnt"] or 0)} for r in s_rows]
+
+            c_rows = conn.execute(text("""
+                SELECT COALESCE(NULLIF(country, ''), 'Unknown') AS label,
+                       COUNT(*) AS total_cnt,
+                       SUM(CASE WHEN visit_date = :today_ymd THEN 1 ELSE 0 END) AS today_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :d_start
+                GROUP BY label
+                ORDER BY total_cnt DESC
+                LIMIT 10
+            """), {"d_start": d_start, "today_ymd": today_ymd}).mappings().all()
+            top_countries = [{"label": str(r["label"]), "total": int(r["total_cnt"] or 0), "today": int(r["today_cnt"] or 0)} for r in c_rows]
+
+            dev_rows = conn.execute(text("""
+                SELECT COALESCE(NULLIF(device_type, ''), 'Unknown') AS label,
+                       COUNT(*) AS total_cnt,
+                       SUM(CASE WHEN visit_date = :today_ymd THEN 1 ELSE 0 END) AS today_cnt
+                FROM webapp_visit_events
+                WHERE visit_date >= :d_start
+                GROUP BY label
+                ORDER BY total_cnt DESC
+                LIMIT 6
+            """), {"d_start": d_start, "today_ymd": today_ymd}).mappings().all()
+            devices = [{"label": str(r["label"]), "total": int(r["total_cnt"] or 0), "today": int(r["today_cnt"] or 0)} for r in dev_rows]
+
+            rec_rows = conn.execute(text("""
+                SELECT visit_date, is_new, path, referrer, utm_source, utm_campaign, country, device_type, created_at
+                FROM webapp_visit_events
+                ORDER BY created_at DESC
+                LIMIT 25
+            """)).mappings().all()
+            for r in rec_rows:
+                src_lbl = (r.get("utm_source") or "").strip() or (r.get("referrer") or "").strip() or "Direct"
+                camp = (r.get("utm_campaign") or "").strip()
+                if camp:
+                    src_lbl = f"{src_lbl} ({camp})"
+                ca = r.get("created_at")
+                ca_disp = ca.strftime("%b %d, %H:%M") if hasattr(ca, "strftime") else str(ca or "")[:16]
+                recent_visits.append({
+                    "when": ca_disp,
+                    "is_new": bool(r.get("is_new")),
+                    "path": str(r.get("path") or "/"),
+                    "source": src_lbl,
+                    "country": str(r.get("country") or "Unknown"),
+                    "device": str(r.get("device_type") or "Unknown"),
+                })
     except Exception as e:
         logger.warning(f"Error building visitor analytics snapshot: {e}")
 
@@ -8291,4 +8399,11 @@ def get_visitor_analytics_snapshot() -> Dict[str, Any]:
         "daily": {"labels": daily_labels, "new": daily_new, "returning": daily_ret},
         "weekly": {"labels": weekly_labels, "new": weekly_new, "returning": weekly_ret},
         "monthly": {"labels": monthly_labels, "new": monthly_new, "returning": monthly_ret},
+        "breakdowns": {
+            "top_pages": top_pages,
+            "top_sources": top_sources,
+            "top_countries": top_countries,
+            "devices": devices,
+            "recent_visits": recent_visits,
+        },
     }

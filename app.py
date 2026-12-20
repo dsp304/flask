@@ -186,13 +186,50 @@ def track_webapp_visitor_before():
     if not ua or any(b in ua for b in ("bot", "crawler", "spider", "curl/", "python-urllib", "healthcheck")):
         return
     import uuid
+    from urllib.parse import urlparse
     from flask import g
     vid = (request.cookies.get("tp_vid") or "").strip()
     if not vid or len(vid) > 64:
         vid = uuid.uuid4().hex
         g._set_tp_vid_cookie = vid
+    ref_raw = (request.headers.get("Referer") or "").strip()
+    ref_host = "Direct"
+    if ref_raw:
+        try:
+            parsed_ref = urlparse(ref_raw)
+            host_clean = (parsed_ref.netloc or "").lower().lstrip("www.")
+            if host_clean and "termpatrol.com" not in host_clean and "127.0.0.1" not in host_clean and "localhost" not in host_clean:
+                ref_host = host_clean[:255]
+        except Exception:
+            ref_host = "Direct"
+    utm_source = (request.args.get("utm_source") or "").strip()[:100]
+    utm_medium = (request.args.get("utm_medium") or "").strip()[:100]
+    utm_campaign = (request.args.get("utm_campaign") or "").strip()[:100]
+    country = (
+        request.headers.get("CF-IPCountry")
+        or request.headers.get("X-Vercel-IP-Country")
+        or request.headers.get("X-Country-Code")
+        or ""
+    ).strip().upper()[:64]
+    if country in ("XX", "T1"):
+        country = ""
+    if "ipad" in ua or "tablet" in ua:
+        device_type = "Tablet"
+    elif any(m in ua for m in ("mobi", "android", "iphone", "ipod")):
+        device_type = "Mobile"
+    else:
+        device_type = "Desktop"
     try:
-        record_webapp_visit(vid, path=p)
+        record_webapp_visit(
+            vid,
+            path=p,
+            referrer=ref_host,
+            utm_source=utm_source,
+            utm_medium=utm_medium,
+            utm_campaign=utm_campaign,
+            country=country,
+            device_type=device_type,
+        )
     except Exception:
         pass
 

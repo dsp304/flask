@@ -885,6 +885,133 @@
         <canvas id="visitor-analytics-chart"></canvas>
       </div>
     </div>
+
+    {% set vb = va.get('breakdowns', {}) %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+      <!-- Traffic Sources & Referrers -->
+      <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 dark:text-white">Traffic Sources &amp; Referrers (14d)</h3>
+          <span class="text-[11px] text-slate-500">Today / 14d</span>
+        </div>
+        {% if vb.get('top_sources') %}
+        <div class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+          {% for item in vb.top_sources %}
+          <div class="py-1.5 flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+            <span class="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300"><strong class="text-indigo-600 dark:text-indigo-400">{{ item.today }}</strong> / {{ item.total }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-slate-500">No source data recorded yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Top Landing Pages -->
+      <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 dark:text-white">Top Landing Pages (14d)</h3>
+          <span class="text-[11px] text-slate-500">Today / 14d</span>
+        </div>
+        {% if vb.get('top_pages') %}
+        <div class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+          {% for item in vb.top_pages %}
+          <div class="py-1.5 flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+            <span class="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300"><strong class="text-indigo-600 dark:text-indigo-400">{{ item.today }}</strong> / {{ item.total }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-slate-500">No page data recorded yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Countries -->
+      <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 dark:text-white">Countries (14d)</h3>
+          <span class="text-[11px] text-slate-500">Today / 14d</span>
+        </div>
+        {% if vb.get('top_countries') %}
+        <div class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+          {% for item in vb.top_countries %}
+          <div class="py-1.5 flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+            <span class="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300"><strong class="text-indigo-600 dark:text-indigo-400">{{ item.today }}</strong> / {{ item.total }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-slate-500">No country data recorded yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Devices -->
+      <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 dark:text-white">Devices (14d)</h3>
+          <span class="text-[11px] text-slate-500">Today / 14d</span>
+        </div>
+        {% if vb.get('devices') %}
+        <div class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+          {% for item in vb.devices %}
+          <div class="py-1.5 flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+            <span class="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300"><strong class="text-indigo-600 dark:text-indigo-400">{{ item.today }}</strong> / {{ item.total }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-slate-500">No device data recorded yet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Recent Visitor Activity -->
+    <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 dark:text-white">Recent Visitors (Last 25)</h3>
+        <span class="text-[11px] text-slate-500">First hit per visitor per day</span>
+      </div>
+      {% if vb.get('recent_visits') %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-700 text-[11px] uppercase tracking-wider text-slate-500">
+              <th class="py-2 pr-3">Time</th>
+              <th class="py-2 px-2">Type</th>
+              <th class="py-2 px-2">Landing Page</th>
+              <th class="py-2 px-2">Source / UTM</th>
+              <th class="py-2 px-2">Country</th>
+              <th class="py-2 pl-2 text-right">Device</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+            {% for rv in vb.recent_visits %}
+            <tr>
+              <td class="py-2 pr-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{{ rv.when }}</td>
+              <td class="py-2 px-2 whitespace-nowrap">
+                {% if rv.is_new %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">New</span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">Returning</span>
+                {% endif %}
+              </td>
+              <td class="py-2 px-2 font-mono text-[11px] text-slate-700 dark:text-slate-200">{{ rv.path }}</td>
+              <td class="py-2 px-2 text-slate-700 dark:text-slate-200">{{ rv.source }}</td>
+              <td class="py-2 px-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">{{ rv.country }}</td>
+              <td class="py-2 pl-2 text-right text-slate-600 dark:text-slate-300">{{ rv.device }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-slate-500">No recent visitor activity recorded yet.</p>
+      {% endif %}
+    </div>
   </div>
 
 </div>
