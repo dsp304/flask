@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}Terms of Use · TermPatrol{% endblock %}
+{% block title %}Beta Terms of Service · TermPatrol{% endblock %}
 
 {% block content %}
 <div class="max-w-4xl mx-auto py-4 sm:py-8 space-y-8">
 
   <!-- Header Card -->
   <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-3">
-    <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-      Service Agreement
+    <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+      Invite-Only Beta Evaluation Agreement
     </div>
     <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-      Terms of Use
+      Beta Terms of Service
     </h1>
     <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-      Effective Date: January 1, 2026 &middot; Last Updated: December 12, 2026
+      Effective Date: December 21, 2026 &middot; Pre-Release Validation Version
     </p>
     <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed pt-2">
-      Welcome to TermPatrol. By accessing or using <strong>termpatrol.com</strong> and its contract tracking services (the "Service"), you agree to be bound by these Terms of Use ("Terms"). If you are using the Service on behalf of an organization, you represent that you have authority to bind that organization to these Terms.
+      Welcome to TermPatrol. By checking the agreement box, entering an invite code, accessing <strong>termpatrol.com</strong>, connecting a mailbox, or uploading a document (the "Beta Service"), you agree to be bound by these Beta Terms of Service ("Terms"). If you are evaluating the Beta Service on behalf of a business or organization, you represent that you have authority to bind that organization to these Terms.
     </p>
   </div>
 
@@ -25,55 +25,56 @@
   <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
 
     <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">1. Description of Service &amp; No Legal Advice</h3>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">1. "As-Is" Beta Disclaimer</h3>
       <p>
-        TermPatrol provides AI-assisted extraction, organization, and deadline alerting for vendor agreements, leases, subscriptions, and renewal notices. Extracted contract metadata—including expiration dates, notice periods, calculated cancellation cutoffs, and modification summaries—is provided for operational convenience and informational purposes only and <strong>does not constitute legal, financial, or procurement advice</strong>. Users remain responsible for verifying final contract terms against original executed agreements before submitting formal notices to vendors.
+        THE BETA SERVICE IS PRE-RELEASE, EXPERIMENTAL EVALUATION SOFTWARE PROVIDED STRICTLY ON AN <strong>"AS IS" AND "AS AVAILABLE"</strong> BASIS. TermPatrol makes no warranties or representations of any kind—express, implied, or statutory—regarding uptime, accuracy, completeness, reliability, merchantability, or fitness for a particular purpose. Features may change, break, or be discontinued at any time without notice during validation.
       </p>
     </section>
 
     <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">2. Accounts, Workspaces &amp; Authorized Emails</h3>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">2. No Reliance &amp; Independent Verification Obligation</h3>
+      <p>
+        TermPatrol uses automated AI extraction to identify vendor agreements, renewal dates, notice periods, and deadlines. <strong>Automated AI extraction can miss emails, overlook attachments, or misread dates and terms.</strong>
+      </p>
+      <p>
+        Accordingly, you expressly agree <strong>not to rely exclusively on TermPatrol</strong> to track legally binding contract deadlines, cancellation cutoffs, or compliance obligations. You remain solely responsible for independently verifying all dates and terms against your original executed agreements and sending timely notices directly to vendors. Nothing provided by TermPatrol constitutes legal, financial, or procurement advice.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">3. Exclusion of Consequential Damages</h3>
+      <p>
+        TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL TERMPATROL OR ITS SOLE PROPRIETOR BE LIABLE FOR ANY <strong>INDIRECT, INCIDENTAL, SPECIAL, PUNITIVE, OR CONSEQUENTIAL DAMAGES</strong>—INCLUDING, WITHOUT LIMITATION, <strong>MISSED CONTRACT RENEWALS, UNWANTED AUTO-RENEWALS, CANCELLATION PENALTIES, LOST PROFITS, LOST REVENUE, LOSS OF DATA, OR BUSINESS INTERRUPTION</strong>—ARISING OUT OF OR RELATED TO YOUR USE OF OR INABILITY TO USE THE BETA SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">4. Strict Liability Cap</h3>
+      <p>
+        TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, TERMPATROL'S TOTAL AGGREGATE LIABILITY FOR ALL CLAIMS ARISING OUT OF OR RELATING TO THESE TERMS OR THE BETA SERVICE—WHETHER IN CONTRACT, TORT (INCLUDING NEGLIGENCE), OR OTHERWISE—SHALL NOT EXCEED THE GREATER OF: (A) THE TOTAL FEES ACTUALLY PAID BY YOU TO TERMPATROL IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM (<strong>$0 DURING A FREE BETA</strong>), OR (B) <strong>$100</strong>.
+      </p>
+    </section>
+
+    <section class="space-y-2.5">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">5. Invite-Only Access &amp; Data Minimization</h3>
       <ul class="list-disc pl-5 space-y-1.5">
-        <li>You may sign in using an authorized Google or Microsoft account and configure one or more workspaces according to your active subscription tier.</li>
-        <li>You are responsible for ensuring that you have authorization to connect any mailbox or forward contract correspondence associated with your workspace.</li>
-        <li>You agree to maintain the security of your connected Google and Microsoft accounts and promptly notify us of any unauthorized access.</li>
+        <li>Access during validation is invite-only and restricted to authorized beta testers with a valid invite code.</li>
+        <li>OAuth mailbox access is requested strictly with read-only scopes for scanning, and OAuth tokens are encrypted at rest with strict per-workspace isolation.</li>
+        <li>Email bodies and PDF attachments are processed in memory during extraction; only extracted contract metadata (such as vendor name, renewal date, notice period, and estimated amount) is retained in your workspace database.</li>
       </ul>
     </section>
 
     <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">3. Plans, Billing &amp; Cancellation</h3>
-      <ul class="list-disc pl-5 space-y-1.5">
-        <li><strong>Starter Tier (Free Forever):</strong> Includes 1 workspace, 1 connected mailbox, a 24-month historical scan, and monitoring for up to 5 active contracts at $0/month.</li>
-        <li><strong>Pro Plan ($49/month):</strong> Includes unlimited workspaces, unlimited authorized team emails, unlimited monitored contracts, custom early-warning lead windows, and COI tracking.</li>
-        <li><strong>1-Click Plan Changes:</strong> Paid subscriptions are billed monthly in advance and can be downgraded or cancelled anytime from your workspace settings without early termination penalties.</li>
-      </ul>
-    </section>
-
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">4. Acceptable Use</h3>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">6. Acceptable Use &amp; Governing Law</h3>
       <p>
-        You agree not to misuse the Service, interfere with inbound email routing infrastructure, submit unlawful or malicious files, attempt unauthorized access to another organization's workspace, or reverse-engineer platform security controls.
-      </p>
-    </section>
-
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">5. Intellectual Property &amp; Customer Data</h3>
-      <p>
-        You retain full ownership of all emails, contract documents, and business records processed through your workspace. TermPatrol retains all rights, title, and interest in the TermPatrol software, branding, extraction workflows, and user interface.
-      </p>
-    </section>
-
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">6. Disclaimer of Warranties &amp; Limitation of Liability</h3>
-      <p>
-        THE SERVICE IS PROVIDED ON AN "AS IS" AND "AS AVAILABLE" BASIS WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, TERMPATROL SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, CONSEQUENTIAL, OR SPECIAL DAMAGES—INCLUDING MISSED VENDOR NOTICE WINDOWS OR AUTO-RENEWAL FEES—ARISING OUT OF OR RELATED TO YOUR USE OF THE SERVICE, NOR SHALL TERMPATROL'S AGGREGATE LIABILITY EXCEED THE FEES PAID BY YOU TO TERMPATROL IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
+        You agree not to misuse the Beta Service, attempt to access another tester's workspace, or submit unlawful or malicious files. You retain ownership of your business records, and you may revoke OAuth access or request workspace deletion at any time. These Terms are governed by the applicable laws of Canada and the province of the operator's principal place of business.
       </p>
     </section>
 
     <section class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">7. Questions About These Terms</h3>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">7. Questions About These Beta Terms</h3>
       <p>
-        For questions regarding these Terms of Use, legal notices, or enterprise licensing, contact us at <a href="mailto:support@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">support@termpatrol.com</a> or visit our <a href="/contact" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Contact Us</a> page.
+        For questions regarding these Beta Terms of Service or to request data deletion, contact <a href="mailto:support@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">support@termpatrol.com</a> or visit our <a href="/contact" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Contact Us</a> page.
       </p>
     </section>
 

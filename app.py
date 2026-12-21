@@ -63,6 +63,7 @@ from db import (
     delete_user_account_data,
     get_user_profile,
     save_user_profile,
+    record_beta_terms_acceptance,
     update_workspace,
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
@@ -1008,6 +1009,54 @@ def contact_page():
 # ---------------------------------------------------------------------------
 # Authentication Routes (OAuth: Google Workspace & Microsoft 365 + Superuser Admin)
 # ---------------------------------------------------------------------------
+def _get_beta_invite_codes() -> list:
+    """Return list of valid beta invite codes from BETA_INVITE_CODE (comma-separated, uppercase)."""
+    raw = (os.environ.get("BETA_INVITE_CODE") or "").strip()
+    if not raw:
+        return []
+    return [c.strip().upper() for c in raw.split(",") if c.strip()]
+
+
+def _is_beta_invite_required() -> bool:
+    """Invite-only gate is enabled whenever BETA_INVITE_CODE is configured (or BETA_INVITE_ONLY=true)."""
+    flag = (os.environ.get("BETA_INVITE_ONLY") or "").strip().lower()
+    if flag in ("0", "false", "no"):
+        return False
+    return bool(_get_beta_invite_codes())
+
+
+def _is_valid_beta_invite_code(submitted: str) -> bool:
+    valid_codes = _get_beta_invite_codes()
+    if not valid_codes:
+        return True
+    clean = (submitted or "").strip().upper()
+    if not clean:
+        return False
+    return any(hmac.compare_digest(clean.encode("utf-8"), vc.encode("utf-8")) for vc in valid_codes)
+
+
+def _validate_beta_signup_gate(vertical_id: str):
+    """
+    Enforce Beta Terms clickwrap acceptance and invite-only secret code before OAuth sign-up.
+    Returns a redirect Response on failure, or None when allowed.
+    """
+    terms_ok = (request.args.get("terms_accepted") or "").strip() in ("1", "true", "yes", "on")
+    if not terms_ok:
+        flash("Please accept the Beta Terms of Service before connecting your email.", "error")
+        return redirect(url_for("auth_login", vertical=vertical_id))
+
+    submitted_code = (request.args.get("invite_code") or "").strip()
+    if _is_beta_invite_required():
+        if not _is_valid_beta_invite_code(submitted_code):
+            flash("A valid Beta Invite Code is required during our invite-only validation phase.", "error")
+            return redirect(url_for("auth_login", vertical=vertical_id))
+
+    session["beta_terms_accepted"] = True
+    if submitted_code:
+        session["beta_invite_code"] = submitted_code.upper()[:64]
+    return None
+
+
 @app.route("/auth/login", methods=["GET"])
 def auth_login():
     """
@@ -1029,6 +1078,7 @@ def auth_login():
         active_nav="login",
         vertical_id=vertical_id,
         vertical=VERTICAL_CONFIGS[vertical_id],
+        beta_invite_required=_is_beta_invite_required(),
     )
 
 
@@ -1112,6 +1162,9 @@ def auth_google():
     Requests both Gmail read-only access and Calendar write access.
     """
     vertical_id = (request.args.get("vertical") or "general_b2b").strip()
+    gate_resp = _validate_beta_signup_gate(vertical_id)
+    if gate_resp is not None:
+        return gate_resp
     google_client_id = os.environ.get("GOOGLE_CLIENT_ID")
     
     if google_client_id:
@@ -1172,6 +1225,9 @@ def auth_microsoft():
     Requests both Mail.Read and Calendars.ReadWrite access.
     """
     vertical_id = (request.args.get("vertical") or "general_b2b").strip()
+    gate_resp = _validate_beta_signup_gate(vertical_id)
+    if gate_resp is not None:
+        return gate_resp
     ms_client_id = os.environ.get("MICROSOFT_CLIENT_ID")
 
     if ms_client_id:
@@ -1485,6 +1541,12 @@ def auth_callback(provider: str = "google"):
 
     session["login_forwarding_check_pending"] = True
     session["forwarding_checked_workspaces"] = []
+
+    if session.get("beta_terms_accepted"):
+        try:
+            record_beta_terms_acceptance(email, invite_code=session.get("beta_invite_code") or "")
+        except Exception as bt_err:
+            logger.warning(f"Failed recording beta terms acceptance for {email}: {bt_err}")
 
     # Persist live OAuth tokens in database under pending:<email> (avoiding >4KB browser cookie limits)
     # so first-time users proceeding through /profile and /onboarding attach tokens on workspace creation

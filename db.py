@@ -1015,7 +1015,8 @@ def get_user_profile(email: str) -> Optional[Dict[str, Any]]:
         return None
     clean_email = email.strip().lower()
     query = text("""
-        SELECT email, full_name, company_name, phone, role_title, created_at, updated_at
+        SELECT email, full_name, company_name, phone, role_title,
+               beta_terms_accepted_at, beta_invite_code, created_at, updated_at
         FROM user_profiles
         WHERE LOWER(email) = :email
         LIMIT 1
@@ -1027,6 +1028,33 @@ def get_user_profile(email: str) -> Optional[Dict[str, Any]]:
     except Exception as e:
         logger.error(f"Error fetching profile for {clean_email}: {e}")
         return None
+
+
+def record_beta_terms_acceptance(email: str, invite_code: str = "") -> bool:
+    """Record timestamp of Beta Terms clickwrap acceptance and invite code used on user_profiles."""
+    clean_email = (email or "").strip().lower()
+    if not clean_email:
+        return False
+    ensure_billing_and_admin_tables()
+    clean_code = (invite_code or "").strip()[:64] or None
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO user_profiles (email, full_name, beta_terms_accepted_at, beta_invite_code)
+                VALUES (:email, :name, CURRENT_TIMESTAMP, :code)
+                ON DUPLICATE KEY UPDATE
+                    beta_terms_accepted_at = COALESCE(beta_terms_accepted_at, CURRENT_TIMESTAMP),
+                    beta_invite_code = COALESCE(beta_invite_code, :code),
+                    updated_at = CURRENT_TIMESTAMP
+            """), {
+                "email": clean_email,
+                "name": clean_email.split("@")[0],
+                "code": clean_code,
+            })
+        return True
+    except Exception as e:
+        logger.warning(f"Could not record beta terms acceptance for {clean_email}: {e}")
+        return False
 
 
 def save_user_profile(
@@ -2252,7 +2280,7 @@ def insert_contract(
         "is_valid_contract_or_renewal": data.get("is_valid_contract_or_renewal", True),
         "sender_email": sender_email[:255] if sender_email else None,
         "email_subject": email_subject[:500] if email_subject else None,
-        "raw_content": raw_content,
+        "raw_content": raw_content if os.environ.get("STORE_RAW_EMAIL_CONTENT", "false").strip().lower() in ("1", "true", "yes") else None,
     }
 
     # -------------------------------------------------------------------------
@@ -5409,6 +5437,12 @@ def ensure_billing_and_admin_tables() -> None:
             for col_name, col_def in wve_extra_cols.items():
                 if col_name not in wve_cols:
                     conn.execute(text(f"ALTER TABLE webapp_visit_events ADD COLUMN {col_name} {col_def};"))
+
+            up_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM user_profiles")).fetchall()]
+            if "beta_terms_accepted_at" not in up_cols:
+                conn.execute(text("ALTER TABLE user_profiles ADD COLUMN beta_terms_accepted_at TIMESTAMP NULL;"))
+            if "beta_invite_code" not in up_cols:
+                conn.execute(text("ALTER TABLE user_profiles ADD COLUMN beta_invite_code VARCHAR(64) NULL;"))
 
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
