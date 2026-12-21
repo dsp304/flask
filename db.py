@@ -5444,6 +5444,17 @@ def ensure_billing_and_admin_tables() -> None:
             if "beta_invite_code" not in up_cols:
                 conn.execute(text("ALTER TABLE user_profiles ADD COLUMN beta_invite_code VARCHAR(64) NULL;"))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS admin_login_attempts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    ip_address VARCHAR(64) NOT NULL,
+                    email VARCHAR(255) NOT NULL,
+                    attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_ala_ip_time (ip_address, attempted_at),
+                    INDEX idx_ala_email_time (email, attempted_at)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -8441,3 +8452,84 @@ def get_visitor_analytics_snapshot() -> Dict[str, Any]:
             "recent_visits": recent_visits,
         },
     }
+
+
+def is_admin_login_locked(
+    ip_address: str,
+    email: str,
+    max_attempts: int = 5,
+    window_minutes: int = 15,
+    lockout_minutes: int = 30,
+) -> Tuple[bool, int]:
+    """
+    Check if admin login is locked out due to repeated failed attempts (per-IP or global account).
+    Returns (is_locked, retry_after_seconds).
+    """
+    ensure_billing_and_admin_tables()
+    clean_ip = (ip_address or "unknown").strip()[:64]
+    clean_email = (email or "").strip().lower()[:255]
+    account_cap = max(max_attempts * 2, 10)
+    try:
+        with engine.connect() as conn:
+            ip_row = conn.execute(text("""
+                SELECT COUNT(*) AS cnt, MAX(attempted_at) AS last_at
+                FROM admin_login_attempts
+                WHERE ip_address = :ip
+                  AND attempted_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :lock_min MINUTE)
+            """), {"ip": clean_ip, "lock_min": lockout_minutes}).mappings().first()
+
+            if ip_row and int(ip_row["cnt"] or 0) >= max_attempts and ip_row["last_at"]:
+                elapsed = (datetime.now() - ip_row["last_at"]).total_seconds()
+                rem = max(60, int(lockout_minutes * 60 - max(0, elapsed)))
+                if elapsed < lockout_minutes * 60:
+                    return True, rem
+
+            if clean_email:
+                em_row = conn.execute(text("""
+                    SELECT COUNT(*) AS cnt, MAX(attempted_at) AS last_at
+                    FROM admin_login_attempts
+                    WHERE email = :email
+                      AND attempted_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :win_min MINUTE)
+                """), {"email": clean_email, "win_min": window_minutes}).mappings().first()
+                if em_row and int(em_row["cnt"] or 0) >= account_cap and em_row["last_at"]:
+                    elapsed = (datetime.now() - em_row["last_at"]).total_seconds()
+                    rem = max(60, int(lockout_minutes * 60 - max(0, elapsed)))
+                    if elapsed < lockout_minutes * 60:
+                        return True, rem
+    except Exception as e:
+        logger.warning(f"Admin login lock check notice: {e}")
+    return False, 0
+
+
+def record_admin_login_failure(ip_address: str, email: str) -> None:
+    """Persist a failed /auth/admin-login attempt and prune stale rows older than 24h."""
+    ensure_billing_and_admin_tables()
+    clean_ip = (ip_address or "unknown").strip()[:64]
+    clean_email = (email or "").strip().lower()[:255]
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO admin_login_attempts (ip_address, email)
+                VALUES (:ip, :email)
+            """), {"ip": clean_ip, "email": clean_email})
+            conn.execute(text("""
+                DELETE FROM admin_login_attempts
+                WHERE attempted_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)
+            """))
+    except Exception as e:
+        logger.warning(f"Could not record admin login failure: {e}")
+
+
+def clear_admin_login_failures(ip_address: str, email: str) -> None:
+    """Clear failed login attempts for this IP & email after a successful admin login."""
+    ensure_billing_and_admin_tables()
+    clean_ip = (ip_address or "unknown").strip()[:64]
+    clean_email = (email or "").strip().lower()[:255]
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                DELETE FROM admin_login_attempts
+                WHERE ip_address = :ip OR email = :email
+            """), {"ip": clean_ip, "email": clean_email})
+    except Exception as e:
+        logger.warning(f"Could not clear admin login failures: {e}")

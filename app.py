@@ -64,6 +64,9 @@ from db import (
     get_user_profile,
     save_user_profile,
     record_beta_terms_acceptance,
+    is_admin_login_locked,
+    record_admin_login_failure,
+    clear_admin_login_failures,
     update_workspace,
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
@@ -1079,22 +1082,68 @@ def auth_login():
         vertical_id=vertical_id,
         vertical=VERTICAL_CONFIGS[vertical_id],
         beta_invite_required=_is_beta_invite_required(),
+        admin_totp_enabled=bool((os.environ.get("ADMIN_TOTP_SECRET") or "").strip()),
     )
+
+
+def _get_client_ip() -> str:
+    cf_ip = (request.headers.get("CF-Connecting-IP") or "").strip()
+    if cf_ip:
+        return cf_ip[:64]
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    return (request.remote_addr or "unknown").strip()[:64]
+
+
+def _verify_totp_code(secret_b32: str, submitted_code: str, window: int = 1) -> bool:
+    """Verify a 6-digit RFC 6238 TOTP code using pure Python stdlib (no extra dependencies)."""
+    import base64
+    import hashlib
+    import struct
+    import time
+
+    clean_secret = (secret_b32 or "").strip().replace(" ", "").upper()
+    clean_code = (submitted_code or "").strip().replace(" ", "")
+    if not clean_secret or len(clean_code) != 6 or not clean_code.isdigit():
+        return False
+    pad_len = (-len(clean_secret)) % 8
+    try:
+        key = base64.b32decode(clean_secret + ("=" * pad_len), casefold=True)
+    except Exception:
+        return False
+
+    now_counter = int(time.time() // 30)
+    for offset in range(-window, window + 1):
+        ctr = now_counter + offset
+        msg = struct.pack(">Q", ctr)
+        digest = hmac.new(key, msg, hashlib.sha1).digest()
+        pos = digest[-1] & 0x0F
+        truncated = struct.unpack(">I", digest[pos:pos + 4])[0] & 0x7FFFFFFF
+        expected = f"{truncated % 1000000:06d}"
+        if hmac.compare_digest(clean_code.encode("utf-8"), expected.encode("utf-8")):
+            return True
+    return False
 
 
 def _verify_superuser_admin_credentials(email: str, password: str) -> bool:
     """
-    Authenticate `admin@termpatrol.com` via either:
-    1) Explicit `ADMIN_SUPERUSER_PASSWORD` environment secret (constant-time digest comparison), OR
-    2) Live SSL/TLS mailbox login for `admin@termpatrol.com` against IONOS IMAP/SMTP.
+    Authenticate `admin@termpatrol.com`:
+    1) When `ADMIN_SUPERUSER_PASSWORD` is configured, verify strictly against it (constant-time)
+       and disable IONOS IMAP/SMTP fallback unless `ADMIN_ALLOW_IMAP_FALLBACK=true`.
+    2) If `ADMIN_SUPERUSER_PASSWORD` is not yet configured, allow IMAP/SMTP fallback so admin isn't locked out.
     """
     clean_email = (email or "").strip().lower()
     if not is_superuser_email(clean_email) or not password:
         return False
 
     configured_secret = os.environ.get("ADMIN_SUPERUSER_PASSWORD") or ""
-    if configured_secret and hmac.compare_digest(password.encode("utf-8"), configured_secret.encode("utf-8")):
-        return True
+    if configured_secret:
+        if hmac.compare_digest(password.encode("utf-8"), configured_secret.encode("utf-8")):
+            return True
+        allow_fallback = (os.environ.get("ADMIN_ALLOW_IMAP_FALLBACK") or "false").strip().lower() in ("1", "true", "yes")
+        if not allow_fallback:
+            return False
 
     imap_host = (os.environ.get("ADMIN_IMAP_HOST") or "imap.ionos.com").strip()
     try:
@@ -1120,18 +1169,45 @@ def _verify_superuser_admin_credentials(email: str, password: str) -> bool:
 @app.route("/auth/admin-login", methods=["POST"])
 def auth_admin_login():
     """
-    Direct sign-in endpoint exclusively for platform superuser `admin@termpatrol.com`.
+    Direct sign-in endpoint exclusively for platform superuser `admin@termpatrol.com`,
+    protected by per-IP & account rate limiting (5 fails -> 30-min lockout) and optional TOTP 2FA.
     """
+    import time
+
+    client_ip = _get_client_ip()
     email = (request.form.get("email") or "").strip().lower()
     password = request.form.get("password") or ""
+    totp_code = request.form.get("totp_code") or ""
+
+    locked, retry_secs = is_admin_login_locked(client_ip, email or SUPERUSER_ADMIN_EMAIL)
+    if locked:
+        mins = max(1, (retry_secs + 59) // 60)
+        logger.warning(f"Blocked locked-out admin login attempt from {client_ip}")
+        flash(f"Too many failed attempts. Administrator sign-in is temporarily locked for about {mins} minute(s).", "error")
+        resp = redirect(url_for("auth_login"))
+        resp.status_code = 429
+        return resp
 
     if not is_superuser_email(email):
-        flash("Administrator Support Sign-In is restricted exclusively to admin@termpatrol.com.", "error")
+        record_admin_login_failure(client_ip, email or "invalid")
+        time.sleep(0.75)
+        flash("Invalid administrator credentials.", "error")
         return redirect(url_for("auth_login"))
 
     if not _verify_superuser_admin_credentials(email, password):
-        flash("Invalid password for admin@termpatrol.com. Please use your admin@termpatrol.com mailbox password (or sign in via Google/Microsoft OAuth).", "error")
+        record_admin_login_failure(client_ip, email)
+        time.sleep(0.75)
+        flash("Invalid administrator credentials.", "error")
         return redirect(url_for("auth_login"))
+
+    totp_secret = (os.environ.get("ADMIN_TOTP_SECRET") or "").strip()
+    if totp_secret and not _verify_totp_code(totp_secret, totp_code):
+        record_admin_login_failure(client_ip, email)
+        time.sleep(0.75)
+        flash("Invalid or missing 6-digit authenticator code.", "error")
+        return redirect(url_for("auth_login"))
+
+    clear_admin_login_failures(client_ip, email)
 
     session.clear()
     session["user_email"] = SUPERUSER_ADMIN_EMAIL
