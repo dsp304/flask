@@ -3,38 +3,38 @@
 {% block title %}Privacy Policy · TermPatrol{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto py-4 sm:py-8 space-y-8">
+<div class="max-w-4xl mx-auto py-4 sm:py-8 space-y-6 font-sans text-left">
 
   <!-- Header Card -->
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-3">
-    <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-3 text-left">
+    <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold tracking-wide bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
       Legal &amp; Data Protection
     </div>
-    <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
       Privacy Policy
     </h1>
-    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-      Effective Date: January 1, 2026 &middot; Last Updated: December 12, 2026
+    <p class="text-xs text-slate-500 dark:text-slate-400">
+      Effective Date: January 1, 2026 &middot; Last Updated: December 21, 2026
     </p>
-    <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed pt-2">
+    <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed pt-1">
       TermPatrol ("we," "our," or "us") is committed to protecting your privacy and safeguarding your organization's contract data. This Privacy Policy explains what information we collect when you use <strong>termpatrol.com</strong>, how we process and protect it, and the controls available to you.
     </p>
   </div>
 
   <!-- Policy Sections -->
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-sm space-y-7 text-sm text-slate-700 dark:text-slate-300 leading-relaxed text-left">
 
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">1. Information We Collect</h3>
+    <section class="space-y-2">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">1. Information We Collect</h2>
       <ul class="list-disc pl-5 space-y-1.5">
         <li><strong>Account &amp; Workspace Profile Information:</strong> When you sign in via Google Workspace or Microsoft 365 OAuth, we receive your name, email address, and basic profile identifier to authenticate your session and provision your workspace.</li>
-        <li><strong>Contract Emails &amp; Attachments:</strong> When you run an explicit 24-month contract scan or configure a contract-keyword forwarding filter to your unique workspace address (<code>contracts+&lt;workspace_id&gt;@termpatrol.com</code>), TermPatrol processes vendor contract emails and attached agreement documents (such as PDFs and Word documents) strictly to extract vendor names, renewal dates, notice windows, spend estimates, and cancellation instructions.</li>
+        <li><strong>Contract Emails &amp; Attachments:</strong> When you run an explicit 24-month contract scan or configure a contract-keyword forwarding filter to your unique workspace address (contracts+&lt;workspace_id&gt;@termpatrol.com), TermPatrol processes vendor contract emails and attached agreement documents (such as PDFs and Word documents) in memory strictly to extract vendor names, renewal dates, notice windows, spend estimates, and cancellation instructions. Raw email bodies and PDF contents are not retained in our database.</li>
         <li><strong>Calendar Reminder Metadata:</strong> With your authorization, TermPatrol creates renewal and cancellation deadline reminders on your connected Google or Microsoft calendar so your team never misses a notice cutoff.</li>
       </ul>
     </section>
 
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">2. How We Use Google &amp; Microsoft User Data</h3>
+    <section class="space-y-2">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">2. How We Use Google &amp; Microsoft User Data</h2>
       <p>
         TermPatrol's use and transfer of information received from Google APIs adheres to the <strong>Google API Services User Data Policy</strong>, including the Limited Use requirements, as well as Microsoft Graph data protection standards:
       </p>
@@ -45,29 +45,29 @@
       </ul>
     </section>
 
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">3. Security &amp; Encryption</h3>
+    <section class="space-y-2">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">3. Security &amp; Encryption</h2>
       <p>
-        All OAuth access and refresh tokens are encrypted at rest using symmetric <strong>Fernet (AES-128-CBC + HMAC-SHA256)</strong> encryption before storage. All network traffic between your browser, mail providers, and TermPatrol is encrypted in transit over HTTPS/TLS 1.2+. Workspace access controls ensure that only authorized workspace members can view or manage contracts within a workspace.
+        All OAuth access and refresh tokens are encrypted at rest using symmetric <strong>Fernet (AES-128-CBC + HMAC-SHA256)</strong> encryption before storage. All network traffic between your browser, mail providers, and TermPatrol is encrypted in transit over HTTPS/TLS 1.2+. Strict workspace isolation ensures that only authorized workspace members can view or manage contracts within a workspace.
       </p>
     </section>
 
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">4. Data Retention &amp; Deletion Rights</h3>
+    <section class="space-y-2">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">4. Data Retention &amp; Deletion Rights</h2>
       <p>
-        Extracted contract records and lifecycle history remain available in your workspace for as long as your account is active so you can track multi-year renewals and cancellations. You may revoke Google or Microsoft OAuth permissions at any time from your provider's security settings or request complete deletion of your workspace and stored records by contacting us at <a href="mailto:support@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">support@termpatrol.com</a>.
+        Extracted contract metadata and lifecycle history remain available in your workspace for as long as your account is active so you can track multi-year renewals and cancellations. You may revoke Google or Microsoft OAuth permissions at any time from your provider's security settings or request complete deletion of your workspace and stored records by contacting us at <a href="mailto:support@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">support@termpatrol.com</a>.
       </p>
     </section>
 
-    <section class="space-y-2.5">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">5. Cookies &amp; Session Management</h3>
+    <section class="space-y-2">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">5. Cookies &amp; Session Management</h2>
       <p>
         TermPatrol uses strictly necessary first-party cookies to maintain your authenticated session and detect your local timezone for accurate deadline calculations. We do not use invasive third-party advertising trackers.
       </p>
     </section>
 
-    <section class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">6. Contact Our Privacy Team</h3>
+    <section class="space-y-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">6. Contact Our Privacy Team</h2>
       <p>
         If you have questions about this Privacy Policy or wish to exercise your data access, export, or deletion rights, please email <a href="mailto:support@termpatrol.com" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">support@termpatrol.com</a> or reach out through our <a href="/contact" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Contact Us</a> page.
       </p>
