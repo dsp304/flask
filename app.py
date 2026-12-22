@@ -4152,9 +4152,9 @@ def admin_send_lead_outreach_action():
 @app.route("/admin/reddit/scan", methods=["POST"])
 def admin_reddit_scan():
     """On-demand scan of B2B subreddits with Gemini scoring, MySQL deduplication, and draft replies."""
-    if not _require_superuser():
-        flash("Superuser administrator privileges required.", "error")
-        return redirect(url_for("auth_login"))
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
     try:
         res = scan_reddit_communities()
         flash(
@@ -4171,9 +4171,9 @@ def admin_reddit_scan():
 @app.route("/admin/reddit/send-digest", methods=["POST"])
 def admin_reddit_send_digest():
     """Send the Human-in-the-Loop (HITL) Reddit email digest immediately to admin."""
-    if not _require_superuser():
-        flash("Superuser administrator privileges required.", "error")
-        return redirect(url_for("auth_login"))
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
     res = send_daily_reddit_digest()
     if res.get("sent"):
         flash(f"Sent Reddit HITL digest with {res.get('count', 0)} lead(s) to {res.get('to')}.", "success")
@@ -4187,9 +4187,9 @@ def admin_reddit_send_digest():
 @app.route("/admin/reddit/<int:lead_id>/update", methods=["POST"])
 def admin_reddit_update(lead_id: int):
     """Update status ('new', 'replied', 'dismissed') and/or edited draft reply for a Reddit lead."""
-    if not _require_superuser():
-        flash("Superuser administrator privileges required.", "error")
-        return redirect(url_for("auth_login"))
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
     new_status = (request.form.get("status") or "").strip().lower()
     new_draft = request.form.get("draft_reply")
     if new_draft is not None:
@@ -4205,9 +4205,9 @@ def admin_reddit_update(lead_id: int):
 @app.route("/admin/reddit/<int:lead_id>/delete", methods=["POST"])
 def admin_reddit_delete(lead_id: int):
     """Delete a Reddit lead from MySQL."""
-    if not _require_superuser():
-        flash("Superuser administrator privileges required.", "error")
-        return redirect(url_for("auth_login"))
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
     delete_reddit_lead(lead_id)
     flash("Removed Reddit lead.", "info")
     return redirect(url_for("admin_universal_view", tab="reddit"))
