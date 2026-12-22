@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+<html lang="en" class="h-full scroll-smooth bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -27,7 +27,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Plus Jakarta Sans', sans-serif; }
     [x-cloak] { display: none !important; }
@@ -112,18 +112,48 @@
           </button>
         </div>
         {% else %}
-        <div class="flex items-center gap-3 sm:gap-6 text-xs sm:text-sm shrink-0">
-          <a href="/#pricing" class="font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-white transition whitespace-nowrap">
-            Pricing
+        <!-- Desktop SaaS Navigation Links -->
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center space-x-7 text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <a href="/#features" class="hover:text-indigo-600 dark:hover:text-white transition">Features</a>
+          <a href="/#industries" class="hover:text-indigo-600 dark:hover:text-white transition">Industries</a>
+          <a href="/#why-termpatrol" class="hover:text-indigo-600 dark:hover:text-white transition">Why TermPatrol</a>
+          <a href="/#pricing" class="hover:text-indigo-600 dark:hover:text-white transition">Pricing</a>
+          <a href="/demo" class="hover:text-indigo-600 dark:hover:text-white transition">Live Demo</a>
+        </nav>
+
+        <div class="flex items-center gap-2.5 sm:gap-4 text-xs sm:text-sm shrink-0">
+          <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="hidden sm:inline-block font-semibold text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-white transition whitespace-nowrap">
+            Sign In
           </a>
-          <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition whitespace-nowrap">
-            <span>Sign in/up</span>
+          <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold shadow-sm shadow-amber-400/20 transition whitespace-nowrap">
+            <span>Start Free</span>
             <span>&rarr;</span>
           </a>
+          <!-- Mobile Menu Toggle (Logged Out) -->
+          <button
+            type="button"
+            onclick="document.getElementById('mobile-public-nav').classList.toggle('hidden')"
+            aria-label="Toggle navigation menu"
+            class="md:hidden inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
         </div>
         {% endif %}
 
       </div>
+
+      {% if not session.get('user_email') %}
+      <div id="mobile-public-nav" class="hidden md:hidden pb-3 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1 text-sm">
+        <a href="/#features" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Features</a>
+        <a href="/#industries" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Industries</a>
+        <a href="/#why-termpatrol" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Why TermPatrol</a>
+        <a href="/#pricing" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Pricing</a>
+        <a href="/demo" class="block px-3 py-2 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800">Live Demo</a>
+        <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Sign In</a>
+      </div>
+      {% endif %}
 
       {% if session.get('user_email') %}
       {% set is_super_nav = (session.get('user_email', '')|lower == 'admin@termpatrol.com') %}
@@ -163,11 +193,14 @@
   {% endwith %}
 
   <!-- Main Body Content -->
+  {% block main_wrapper %}
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
     {% block content %}{% endblock %}
   </main>
+  {% endblock %}
 
   <!-- Footer -->
+  {% block footer %}
   <footer class="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 py-6">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-3">
       <div>
@@ -180,6 +213,7 @@
       </nav>
     </div>
   </footer>
+  {% endblock %}
 
 </body>
 </html>

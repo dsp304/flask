@@ -1,420 +1,832 @@
 {% extends "base.html" %}
 
-{% block title %}TermPatrol · AI Powered Contract Tracker{% endblock %}
+{% block title %}TermPatrol · AI-Powered Vendor Contract & Renewal Tracking for Small Businesses{% endblock %}
 
-{% block content %}
+{% block main_wrapper %}
 {% set vertical_order = ['dental_medical', 'vet_clinics', 'opticians', 'pharmacies', 'rehab_therapy', 'salons_spas', 'property_mgmt', 'real_estate_brokerages', 'home_services', 'logistics_mfg', 'restaurants', 'motels_bnbs', 'gyms_playgrounds', 'kids_daycare', 'learning_centers', 'nonprofits_worship', 'funeral_homes', 'law_offices', 'accounting_cpa', 'msp_it', 'auto_dealerships', 'print_photo'] %}
 {% set preselect_on_load = (request.path != '/') %}
-<div class="space-y-8 sm:space-y-10 py-2 sm:py-4 max-w-5xl mx-auto">
+{% set active_vid = vertical_id if vertical_id in vertical_order else 'dental_medical' %}
+{% set active_v = all_verticals[active_vid] %}
+
+<main class="flex-1 w-full overflow-x-clip">
 
   <!-- ========================================================================= -->
-  <!-- 1. INTERACTIVE VERTICAL LIGHTBOX CAROUSEL (FULL WIDTH + ARROWS ON IMAGE) -->
+  <!-- 1. HERO SECTION (DEEP NAVY CURVED SAAS HERO — 2-COLUMN SPLIT)             -->
   <!-- ========================================================================= -->
-  <div class="space-y-4">
-    <div
-      id="vertical-lightbox-frame"
-      tabindex="0"
-      role="region"
-      aria-label="Industry Vertical Lightbox"
-      class="relative w-full overflow-hidden rounded-3xl border-2 border-slate-200/90 dark:border-slate-800 bg-slate-900 shadow-2xl select-none cursor-pointer group focus:outline-none focus:ring-2 focus:ring-indigo-500">
+  <section class="relative bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white pt-14 sm:pt-20 pb-28 sm:pb-36 overflow-hidden">
+    <!-- Subtle decorative background glow & throughline curve -->
+    <div class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div class="absolute -top-24 -right-24 w-[520px] h-[520px] rounded-full bg-indigo-500/20 blur-3xl"></div>
+      <div class="absolute bottom-0 left-1/4 w-[420px] h-[420px] rounded-full bg-cyan-400/10 blur-3xl"></div>
+      <svg class="absolute right-0 top-0 h-full w-1/2 opacity-20 hidden lg:block" viewBox="0 0 600 600" fill="none" preserveAspectRatio="none">
+        <path d="M520 -40 C380 120, 560 280, 320 440 C180 530, 260 620, 120 660" stroke="url(#hero-line)" stroke-width="2.5" stroke-dasharray="6 8"/>
+        <circle cx="448" cy="145" r="7" fill="#fbbf24"/>
+        <circle cx="430" cy="340" r="6" fill="#34d399"/>
+        <circle cx="240" cy="490" r="7" fill="#38bdf8"/>
+        <defs>
+          <linearGradient id="hero-line" x1="520" y1="0" x2="120" y2="660" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#fbbf24"/>
+            <stop offset="0.5" stop-color="#818cf8"/>
+            <stop offset="1" stop-color="#34d399"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
 
-      <!-- Left Arrow Button Overlaid Directly on Left Edge of Image -->
-      <button
-        type="button"
-        id="vertical-prev-btn"
-        onclick="event.stopPropagation(); stepVerticalSlide(-1);"
-        aria-label="Previous vertical"
-        class="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-950/60 hover:bg-indigo-600 text-white backdrop-blur-md border border-white/25 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white">
-        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
 
-      <!-- Right Arrow Button Overlaid Directly on Right Edge of Image -->
-      <button
-        type="button"
-        id="vertical-next-btn"
-        onclick="event.stopPropagation(); stepVerticalSlide(1);"
-        aria-label="Next vertical"
-        class="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-950/60 hover:bg-indigo-600 text-white backdrop-blur-md border border-white/25 shadow-lg flex items-center justify-center transition transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white">
-        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
-
-      <!-- Horizontal Track -->
-      <div
-        id="vertical-slides-track"
-        class="flex transition-transform duration-500 ease-out will-change-transform">
-        {% for vid in vertical_order %}
-        {% set vcfg = all_verticals[vid] %}
-        <div
-          data-vertical-id="{{ vid }}"
-          onclick="handleSlideClick('{{ vid }}', {{ loop.index0 }})"
-          class="w-full shrink-0 relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
-          <img
-            src="{{ url_for('static', filename='images/verticals/' ~ vid ~ '.jpg') }}"
-            onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/verticals/general_b2b.jpg') }}';"
-            alt="{{ vcfg.display_name }}"
-            draggable="false"
-            class="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]" />
-
-          <!-- Subtle Top Counter Pill -->
-          <div class="absolute top-4 left-4 sm:top-5 sm:left-6 flex items-center space-x-2">
-            <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-950/65 text-white backdrop-blur-md border border-white/15">
-              {{ loop.index }} / {{ vertical_order|length }}
+        <!-- Left Column: Value Proposition & Primary CTAs -->
+        <div class="lg:col-span-6 space-y-6 text-left">
+          <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">
+              AI-Enabled Contract &amp; Renewal Tracking
             </span>
           </div>
 
-          <!-- Selected Indicator Pill (Top Right) -->
-          <div
-            id="slide-selected-badge-{{ vid }}"
-            class="hidden absolute top-4 right-4 sm:top-5 sm:right-6 px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-500/95 text-white backdrop-blur-md shadow-md flex items-center space-x-1.5">
-            <span>&check;</span>
-            <span>Selected</span>
+          <h1 class="text-4xl sm:text-5xl lg:text-[3.35rem] font-extrabold tracking-tight leading-[1.08] text-white">
+            Control your vendor contracts
+            <span class="text-amber-300">without enterprise bloat</span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-indigo-100/90 leading-relaxed max-w-xl">
+            When spreadsheets fail and $500/month enterprise CLMs are overkill, TermPatrol is the answer. Connect Gmail or Microsoft 365 in 2 minutes—our AI finds buried vendor agreements, extracts exact cancellation cutoffs, and alerts you before auto-renewals lock you in.
+          </p>
+
+          <!-- Primary & Secondary Pill CTAs -->
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
+            {% if not session.get('user_email') %}
+            <a
+              id="primary-cta-login-link"
+              href="/auth/login?vertical={{ active_vid }}"
+              class="inline-flex items-center justify-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm sm:text-base bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-400/25 transition transform hover:-translate-y-0.5">
+              <span>Start Free Contract Review</span>
+              <span>&rarr;</span>
+            </a>
+            <a
+              href="/demo"
+              class="inline-flex items-center justify-center space-x-2 px-7 py-3.5 rounded-full font-bold text-sm sm:text-base bg-white/10 hover:bg-white/20 text-white border border-white/25 backdrop-blur-sm transition">
+              <span>Explore Live Demo</span>
+            </a>
+            {% else %}
+            <a
+              href="/dashboard"
+              class="inline-flex items-center justify-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm sm:text-base bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-400/25 transition transform hover:-translate-y-0.5">
+              <span>Go to Dashboard</span>
+              <span>&rarr;</span>
+            </a>
+            {% endif %}
           </div>
 
-          <!-- Rich Gradient Scrim & Caption Footer -->
-          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent pt-16 sm:pt-24 pb-5 sm:pb-7 px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-            <div class="space-y-1 text-left">
-              <h2 class="text-xl sm:text-3xl font-extrabold text-white tracking-tight drop-shadow-sm">
-                {{ vcfg.display_name }}
-              </h2>
-              <p class="text-xs sm:text-sm text-slate-200/95 font-medium">
-                {{ vcfg.stat_label }}: <span class="text-emerald-400 font-extrabold">{{ vcfg.stat_metric }}</span>
-              </p>
+          <!-- Micro Trust Line -->
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-indigo-200/85 font-medium">
+            <span class="inline-flex items-center space-x-1.5">
+              <span class="text-emerald-400 font-bold">&check;</span>
+              <span>Free forever up to 5 contracts</span>
+            </span>
+            <span class="inline-flex items-center space-x-1.5">
+              <span class="text-emerald-400 font-bold">&check;</span>
+              <span>Read-only inbox access</span>
+            </span>
+            <span class="inline-flex items-center space-x-1.5">
+              <span class="text-emerald-400 font-bold">&check;</span>
+              <span>Zero raw emails stored</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Right Column: Live-Style Renewal Radar Product Visual -->
+        <div class="lg:col-span-6">
+          <div class="relative">
+            <!-- Main Product Window Card -->
+            <div class="rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white border border-white/20 shadow-2xl overflow-hidden backdrop-blur-md">
+              <!-- Window Header Bar -->
+              <div class="px-5 py-3.5 bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                  <span class="ml-2 text-xs font-bold text-slate-600 dark:text-slate-300">TermPatrol · Renewal Radar</span>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                  ● Inbox Synced
+                </span>
+              </div>
+
+              <!-- Summary KPI Row -->
+              <div class="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+                <div class="p-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Monitored</div>
+                  <div class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5">18</div>
+                </div>
+                <div class="p-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Cutoff Soon</div>
+                  <div class="text-xl sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">2</div>
+                </div>
+                <div class="p-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Protected Spend</div>
+                  <div class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">$64.8k</div>
+                </div>
+              </div>
+
+              <!-- Contract Rows -->
+              <div class="p-4 sm:p-5 space-y-3">
+                <!-- Row 1: Urgent -->
+                <div class="p-3.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center space-x-2">
+                      <span class="font-bold text-sm text-slate-900 dark:text-white truncate">Stericycle Medical Waste</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-rose-600 text-white shrink-0">60-Day Cutoff</span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                      Notice deadline in <strong>11 days</strong> &middot; Certified mail required &middot; $540/mo
+                    </p>
+                  </div>
+                  <span class="shrink-0 text-xs font-bold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800">
+                    Alert Sent
+                  </span>
+                </div>
+
+                <!-- Row 2: Upcoming -->
+                <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/60 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center space-x-2">
+                      <span class="font-bold text-sm text-slate-900 dark:text-white truncate">Cintas Linen &amp; Uniforms</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500 text-slate-950 shrink-0">Auto-Renew</span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                      90-day evergreen clause &middot; Cutoff in <strong>38 days</strong> &middot; $410/mo
+                    </p>
+                  </div>
+                  <span class="shrink-0 text-xs font-bold text-amber-700 dark:text-amber-300 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800">
+                    Scheduled
+                  </span>
+                </div>
+
+                <!-- Row 3: Safe -->
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center space-x-2">
+                      <span class="font-bold text-sm text-slate-900 dark:text-white truncate">Otis Elevator Maintenance</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">Tracked</span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                      30-day written notice &middot; Safe for <strong>142 days</strong> &middot; $890/mo
+                    </p>
+                  </div>
+                  <span class="shrink-0 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    &check; Monitored
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div class="shrink-0">
-              <span
-                id="slide-action-pill-{{ vid }}"
-                class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition">
-                <span>See How You Save Money</span>
-                <span>&rarr;</span>
-              </span>
+            <!-- Floating Accent Pill (Bottom Left) -->
+            <div class="hidden sm:flex items-center space-x-2.5 absolute -bottom-4 -left-4 px-4 py-2.5 rounded-2xl bg-slate-950 text-white border border-indigo-400/30 shadow-xl">
+              <span class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-sm font-bold">⚡</span>
+              <div class="leading-tight">
+                <div class="text-xs font-extrabold">24-Month Inbox Scan</div>
+                <div class="text-[11px] text-indigo-200">Extracts PDFs &amp; notice dates automatically</div>
+              </div>
             </div>
           </div>
         </div>
-        {% endfor %}
+
       </div>
     </div>
 
-    <!-- Pagination Dots + Subtle Hint -->
-    <div class="flex flex-col items-center space-y-2">
-      <div class="flex items-center justify-center space-x-2" role="tablist" aria-label="Vertical slides">
-        {% for vid in vertical_order %}
-        {% set vcfg = all_verticals[vid] %}
-        <button
-          type="button"
-          id="vertical-dot-{{ loop.index0 }}"
-          onclick="goToVerticalSlide({{ loop.index0 }}, true)"
-          title="{{ vcfg.display_name }}"
-          aria-label="{{ vcfg.display_name }}"
-          class="h-2.5 rounded-full transition-all duration-300 bg-slate-300 dark:bg-slate-700 hover:bg-indigo-400 w-2.5">
-        </button>
-        {% endfor %}
-      </div>
-      <p id="lightbox-helper-hint" class="text-xs text-slate-500 dark:text-slate-400 text-center">
-        Swipe or use the arrows to browse verticals &middot; Click an image to see how TermPatrol helps you save money
-      </p>
-    </div>
-  </div>
+    <!-- Subtle Curved Bottom Edge -->
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 sm:h-14 bg-white dark:bg-slate-950" style="clip-path: ellipse(75% 100% at 50% 100%);"></div>
+  </section>
 
   <!-- ========================================================================= -->
-  <!-- 3. HOW TERMPATROL HELPS THIS VERTICAL (REVEALED ON SELECTING A VERTICAL) -->
+  <!-- 2. FLOATING TRUST & PROOF BANNER (OVERLAPPING HERO BOTTOM EDGE)           -->
   <!-- ========================================================================= -->
-  <div
-    id="vertical-savings-panel"
-    class="{% if not preselect_on_load %}hidden {% endif %}bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900/80 rounded-3xl p-6 sm:p-10 shadow-lg space-y-6 transition-all duration-300">
-
-    <!-- Tailored Headline & Subheadline -->
-    <div class="space-y-3 text-center sm:text-left">
-      <div class="flex items-center justify-between gap-2">
-        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900">
-          <span id="savings-badge-title">How TermPatrol Protects {{ vertical.display_name }}</span>
-        </div>
-        <button
-          type="button"
-          onclick="closeVerticalSavingsPanel()"
-          title="Collapse details"
-          class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-          &times;
-        </button>
-      </div>
-      <h2 id="savings-headline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
-        {{ vertical.headline }}
-      </h2>
-      <p id="savings-subheadline" class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-        {{ vertical.subheadline }}
-      </p>
-    </div>
-
-    <!-- ROI & Notice Banner -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-      <!-- Metric -->
-      <div class="space-y-0.5">
-        <div id="savings-stat-label" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          {{ vertical.stat_label }}
-        </div>
-        <div id="savings-stat-metric" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-          {{ vertical.stat_metric }}
-        </div>
-      </div>
-
-      <!-- ROI Hook -->
-      <div class="md:col-span-2 space-y-2 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-700 pt-3 md:pt-0 md:pl-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Why Proactive Monitoring Matters:
-        </div>
-        <p id="savings-roi-hook" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed">
-          {{ vertical.roi_hook }}
-        </p>
-        <div class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center space-x-1.5 pt-1">
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span>Alerts sent <strong id="savings-lead-days">{{ vertical.default_alert_lead_days }} days</strong> before notice cutoff</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Supported Vendor Categories -->
-    <div class="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Contract &amp; Vendor Categories Monitored Automatically:
-      </div>
-      <div id="savings-categories-list" class="flex flex-wrap gap-1.5">
-        {% for cat in vertical.categories %}
-        <span class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-700">
-          {{ cat }}
-        </span>
-        {% endfor %}
-      </div>
-    </div>
-
-  </div>
-
-  <!-- ========================================================================= -->
-  <!-- 4. PRIMARY CALLS TO ACTION -->
-  <!-- ========================================================================= -->
-  <div class="text-center space-y-4 pt-1">
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-      
-      {% if not session.get('user_email') %}
-      <!-- Start Free Contract Review -> OAuth Entry Endpoint -->
-      <a 
-        id="primary-cta-login-link"
-        href="/auth/login?vertical={{ vertical_id }}" 
-        class="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/25 transition transform hover:-translate-y-0.5 flex items-center justify-center space-x-2">
-        <span>Start Free Contract Review</span>
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-        </svg>
-      </a>
-
-      <!-- View Demo Dashboard -> Read-Only Demo -->
-      <a 
-        href="/demo" 
-        class="w-full sm:w-auto px-7 py-4 rounded-xl font-semibold text-base text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center space-x-2 shadow-sm">
-        <svg class="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-        </svg>
-        <span>View Demo Dashboard</span>
-      </a>
-      {% else %}
-      <!-- Go to Dashboard -> Direct link for authenticated users -->
-      <a 
-        href="/dashboard" 
-        class="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/25 transition transform hover:-translate-y-0.5 flex items-center justify-center space-x-2">
-        <span>Go to Dashboard</span>
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-        </svg>
-      </a>
-      {% endif %}
-
-    </div>
-  </div>
-
-  <!-- ========================================================================= -->
-  <!-- 5. TRANSPARENT TWO-TIER PRICING SECTION -->
-  <!-- ========================================================================= -->
-  <section id="pricing" class="pt-16 pb-8 border-t border-slate-200 dark:border-slate-800 space-y-10">
-    <div class="text-center space-y-3 max-w-2xl mx-auto">
-      <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-        <span>Transparent Pricing</span>
-      </div>
-      <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-        Two Simple Tiers. Start Free Today.
-      </h2>
-      <p class="text-sm text-slate-600 dark:text-slate-400">
-        Monitor your first 5 vendor contracts 100% free forever. Upgrade only when your portfolio expands.
-      </p>
-    </div>
-
-    <!-- Pricing Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto items-stretch">
-      
-      <!-- Tier 1: Free Starter Plan -->
-      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 flex flex-col justify-between shadow-sm hover:shadow-md transition space-y-6">
-        <div class="space-y-4">
-          <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Starter Tier</div>
-            <h3 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">Free Forever</h3>
-            <p class="text-xs text-slate-500 mt-1">
-              Ideal for single locations, evaluating your first vendor agreements, and small practices.
-            </p>
+  <section class="relative z-10 -mt-16 sm:-mt-20 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-6xl mx-auto rounded-3xl bg-gradient-to-r from-[#4f46e5] via-[#5b4ce8] to-[#6d46e8] text-white p-6 sm:p-8 shadow-2xl shadow-indigo-900/20 border border-white/15">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-4 lg:border-r lg:border-white/20 lg:pr-6 space-y-1 text-center lg:text-left">
+          <div class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+            <span>Built for Main-Street &amp; B2B SMBs</span>
           </div>
-
-          <div class="flex items-baseline space-x-1.5 pt-2">
-            <span class="text-4xl font-extrabold text-slate-900 dark:text-white">$0</span>
-            <span class="text-xs font-semibold text-slate-500">/ forever</span>
-          </div>
-          <div class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-            &check; No credit card required &middot; Instant access
-          </div>
-
-          <!-- Feature List -->
-          <ul class="space-y-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300">
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span><strong>1 Active Workspace</strong></span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span><strong>1 Connected Mailbox</strong> (Google or Microsoft)</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Full 24-Month Mailbox Scan</strong></span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Up to 5 Active Contracts Monitored</strong></span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span>Standard 30-Day Cancellation Notice Alerts</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span>PDF Contract Attachment Viewer</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-emerald-500 font-bold text-sm leading-none">&check;</span>
-              <span>Step-by-Step Cancellation Procedures</span>
-            </li>
-          </ul>
+          <h2 class="text-lg sm:text-xl font-extrabold leading-snug">
+            Easy AI contract tracking for teams without a legal department
+          </h2>
         </div>
 
-        <div class="pt-6">
-          <a 
-            id="free-tier-login-link"
-            href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" 
-            class="w-full py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm text-center block text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-750 transition shadow-sm">
-            Start Free Contract Review &rarr;
-          </a>
-        </div>
-      </div>
-
-      <!-- Tier 2: Pro Tier Plan -->
-      <div class="relative bg-white dark:bg-slate-900 rounded-3xl border-2 border-indigo-600 dark:border-indigo-500 p-6 sm:p-8 flex flex-col justify-between shadow-xl space-y-6">
-        <!-- Floating Pill Badge -->
-        <div class="absolute -top-3.5 right-6 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md">
-          Most Popular &middot; High ROI
-        </div>
-
-        <div class="space-y-4">
-          <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Portfolio &amp; Team Tier</div>
-            <h3 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">Pro Plan</h3>
-            <p class="text-xs text-slate-500 mt-1">
-              For commercial property managers, clinics, MSPs, and growing organizations.
-            </p>
+        <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div class="bg-white/10 rounded-2xl p-3.5 backdrop-blur-sm border border-white/10 text-center">
+            <div class="text-xl sm:text-2xl font-extrabold text-amber-300">2 Min</div>
+            <div class="text-[11px] sm:text-xs text-indigo-100 font-medium mt-0.5">OAuth Inbox Setup</div>
           </div>
-
-          <div class="flex items-baseline space-x-1.5 pt-2">
-            <span class="text-4xl font-extrabold text-slate-900 dark:text-white">$49</span>
-            <span class="text-xs font-semibold text-slate-500">/ month</span>
+          <div class="bg-white/10 rounded-2xl p-3.5 backdrop-blur-sm border border-white/10 text-center">
+            <div class="text-xl sm:text-2xl font-extrabold text-white">24 Mo</div>
+            <div class="text-[11px] sm:text-xs text-indigo-100 font-medium mt-0.5">Historical Email Scan</div>
           </div>
-          <div class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-            &check; Billed monthly &middot; Cancel anytime with 1 click
+          <div class="bg-white/10 rounded-2xl p-3.5 backdrop-blur-sm border border-white/10 text-center">
+            <div class="text-xl sm:text-2xl font-extrabold text-emerald-300">30/60/90d</div>
+            <div class="text-[11px] sm:text-xs text-indigo-100 font-medium mt-0.5">Early Warning Alerts</div>
           </div>
-
-          <!-- Feature List -->
-          <ul class="space-y-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300">
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Unlimited Workspaces</strong> (Multi-property &amp; multi-location)</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Unlimited Authorized Team Emails</strong> under workspace</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Unlimited Monitored Contracts</strong> (Zero caps)</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Custom 45, 60, &amp; 90-Day Early Warning Deadlines</strong></span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Certified Mail Cancellation Instructions</strong> &amp; Mail Address Verification</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span><strong>Certificate of Insurance (COI) Tracking</strong> &amp; Policy Expirations</span>
-            </li>
-            <li class="flex items-start space-x-2.5">
-              <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm leading-none">&check;</span>
-              <span>Priority Gemini 3.5 Flash-Lite AI Extraction SLA</span>
-            </li>
-          </ul>
+          <div class="bg-white/10 rounded-2xl p-3.5 backdrop-blur-sm border border-white/10 text-center">
+            <div class="text-xl sm:text-2xl font-extrabold text-cyan-200">0 Stored</div>
+            <div class="text-[11px] sm:text-xs text-indigo-100 font-medium mt-0.5">Raw Emails Kept at Rest</div>
+          </div>
         </div>
-
-        <div class="pt-6">
-          <a 
-            id="pro-tier-login-link"
-            href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}&plan=pro{% else %}?plan=pro{% endif %}" 
-            class="w-full py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm text-center block text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-lg shadow-indigo-500/25">
-            Get Started with Pro &rarr;
-          </a>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- Trust Strip -->
-    <div class="pt-6 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-slate-500">
-      <div class="flex items-center space-x-2">
-        <svg class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-        </svg>
-        <span>Read-Only Mailbox Access &middot; Zero Emails Stored</span>
-      </div>
-      <div class="flex items-center space-x-2">
-        <svg class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <span>Set Up in Under 2 Minutes</span>
-      </div>
-      <div class="flex items-center space-x-2">
-        <svg class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-        </svg>
-        <span>Cancel or Switch Tiers Anytime in 1 Click</span>
       </div>
     </div>
   </section>
 
-</div>
+  <!-- ========================================================================= -->
+  <!-- 3. FEATURE PILLARS GRID ("YOUR SHORTCUT TO CONTRACT SANITY")              -->
+  <!-- ========================================================================= -->
+  <section id="features" class="bg-white dark:bg-slate-950 pt-20 pb-20 sm:pt-24 sm:pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+
+      <!-- Centered Section Header -->
+      <div class="text-center max-w-2xl mx-auto space-y-3">
+        <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
+          Core Capabilities
+        </div>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          Your shortcut to vendor contract sanity
+        </h2>
+        <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+          Everything you need to catch evergreen auto-renewals, verify cancellation windows, and stay in control of vendor spend—without manual data entry.
+        </p>
+      </div>
+
+      <!-- 2-Column SaaS Feature Grid (with Selective Elevated Cards like ContractSafe) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+
+        <!-- Feature 1 (Flat) -->
+        <div class="p-6 sm:p-7 rounded-3xl flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-[#0e2269] text-amber-300 flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Get started in 2 minutes</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Connect Google Workspace or Microsoft 365 with one click. No migrating folders, no tagging spreadsheets, and zero IT onboarding required.
+            </p>
+          </div>
+        </div>
+
+        <!-- Feature 2 (Elevated Highlight Card) -->
+        <div class="p-6 sm:p-7 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl shadow-slate-200/60 dark:shadow-none flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">AI that reads the fine print</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Our AI scans 24 months of vendor threads and PDF attachments to pull renewal dates, monthly spend, auto-renew terms, and exact notice periods.
+            </p>
+          </div>
+        </div>
+
+        <!-- Feature 3 (Elevated Highlight Card) -->
+        <div class="p-6 sm:p-7 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl shadow-slate-200/60 dark:shadow-none flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Automate renewal notifications</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Receive escalating alerts 30, 45, 60, or 90 days before your cancellation window closes—so you always have leverage to cancel or renegotiate.
+            </p>
+          </div>
+        </div>
+
+        <!-- Feature 4 (Flat) -->
+        <div class="p-6 sm:p-7 rounded-3xl flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-[#0e2269] text-emerald-300 flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Step-by-step cancellation instructions</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Know whether a vendor requires an email, online portal ticket, or certified mail—complete with verified mailing addresses and notice language.
+            </p>
+          </div>
+        </div>
+
+        <!-- Feature 5 (Flat) -->
+        <div class="p-6 sm:p-7 rounded-3xl flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-[#0e2269] text-cyan-300 flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Multi-location &amp; COI tracking</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Organize contracts across multiple clinics, properties, or branches—and track Certificate of Insurance (COI) policy expirations in one dashboard.
+            </p>
+          </div>
+        </div>
+
+        <!-- Feature 6 (Elevated Highlight Card) -->
+        <div class="p-6 sm:p-7 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl shadow-slate-200/60 dark:shadow-none flex items-start space-x-4">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">Privacy-first, read-only security</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Emails and PDFs are processed in memory and never stored at rest. OAuth tokens are encrypted, workspaces are strictly isolated, and access is revocable anytime.
+            </p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Centered CTA -->
+      <div class="text-center pt-2">
+        <a
+          href="/demo"
+          class="inline-flex items-center space-x-2 px-7 py-3.5 rounded-full font-bold text-sm sm:text-base bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/25 transition">
+          <span>See TermPatrol in Action (Live Demo)</span>
+          <span>&rarr;</span>
+        </a>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- 4. PRICING BAND (FULL-BLEED DEEP NAVY SECTION — CONTRACTSAFE STYLE)       -->
+  <!-- ========================================================================= -->
+  <section id="pricing" class="relative bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#172c7a] text-white py-20 sm:py-24 overflow-hidden">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+
+      <!-- Top Row: 2-Column Pricing Value Intro + ROI Callouts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-6 space-y-4">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+            Transparent Pricing
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            Contract tracking pricing that <span class="text-amber-300">won&rsquo;t blow your budget</span>
+          </h2>
+          <p class="text-sm sm:text-base text-indigo-100/90 leading-relaxed">
+            Enterprise CLM platforms charge $400–$1,000+ per month and lock you into annual seats. TermPatrol starts at $0 forever for your first 5 contracts—and scales cleanly to $49/month with zero surprise add-ons.
+          </p>
+        </div>
+
+        <div class="lg:col-span-6 space-y-4">
+          <div class="p-5 rounded-2xl bg-white/5 border border-indigo-400/25 backdrop-blur-sm flex items-start space-x-4">
+            <span class="text-2xl font-extrabold text-emerald-300 leading-none shrink-0">$</span>
+            <div>
+              <div class="text-sm font-bold text-white">One caught auto-renewal pays for years of Pro</div>
+              <p class="text-xs text-indigo-200 mt-1 leading-relaxed">
+                Missing a single 60-day cancellation window on a $500/month vendor agreement locks in $6,000 of avoidable spend.
+              </p>
+            </div>
+          </div>
+          <div class="p-5 rounded-2xl bg-white/5 border border-indigo-400/25 backdrop-blur-sm flex items-start space-x-4">
+            <span class="text-2xl font-extrabold text-amber-300 leading-none shrink-0">0</span>
+            <div>
+              <div class="text-sm font-bold text-white">No sales calls, no forced annual lock-in</div>
+              <p class="text-xs text-indigo-200 mt-1 leading-relaxed">
+                Start free in 2 minutes. Upgrade to Pro only when your portfolio grows past 5 contracts, and cancel anytime in 1 click.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: 2 Clean Pricing Tier Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto items-stretch">
+
+        <!-- Tier 1: Free Starter -->
+        <div class="rounded-3xl bg-white/10 border border-white/20 backdrop-blur-md p-7 sm:p-8 flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-indigo-200">Starter Tier</div>
+              <h3 class="text-2xl font-extrabold text-white mt-1">Free Forever</h3>
+              <p class="text-xs text-indigo-100/80 mt-1">
+                Ideal for single locations, evaluating your first vendor agreements, and small offices.
+              </p>
+            </div>
+
+            <div class="flex items-baseline space-x-1.5 pt-1">
+              <span class="text-4xl sm:text-5xl font-extrabold text-white">$0</span>
+              <span class="text-xs font-semibold text-indigo-200">/ forever</span>
+            </div>
+            <div class="text-xs font-semibold text-emerald-300">
+              &check; No credit card required &middot; Instant access
+            </div>
+
+            <ul class="space-y-2.5 pt-4 border-t border-white/15 text-xs sm:text-sm text-indigo-50">
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>1 Active Workspace</strong></span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>1 Connected Mailbox</strong> (Google or Microsoft)</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Full 24-Month Mailbox Scan</strong></span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Up to 5 Active Contracts Monitored</strong></span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span>Standard 30-Day Cancellation Notice Alerts</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span>PDF Contract Attachment Viewer</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-300 font-bold leading-none mt-0.5">&check;</span>
+                <span>Step-by-Step Cancellation Procedures</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="pt-4">
+            <a
+              id="free-tier-login-link"
+              href="/auth/login?vertical={{ active_vid }}"
+              class="w-full py-3.5 px-6 rounded-full font-bold text-sm text-center block text-white bg-white/15 hover:bg-white/25 border border-white/25 transition">
+              Start Free Contract Review &rarr;
+            </a>
+          </div>
+        </div>
+
+        <!-- Tier 2: Pro Plan (Elevated Highlight Card) -->
+        <div class="relative rounded-3xl bg-gradient-to-b from-[#1e3a9a] to-[#13286e] border-2 border-cyan-400/80 p-7 sm:p-8 flex flex-col justify-between shadow-2xl shadow-black/30 space-y-6">
+          <div class="absolute -top-3.5 right-6 px-3.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 shadow-md">
+            Most Popular &middot; Unlimited Contracts
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-cyan-300">Portfolio &amp; Team Tier</div>
+              <h3 class="text-2xl font-extrabold text-white mt-1">Pro Plan</h3>
+              <p class="text-xs text-indigo-100/85 mt-1">
+                For property managers, clinics, restaurants, MSPs, and multi-location businesses.
+              </p>
+            </div>
+
+            <div class="flex items-baseline space-x-1.5 pt-1">
+              <span class="text-4xl sm:text-5xl font-extrabold text-cyan-300">$49</span>
+              <span class="text-xs font-semibold text-indigo-200">/ month</span>
+            </div>
+            <div class="text-xs font-semibold text-amber-300">
+              &check; Billed monthly &middot; Cancel anytime with 1 click
+            </div>
+
+            <ul class="space-y-2.5 pt-4 border-t border-white/15 text-xs sm:text-sm text-indigo-50">
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Unlimited Workspaces</strong> (Multi-property &amp; multi-location)</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Unlimited Authorized Team Emails</strong> under workspace</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Unlimited Monitored Contracts</strong> (Zero caps)</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Custom 45, 60, &amp; 90-Day Early Warning Deadlines</strong></span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Certified Mail Cancellation Instructions</strong> &amp; Address Verification</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span><strong>Certificate of Insurance (COI) Tracking</strong> &amp; Policy Expirations</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-cyan-300 font-bold leading-none mt-0.5">&check;</span>
+                <span>Priority AI Extraction SLA</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="pt-4">
+            <a
+              id="pro-tier-login-link"
+              href="/auth/login?vertical={{ active_vid }}&plan=pro"
+              class="w-full py-3.5 px-6 rounded-full font-extrabold text-sm text-center block text-slate-950 bg-amber-400 hover:bg-amber-300 transition shadow-lg shadow-amber-400/20">
+              Get Started with Pro &rarr;
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- 5. WHY TERMPATROL — SIMPLE VS COMPLEX COMPARISON (CONTRACTSAFE STYLE)     -->
+  <!-- ========================================================================= -->
+  <section id="why-termpatrol" class="bg-white dark:bg-slate-950 py-20 sm:py-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+
+        <!-- Left Column: Narrative & CTA -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
+            Why TermPatrol
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+            The contract tracker your office will actually use
+          </h2>
+          <div class="space-y-4 text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p>
+              <strong class="text-slate-900 dark:text-white">Spreadsheets &amp; enterprise CLMs</strong> both fail small businesses—spreadsheets go stale the moment an office manager gets busy, and enterprise platforms cost thousands of dollars and take months to configure.
+            </p>
+            <p>
+              <strong class="text-indigo-600 dark:text-indigo-400">TermPatrol</strong> works directly with the inbox you already use. Connect once, review your extracted renewal calendar in minutes, and let automated alerts guard every notice cutoff.
+            </p>
+          </div>
+          <div class="pt-1">
+            <a
+              href="/auth/login?vertical={{ active_vid }}"
+              class="inline-flex items-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition">
+              <span>Start Free Today</span>
+              <span>&rarr;</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Right Column: Visual "Old Way vs TermPatrol Way" Comparison Cards -->
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
+
+          <!-- Complex / Manual Way -->
+          <div class="rounded-3xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">Manual &amp; Enterprise Bloat</span>
+              <span class="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-sm">&times;</span>
+            </div>
+            <ul class="space-y-3 text-sm text-slate-600 dark:text-slate-400">
+              <li class="flex items-start space-x-2.5">
+                <span class="text-rose-500 font-bold mt-0.5">&times;</span>
+                <span>Hours spent digging through old email threads for signed PDFs</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-rose-500 font-bold mt-0.5">&times;</span>
+                <span>60- and 90-day notice cutoffs discovered only after the invoice hits</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-rose-500 font-bold mt-0.5">&times;</span>
+                <span>$400–$1,000+/month enterprise CLM seats you never use</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-rose-500 font-bold mt-0.5">&times;</span>
+                <span>Calendar reminders break whenever staff changes</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- The TermPatrol Way -->
+          <div class="rounded-3xl bg-indigo-50/70 dark:bg-indigo-950/40 border-2 border-indigo-500/80 p-6 space-y-4 shadow-xl shadow-indigo-500/10">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">The TermPatrol Way</span>
+              <span class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">&check;</span>
+            </div>
+            <ul class="space-y-3 text-sm text-slate-800 dark:text-slate-200 font-medium">
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-600 dark:text-emerald-400 font-extrabold mt-0.5">&check;</span>
+                <span>Up and running in 2 minutes via Google or Microsoft OAuth</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-600 dark:text-emerald-400 font-extrabold mt-0.5">&check;</span>
+                <span>AI automatically extracts renewal dates, fees &amp; cancellation steps</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-600 dark:text-emerald-400 font-extrabold mt-0.5">&check;</span>
+                <span>Starts at $0 forever; flat $49/mo for unlimited contracts &amp; locations</span>
+              </li>
+              <li class="flex items-start space-x-2.5">
+                <span class="text-emerald-600 dark:text-emerald-400 font-extrabold mt-0.5">&check;</span>
+                <span>Shared workspace alerts so no single person is a bottleneck</span>
+              </li>
+            </ul>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- 6. INDUSTRIES WE PROTECT (2-COLUMN TABBED SHOWCASE — 22 VERTICALS)        -->
+  <!-- ========================================================================= -->
+  <section id="industries" class="bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 py-20 sm:py-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+
+      <!-- Section Heading -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="space-y-2 max-w-2xl">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
+            22 Tailored Industry Playbooks
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            Built for the vendors your industry relies on
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400">
+            Select your business type to see the exact vendor contracts, typical annual savings, and early-warning windows TermPatrol tracks automatically.
+          </p>
+        </div>
+
+        <!-- Prev / Next Quick Controls -->
+        <div class="flex items-center space-x-2 shrink-0">
+          <button
+            type="button"
+            onclick="stepVertical(-1)"
+            aria-label="Previous industry"
+            class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 shadow-sm flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <span id="industry-counter-pill" class="px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+            1 / {{ vertical_order|length }}
+          </span>
+          <button
+            type="button"
+            onclick="stepVertical(1)"
+            aria-label="Next industry"
+            class="w-10 h-10 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 shadow-sm flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2-Column Tabbed Industry Explorer (ContractSafe Testimonial/Vertical Tab Pattern) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+        <!-- Left Column: Scrollable Industry Tabs -->
+        <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
+          <div class="max-h-[460px] overflow-y-auto pr-1 space-y-1" role="tablist" aria-label="Industries">
+            {% for vid in vertical_order %}
+            {% set vcfg = all_verticals[vid] %}
+            <button
+              type="button"
+              id="industry-tab-{{ vid }}"
+              role="tab"
+              onclick="selectIndustry('{{ vid }}', true)"
+              class="w-full text-left px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center justify-between gap-2 {% if vid == active_vid %}bg-[#0e2269] text-white shadow-md{% else %}text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">
+              <span class="truncate">{{ vcfg.display_name }}</span>
+              <span class="text-[11px] font-bold shrink-0 {% if vid == active_vid %}text-emerald-300{% else %}text-slate-400{% endif %}">
+                {{ vcfg.stat_metric }}
+              </span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Right Column: Active Industry Showcase Card -->
+        <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+          <!-- 16:9 Custom Industry Hero Photo -->
+          <div class="relative aspect-[16/9] bg-slate-900 overflow-hidden">
+            <img
+              id="industry-hero-img"
+              src="{{ url_for('static', filename='images/verticals/' ~ active_vid ~ '.jpg') }}"
+              onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/verticals/general_b2b.jpg') }}';"
+              alt="{{ active_v.display_name }}"
+              class="w-full h-full object-cover object-center transition-opacity duration-300" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent pt-16 pb-5 px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Industry Spotlight</div>
+                <h3 id="industry-display-name" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                  {{ active_v.display_name }}
+                </h3>
+              </div>
+              <div class="px-4 py-2 rounded-2xl bg-slate-950/75 border border-white/15 backdrop-blur-md text-right shrink-0">
+                <div id="industry-stat-label" class="text-[10px] font-bold uppercase tracking-wider text-slate-300">{{ active_v.stat_label }}</div>
+                <div id="industry-stat-metric" class="text-xl sm:text-2xl font-extrabold text-emerald-400">{{ active_v.stat_metric }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tailored ROI Details -->
+          <div class="p-6 sm:p-8 space-y-5">
+            <div class="space-y-2">
+              <h4 id="industry-headline" class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-snug">
+                {{ active_v.headline }}
+              </h4>
+              <p id="industry-subheadline" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {{ active_v.subheadline }}
+              </p>
+            </div>
+
+            <!-- ROI Hook Box -->
+            <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/70 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Why Proactive Monitoring Matters</span>
+                <span class="inline-flex items-center space-x-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>Alerts <strong id="industry-lead-days">{{ active_v.default_alert_lead_days }} days</strong> before cutoff</span>
+                </span>
+              </div>
+              <p id="industry-roi-hook" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                {{ active_v.roi_hook }}
+              </p>
+            </div>
+
+            <!-- Monitored Vendor Categories -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Vendor Agreements Monitored Automatically
+              </div>
+              <div id="industry-categories-list" class="flex flex-wrap gap-1.5">
+                {% for cat in active_v.categories %}
+                <span class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-700">
+                  {{ cat }}
+                </span>
+                {% endfor %}
+              </div>
+            </div>
+
+            <!-- Industry CTA -->
+            <div class="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <a
+                id="industry-cta-link"
+                href="/auth/login?vertical={{ active_vid }}"
+                class="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-full font-bold text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md transition">
+                <span id="industry-cta-text">Start Free Review for {{ active_v.display_name }}</span>
+                <span>&rarr;</span>
+              </a>
+              <a
+                href="/demo"
+                class="inline-flex items-center justify-center px-5 py-3 rounded-full font-semibold text-sm text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                View Demo Dashboard
+              </a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- 7. FINAL FULL-BLEED CTA BANNER ("CONTRACT RELIEF IS WAITING")             -->
+  <!-- ========================================================================= -->
+  <section class="relative bg-gradient-to-r from-[#0a1a56] via-[#1c2f8a] to-[#4c3bd6] text-white py-20 sm:py-24 overflow-hidden">
+    <div class="pointer-events-none absolute inset-0">
+      <div class="absolute -left-20 top-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-amber-400/15 blur-3xl"></div>
+      <div class="absolute -right-20 top-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-cyan-400/15 blur-3xl"></div>
+    </div>
+
+    <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+      <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Contract <span class="text-amber-300">relief</span> is <span class="text-amber-300">waiting</span>
+      </h2>
+      <p class="text-base sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
+        Stop discovering auto-renewed vendor contracts after the cancellation window has closed. Connect your inbox in 2 minutes and monitor your first 5 contracts free forever.
+      </p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+        <a
+          id="final-cta-login-link"
+          href="/auth/login?vertical={{ active_vid }}"
+          class="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-8 py-4 rounded-full font-extrabold text-base bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-xl shadow-amber-400/25 transition transform hover:-translate-y-0.5">
+          <span>Start Your Free Review</span>
+          <span>&rarr;</span>
+        </a>
+        <a
+          href="/demo"
+          class="w-full sm:w-auto inline-flex items-center justify-center px-7 py-4 rounded-full font-bold text-base bg-white/10 hover:bg-white/20 text-white border border-white/25 transition">
+          Explore Live Demo
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
 
 <script>
   (function() {
-    const VERTICAL_ORDER = ['dental_medical', 'vet_clinics', 'opticians', 'pharmacies', 'rehab_therapy', 'salons_spas', 'property_mgmt', 'real_estate_brokerages', 'home_services', 'logistics_mfg', 'restaurants', 'motels_bnbs', 'gyms_playgrounds', 'kids_daycare', 'learning_centers', 'nonprofits_worship', 'funeral_homes', 'law_offices', 'accounting_cpa', 'msp_it', 'auto_dealerships', 'print_photo'];
+    const VERTICAL_ORDER = {{ vertical_order|tojson }};
+    const STATIC_IMG_BASE = "{{ url_for('static', filename='images/verticals/') }}";
     const VERTICAL_DATA = {
       {% for vid in vertical_order %}
       {% set v = all_verticals[vid] %}
@@ -433,77 +845,60 @@
       {% endfor %}
     };
 
-    const initialVerticalId = {{ vertical_id|tojson }};
+    let currentIdx = Math.max(0, VERTICAL_ORDER.indexOf({{ active_vid|tojson }}));
     const preselectOnLoad = {{ preselect_on_load|tojson }};
 
-    let currentSlideIdx = 0;
-    if (preselectOnLoad && VERTICAL_ORDER.indexOf(initialVerticalId) !== -1) {
-      currentSlideIdx = VERTICAL_ORDER.indexOf(initialVerticalId);
-    }
-
-    let selectedVerticalId = preselectOnLoad ? VERTICAL_ORDER[currentSlideIdx] : null;
-    let suppressNextClick = false;
-
     function updateAuthLinks(vid) {
-      const targetVid = vid || VERTICAL_ORDER[currentSlideIdx] || 'dental_medical';
-      const primaryLink = document.getElementById('primary-cta-login-link');
-      const freeLink = document.getElementById('free-tier-login-link');
+      const ids = ['primary-cta-login-link', 'free-tier-login-link', 'final-cta-login-link', 'industry-cta-link'];
+      ids.forEach(elId => {
+        const el = document.getElementById(elId);
+        if (el) el.href = `/auth/login?vertical=${encodeURIComponent(vid)}`;
+      });
       const proLink = document.getElementById('pro-tier-login-link');
-      if (primaryLink) primaryLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}`;
-      if (freeLink) freeLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}`;
-      if (proLink) proLink.href = `/auth/login?vertical=${encodeURIComponent(targetVid)}&plan=pro`;
+      if (proLink) proLink.href = `/auth/login?vertical=${encodeURIComponent(vid)}&plan=pro`;
     }
 
-    function updateCarouselUI() {
-      const track = document.getElementById('vertical-slides-track');
-      if (track) {
-        track.style.transform = `translateX(-${currentSlideIdx * 100}%)`;
-      }
+    window.selectIndustry = function(vid, updateUrl) {
+      const idx = VERTICAL_ORDER.indexOf(vid);
+      if (idx === -1) return;
+      currentIdx = idx;
+      const data = VERTICAL_DATA[vid];
+      if (!data) return;
 
-      VERTICAL_ORDER.forEach((vid, idx) => {
-        const dot = document.getElementById(`vertical-dot-${idx}`);
-        if (dot) {
-          if (idx === currentSlideIdx) {
-            dot.className = 'h-2.5 rounded-full transition-all duration-300 bg-indigo-600 dark:bg-indigo-400 w-8';
-          } else {
-            dot.className = 'h-2.5 rounded-full transition-all duration-300 bg-slate-300 dark:bg-slate-700 hover:bg-indigo-400 w-2.5';
-          }
-        }
-
-        const selBadge = document.getElementById(`slide-selected-badge-${vid}`);
-        const actPill = document.getElementById(`slide-action-pill-${vid}`);
-        const isSelected = (selectedVerticalId === vid);
-        if (selBadge) {
-          selBadge.classList.toggle('hidden', !isSelected);
-        }
-        if (actPill) {
-          if (isSelected) {
-            actPill.className = 'inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500 text-white shadow-lg transition';
-            actPill.innerHTML = '<span>&check; Viewing Savings Below</span>';
-          } else {
-            actPill.className = 'inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white/95 group-hover:bg-indigo-600 text-slate-900 group-hover:text-white shadow-lg transition';
-            actPill.innerHTML = '<span>See How You Save Money</span><span>&rarr;</span>';
-          }
+      // Update left tabs
+      VERTICAL_ORDER.forEach(id => {
+        const btn = document.getElementById(`industry-tab-${id}`);
+        if (!btn) return;
+        const metricSpan = btn.querySelector('span:last-child');
+        if (id === vid) {
+          btn.className = 'w-full text-left px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center justify-between gap-2 bg-[#0e2269] text-white shadow-md';
+          if (metricSpan) metricSpan.className = 'text-[11px] font-bold shrink-0 text-emerald-300';
+        } else {
+          btn.className = 'w-full text-left px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+          if (metricSpan) metricSpan.className = 'text-[11px] font-bold shrink-0 text-slate-400';
         }
       });
 
-      updateAuthLinks(selectedVerticalId || VERTICAL_ORDER[currentSlideIdx]);
-    }
+      // Update counter
+      const counter = document.getElementById('industry-counter-pill');
+      if (counter) counter.textContent = `${currentIdx + 1} / ${VERTICAL_ORDER.length}`;
 
-    function populateSavingsPanel(vid, shouldScroll) {
-      const data = VERTICAL_DATA[vid];
-      const panel = document.getElementById('vertical-savings-panel');
-      if (!data || !panel) return;
+      // Update right showcase card
+      const img = document.getElementById('industry-hero-img');
+      if (img) {
+        img.src = `${STATIC_IMG_BASE}${vid}.jpg`;
+        img.alt = data.display_name;
+      }
+      document.getElementById('industry-display-name').textContent = data.display_name;
+      document.getElementById('industry-stat-label').textContent = data.stat_label;
+      document.getElementById('industry-stat-metric').textContent = data.stat_metric;
+      document.getElementById('industry-headline').textContent = data.headline;
+      document.getElementById('industry-subheadline').textContent = data.subheadline;
+      document.getElementById('industry-roi-hook').textContent = data.roi_hook;
+      document.getElementById('industry-lead-days').textContent = `${data.default_alert_lead_days} days`;
+      document.getElementById('industry-cta-text').textContent = `Start Free Review for ${data.display_name}`;
 
-      document.getElementById('savings-badge-title').textContent = `How TermPatrol Protects ${data.display_name}`;
-      document.getElementById('savings-headline').textContent = data.headline;
-      document.getElementById('savings-subheadline').textContent = data.subheadline;
-      document.getElementById('savings-stat-label').textContent = data.stat_label;
-      document.getElementById('savings-stat-metric').textContent = data.stat_metric;
-      document.getElementById('savings-roi-hook').textContent = data.roi_hook;
-      document.getElementById('savings-lead-days').textContent = `${data.default_alert_lead_days} days`;
-
-      const catContainer = document.getElementById('savings-categories-list');
+      const catContainer = document.getElementById('industry-categories-list');
       if (catContainer) {
         catContainer.innerHTML = '';
         (data.categories || []).forEach(cat => {
@@ -514,130 +909,100 @@
         });
       }
 
-      panel.classList.remove('hidden');
+      updateAuthLinks(vid);
 
-      try {
-        if (data.route_path && window.location.pathname !== data.route_path) {
+      if (updateUrl && data.route_path && window.location.pathname !== data.route_path) {
+        try {
           window.history.replaceState({ vertical: vid }, '', data.route_path);
-        }
-      } catch (e) {}
-
-      if (shouldScroll) {
-        setTimeout(() => {
-          panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 60);
+        } catch (e) {}
       }
-    }
-
-    window.closeVerticalSavingsPanel = function() {
-      selectedVerticalId = null;
-      const panel = document.getElementById('vertical-savings-panel');
-      if (panel) panel.classList.add('hidden');
-      updateCarouselUI();
     };
 
-    window.goToVerticalSlide = function(newIdx, autoSelect) {
-      const count = VERTICAL_ORDER.length;
-      currentSlideIdx = ((newIdx % count) + count) % count;
-      const activeVid = VERTICAL_ORDER[currentSlideIdx];
-
-      if (autoSelect) {
-        selectedVerticalId = activeVid;
-        populateSavingsPanel(activeVid, true);
-      } else if (selectedVerticalId && selectedVerticalId !== activeVid) {
-        // Hide stale vertical details while browsing to a different slide until selected
-        selectedVerticalId = null;
-        const panel = document.getElementById('vertical-savings-panel');
-        if (panel) panel.classList.add('hidden');
-      }
-      updateCarouselUI();
+    window.stepVertical = function(delta) {
+      const nextIdx = (currentIdx + delta + VERTICAL_ORDER.length) % VERTICAL_ORDER.length;
+      const nextVid = VERTICAL_ORDER[nextIdx];
+      window.selectIndustry(nextVid, true);
+      const tab = document.getElementById(`industry-tab-${nextVid}`);
+      if (tab) tab.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
 
-    window.stepVerticalSlide = function(delta) {
-      window.goToVerticalSlide(currentSlideIdx + delta, false);
-    };
-
-    window.handleSlideClick = function(vid, idx) {
-      if (suppressNextClick) {
-        suppressNextClick = false;
-        return;
-      }
-      currentSlideIdx = idx;
-      if (selectedVerticalId === vid) {
-        // Toggle or keep open and scroll gently into view
-        populateSavingsPanel(vid, true);
-      } else {
-        selectedVerticalId = vid;
-        populateSavingsPanel(vid, true);
-      }
-      updateCarouselUI();
-    };
-
-    // Touch Swipe & Mouse Drag Support + Keyboard Navigation
     document.addEventListener('DOMContentLoaded', function() {
-      updateCarouselUI();
-      if (selectedVerticalId) {
-        populateSavingsPanel(selectedVerticalId, false);
+      window.selectIndustry(VERTICAL_ORDER[currentIdx], false);
+      if (preselectOnLoad) {
+        const indSec = document.getElementById('industries');
+        if (indSec) {
+          setTimeout(() => indSec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+        }
       }
-
-      const frame = document.getElementById('vertical-lightbox-frame');
-      if (!frame) return;
-
-      let startX = 0;
-      let startY = 0;
-      let dragging = false;
-
-      frame.addEventListener('touchstart', function(e) {
-        if (!e.touches || e.touches.length !== 1) return;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        dragging = true;
-      }, { passive: true });
-
-      frame.addEventListener('touchend', function(e) {
-        if (!dragging || !e.changedTouches || e.changedTouches.length === 0) return;
-        dragging = false;
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-          suppressNextClick = true;
-          window.stepVerticalSlide(dx < 0 ? 1 : -1);
-          setTimeout(() => { suppressNextClick = false; }, 250);
-        }
-      }, { passive: true });
-
-      frame.addEventListener('mousedown', function(e) {
-        startX = e.clientX;
-        startY = e.clientY;
-        dragging = true;
-      });
-
-      window.addEventListener('mouseup', function(e) {
-        if (!dragging) return;
-        dragging = false;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-          suppressNextClick = true;
-          window.stepVerticalSlide(dx < 0 ? 1 : -1);
-          setTimeout(() => { suppressNextClick = false; }, 250);
-        }
-      });
-
-      frame.addEventListener('keydown', function(e) {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          window.stepVerticalSlide(-1);
-        } else if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          window.stepVerticalSlide(1);
-        } else if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          const vid = VERTICAL_ORDER[currentSlideIdx];
-          window.handleSlideClick(vid, currentSlideIdx);
-        }
-      });
     });
   })();
 </script>
+{% endblock %}
+
+{% block footer %}
+<footer class="bg-[#061136] text-slate-300 border-t border-white/10 pt-14 pb-8">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-10">
+      <!-- Brand Column -->
+      <div class="md:col-span-4 space-y-4">
+        <a href="/" class="inline-flex items-center space-x-2.5">
+          <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <span class="font-extrabold text-xl text-white tracking-tight">TermPatrol</span>
+        </a>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xs">
+          AI-powered vendor contract and renewal tracking built for small &amp; mid-sized businesses. Never get trapped in an evergreen auto-renewal again.
+        </p>
+        <div>
+          <a href="/auth/login" class="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition">
+            <span>Start Free</span>
+            <span>&rarr;</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Product Links -->
+      <div class="md:col-span-3 space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-white">Product</div>
+        <ul class="space-y-2 text-xs sm:text-sm text-slate-400">
+          <li><a href="/#features" class="hover:text-white transition">Features</a></li>
+          <li><a href="/#pricing" class="hover:text-white transition">Pricing</a></li>
+          <li><a href="/#why-termpatrol" class="hover:text-white transition">Why TermPatrol</a></li>
+          <li><a href="/demo" class="hover:text-white transition">Interactive Demo</a></li>
+        </ul>
+      </div>
+
+      <!-- Popular Industries -->
+      <div class="md:col-span-3 space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-white">Popular Industries</div>
+        <ul class="space-y-2 text-xs sm:text-sm text-slate-400">
+          <li><a href="/dental-clinics" class="hover:text-white transition">Dental &amp; Medical Clinics</a></li>
+          <li><a href="/property-management" class="hover:text-white transition">Property Management</a></li>
+          <li><a href="/restaurants" class="hover:text-white transition">Restaurants &amp; Hospitality</a></li>
+          <li><a href="/msp" class="hover:text-white transition">MSPs &amp; IT Services</a></li>
+        </ul>
+      </div>
+
+      <!-- Company & Legal -->
+      <div class="md:col-span-2 space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-white">Company</div>
+        <ul class="space-y-2 text-xs sm:text-sm text-slate-400">
+          <li><a href="/privacy" class="hover:text-white transition">Privacy Policy</a></li>
+          <li><a href="/terms" class="hover:text-white transition">Terms of Use</a></li>
+          <li><a href="/contact" class="hover:text-white transition">Contact Us</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="h-px bg-gradient-to-r from-indigo-500/40 via-cyan-400/40 to-emerald-400/40"></div>
+
+    <div class="flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-3">
+      <div>&copy; 2026 TermPatrol (termpatrol.com). All rights reserved.</div>
+      <div>Read-Only OAuth &middot; Zero Raw Emails Stored</div>
+    </div>
+  </div>
+</footer>
 {% endblock %}
