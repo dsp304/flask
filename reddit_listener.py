@@ -5,7 +5,15 @@ Monitors curated B2B subreddits for vendor contract auto-renewal, evergreen roll
 and missed cancellation-window pain, deduplicates against MySQL (`reddit_community_leads`),
 filters/scores candidates and drafts natural Human-in-the-Loop (HITL) replies via Gemini,
 and sends a daily HTML/text HITL email digest via Resend.
+
+Fetch strategy:
+1. If REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET are configured, uses official Reddit OAuth
+   (`https://oauth.reddit.com`) which is permitted from cloud datacenter IPs.
+2. Otherwise (or if OAuth returns 0 posts), uses Gemini with official Google Search Grounding
+   (`site:reddit.com/r/...`) so live Reddit threads are discovered reliably without being blocked
+   by Reddit's unauthenticated cloud-IP 403/429 limits.
 """
+import base64
 import html
 import json
 import logging
@@ -15,7 +23,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -46,66 +53,81 @@ MONITORED_SUBREDDITS: List[Tuple[str, str]] = [
     ("accounting", "accounting_cpa"),
 ]
 
-# Search queries targeting vendor contract auto-renewal pain
+SUBREDDIT_TO_VERTICAL: Dict[str, str] = {sub.lower(): vid for sub, vid in MONITORED_SUBREDDITS}
+
 SEARCH_QUERIES: List[str] = [
     '"auto-renew" OR "auto renew" OR "auto-renewal" OR "evergreen"',
     '"cancellation notice" OR "notice period" OR "missed renewal" OR "locked in"',
     '"Cintas" OR "UniFirst" OR "copier lease" OR "ServiceTitan" OR "IDEXX" OR "Mindbody"',
 ]
 
-USER_AGENT = "TermPatrol-CommunityListener/1.0 (contact: hello@termpatrol.com)"
-GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite")
+USER_AGENT = "web:TermPatrol-CommunityListener:1.0 (by /u/termpatrol_app)"
+GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite")
 
 
-def _http_get(url: str, timeout: int = 12) -> Optional[bytes]:
+def _extract_reddit_post_id(url: str) -> Optional[str]:
+    """Extract canonical Reddit post ID (`t3_<id>`) from a reddit.com/r/.../comments/<id>/... URL."""
+    m = re.search(r"reddit\.com/r/([^/]+)/comments/([a-z0-9]+)", url or "", re.IGNORECASE)
+    if not m:
+        return None
+    return f"t3_{m.group(2).lower()}"
+
+
+def _extract_subreddit_from_url(url: str) -> str:
+    m = re.search(r"reddit\.com/r/([^/]+)", url or "", re.IGNORECASE)
+    return m.group(1) if m else "smallbusiness"
+
+
+def _get_reddit_oauth_token() -> Optional[str]:
+    """Obtain an app-only Reddit OAuth bearer token when REDDIT_CLIENT_ID & REDDIT_CLIENT_SECRET are set."""
+    cid = (os.environ.get("REDDIT_CLIENT_ID") or "").strip()
+    csec = (os.environ.get("REDDIT_CLIENT_SECRET") or "").strip()
+    if not cid or not csec:
+        return None
+    creds = base64.b64encode(f"{cid}:{csec}".encode("utf-8")).decode("ascii")
+    data = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode("utf-8")
     req = urllib.request.Request(
-        url,
+        "https://www.reddit.com/api/v1/access_token",
+        data=data,
+        method="POST",
         headers={
+            "Authorization": f"Basic {creds}",
             "User-Agent": USER_AGENT,
-            "Accept": "application/json, application/atom+xml, application/xml, text/xml",
+            "Content-Type": "application/x-www-form-urlencoded",
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            if resp.status == 200:
-                return resp.read()
-    except urllib.error.HTTPError as he:
-        logger.info(f"Reddit fetch HTTP {he.code} for {url[:100]}")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            return payload.get("access_token")
     except Exception as exc:
-        logger.info(f"Reddit fetch notice for {url[:100]}: {exc}")
-    return None
+        logger.warning(f"Reddit OAuth token fetch failed: {exc}")
+        return None
 
 
-def _strip_html(raw: str) -> str:
-    if not raw:
-        return ""
-    unescaped = html.unescape(raw)
-    cleaned = re.sub(r"<[^>]+>", " ", unescaped)
-    return re.sub(r"\s+", " ", cleaned).strip()
-
-
-def _fetch_subreddit_candidates(subreddit: str, vertical_id: str, query: str, time_filter: str = "month") -> List[Dict[str, Any]]:
-    """Fetch recent Reddit posts matching query using public JSON API with RSS fallback."""
+def _fetch_subreddit_via_oauth(token: str, subreddit: str, vertical_id: str, query: str, time_filter: str = "month") -> List[Dict[str, Any]]:
     q_enc = urllib.parse.quote(query)
-    json_url = (
-        f"https://www.reddit.com/r/{subreddit}/search.json"
-        f"?q={q_enc}&restrict_sr=1&sort=new&t={time_filter}&limit=8"
+    url = f"https://oauth.reddit.com/r/{subreddit}/search?q={q_enc}&restrict_sr=1&sort=new&t={time_filter}&limit=8"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+        },
     )
-    raw = _http_get(json_url, timeout=10)
     results: List[Dict[str, Any]] = []
-
-    if raw:
-        try:
-            payload = json.loads(raw.decode("utf-8", errors="ignore"))
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
             children = (payload.get("data") or {}).get("children") or []
             for ch in children:
                 d = ch.get("data") or {}
-                pid = str(d.get("name") or d.get("id") or "").strip()
+                pid = str(d.get("name") or "").strip()
                 title = str(d.get("title") or "").strip()
                 permalink = str(d.get("permalink") or "").strip()
                 if not pid or not title or not permalink:
                     continue
-                selftext = str(d.get("selftext") or "").strip()
                 created_utc = d.get("created_utc")
                 posted_dt = None
                 if created_utc:
@@ -114,83 +136,173 @@ def _fetch_subreddit_candidates(subreddit: str, vertical_id: str, query: str, ti
                     except Exception:
                         posted_dt = None
                 results.append({
-                    "reddit_post_id": pid,
+                    "reddit_post_id": pid[:64],
                     "subreddit": subreddit,
                     "vertical_id": vertical_id,
                     "title": title[:500],
                     "post_url": f"https://www.reddit.com{permalink}" if permalink.startswith("/") else permalink,
                     "author": str(d.get("author") or "").strip()[:120],
-                    "post_excerpt": selftext[:1200],
+                    "post_excerpt": str(d.get("selftext") or "").strip()[:1200],
                     "matched_keyword": query[:100],
                     "posted_at": posted_dt,
                 })
-            return results
-        except Exception as exc:
-            logger.info(f"Reddit JSON parse notice for r/{subreddit}: {exc}")
-
-    # Fallback: Reddit public Atom/RSS search feed
-    rss_url = (
-        f"https://www.reddit.com/r/{subreddit}/search.rss"
-        f"?q={q_enc}&restrict_sr=1&sort=new&t={time_filter}&limit=8"
-    )
-    raw_rss = _http_get(rss_url, timeout=10)
-    if not raw_rss:
-        return results
-
-    try:
-        root = ET.fromstring(raw_rss)
-        ns = {"atom": "http://www.w3.org/2005/Atom"}
-        for entry in root.findall("atom:entry", ns):
-            eid = (entry.findtext("atom:id", default="", namespaces=ns) or "").strip()
-            title = (entry.findtext("atom:title", default="", namespaces=ns) or "").strip()
-            link_el = entry.find("atom:link", ns)
-            href = (link_el.attrib.get("href") if link_el is not None else "").strip()
-            author = (entry.findtext("atom:author/atom:name", default="", namespaces=ns) or "").strip()
-            content = _strip_html(entry.findtext("atom:content", default="", namespaces=ns) or "")
-            updated = (entry.findtext("atom:updated", default="", namespaces=ns) or "").strip()
-            posted_dt = None
-            if updated:
-                try:
-                    posted_dt = datetime.fromisoformat(updated.replace("Z", "+00:00")).replace(tzinfo=None)
-                except Exception:
-                    posted_dt = None
-            if not eid or not title or not href:
-                continue
-            results.append({
-                "reddit_post_id": eid[:64],
-                "subreddit": subreddit,
-                "vertical_id": vertical_id,
-                "title": title[:500],
-                "post_url": href[:500],
-                "author": author.replace("/u/", "")[:120],
-                "post_excerpt": content[:1200],
-                "matched_keyword": query[:100],
-                "posted_at": posted_dt,
-            })
     except Exception as exc:
-        logger.info(f"Reddit RSS parse notice for r/{subreddit}: {exc}")
+        logger.info(f"Reddit OAuth search notice for r/{subreddit}: {exc}")
     return results
 
 
-def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[str, Any]:
     """
-    Use Gemini API to score each Reddit post (0-100) for B2B vendor contract auto-renewal pain
-    and generate a genuinely helpful, non-salesy, Reddit-native HITL draft reply.
+    Use Gemini with Google Search Grounding to discover real, live Reddit threads across B2B
+    subreddits discussing vendor contract auto-renewals, evergreen clauses, and missed cancellation windows,
+    score each 0-100, and draft ready-to-post HITL replies.
     """
-    if not candidates:
-        return {}
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
-        logger.warning("GEMINI_API_KEY not configured; using heuristic fallback scoring for Reddit listener.")
-        return _heuristic_fallback_score(candidates)
+        return {"ok": False, "error": "GEMINI_API_KEY is not configured.", "posts_fetched": 0, "duplicates_skipped": 0, "leads_saved": 0}
 
     try:
         from google import genai
         from google.genai import types
         client = genai.Client(api_key=api_key)
     except Exception as exc:
-        logger.warning(f"Could not initialize Gemini client for Reddit listener: {exc}")
-        return _heuristic_fallback_score(candidates)
+        return {"ok": False, "error": str(exc), "posts_fetched": 0, "duplicates_skipped": 0, "leads_saved": 0}
+
+    # Two focused search batches so we cover high-intent B2B verticals cleanly
+    search_batches = [
+        (
+            "Property Management, Small Business, HVAC & Plumbing",
+            "r/PropertyManagement, r/landlord, r/smallbusiness, r/HVAC, r/Plumbing",
+            "auto-renew OR evergreen OR Cintas OR UniFirst OR ServiceTitan OR copier lease OR cancellation notice",
+        ),
+        (
+            "Dental, Veterinary, MSP/IT, Restaurants, Law & Accounting",
+            "r/Dentistry, r/Veterinary, r/msp, r/restaurateur, r/LawFirm, r/accounting",
+            "auto-renew OR evergreen OR IDEXX OR Mindbody OR copier lease OR vendor contract OR notice period",
+        ),
+    ]
+
+    discovered_items: List[Dict[str, Any]] = []
+    seen_urls: set = set()
+
+    for theme_name, subs_csv, kw_hint in search_batches:
+        prompt = (
+            f"Use Google Search to find 8 real, existing Reddit discussion threads (URLs containing reddit.com/r/.../comments/...) "
+            f"from these B2B subreddits: {subs_csv} (or closely related B2B owner subreddits) "
+            f"where a business owner, office manager, practice manager, or property manager is dealing with: {kw_hint}.\n\n"
+            "STRICT RULES:\n"
+            "1. Every post_url MUST be a real Reddit thread URL returned by Google Search containing `/comments/` — NEVER invent or fabricate a URL.\n"
+            "2. Score each post from 0 to 100 based on genuine B2B vendor contract auto-renewal / cancellation-window / evergreen-clause pain.\n"
+            "3. For each post, write a genuinely helpful, human-sounding Reddit reply (under 115 words, plain conversational tone, zero corporate hype). "
+            "Give 2-3 sentences of real practical advice first (checking written notice clauses, sending certified/written notice early, setting calendar buffers). "
+            "At the end, add one low-pressure sentence mentioning you're building a small beta tool called TermPatrol (https://termpatrol.com?utm_source=reddit) "
+            "that watches vendor emails for renewal cutoffs and offer a free beta invite if helpful.\n\n"
+            "Return ONLY a JSON array (no markdown fences, no commentary):\n"
+            '[{"subreddit": "smallbusiness", "title": "...", "post_url": "https://www.reddit.com/r/.../comments/.../", '
+            '"post_excerpt": "1-2 sentence summary of the OP post", "matched_keyword": "auto-renew", '
+            '"relevance_score": 85, "pain_summary": "1 sentence summary of the vendor renewal pain", "draft_reply": "..."}]'
+        )
+
+        for model_name in GEMINI_MODELS:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        temperature=0.2,
+                        tools=[types.Tool(google_search=types.GoogleSearch())],
+                    ),
+                )
+                raw = (getattr(resp, "text", "") or "").strip()
+                fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.IGNORECASE)
+                if fence:
+                    raw = fence.group(1).strip()
+                # Extract JSON array if surrounded by prose
+                arr_match = re.search(r"\[[\s\S]*\]", raw)
+                if arr_match:
+                    raw = arr_match.group(0)
+                parsed = json.loads(raw or "[]")
+                if isinstance(parsed, list):
+                    for item in parsed:
+                        if not isinstance(item, dict):
+                            continue
+                        url = str(item.get("post_url") or "").strip()
+                        pid = _extract_reddit_post_id(url)
+                        if not pid or url in seen_urls:
+                            continue
+                        seen_urls.add(url)
+                        sub = str(item.get("subreddit") or _extract_subreddit_from_url(url)).strip().lstrip("r/")
+                        vid = SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
+                        slug = VERTICAL_URL_PATHS.get(vid, "/")
+                        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{sub.lower()}"
+                        draft = str(item.get("draft_reply") or "").strip()
+                        if "termpatrol.com" in draft and "utm_campaign=" not in draft:
+                            draft = draft.replace("https://termpatrol.com?utm_source=reddit", utm_link).replace("https://termpatrol.com", utm_link)
+                        discovered_items.append({
+                            "reddit_post_id": pid,
+                            "subreddit": sub[:80],
+                            "vertical_id": vid,
+                            "title": str(item.get("title") or "").strip()[:500],
+                            "post_url": url[:500],
+                            "author": "",
+                            "post_excerpt": str(item.get("post_excerpt") or "").strip()[:1200],
+                            "matched_keyword": str(item.get("matched_keyword") or theme_name)[:100],
+                            "relevance_score": max(0, min(100, int(item.get("relevance_score") or 0))),
+                            "pain_summary": str(item.get("pain_summary") or "").strip()[:1000],
+                            "draft_reply": draft[:4000],
+                        })
+                break
+            except Exception as exc:
+                logger.warning(f"Gemini Google Search Reddit discovery ({model_name}) failed for {theme_name}: {exc}")
+                continue
+
+    existing_ids = get_existing_reddit_post_ids([d["reddit_post_id"] for d in discovered_items])
+    saved_count = 0
+    for d in discovered_items:
+        if d["reddit_post_id"] in existing_ids:
+            continue
+        if d["relevance_score"] < min_save_score:
+            continue
+        if upsert_reddit_lead(
+            reddit_post_id=d["reddit_post_id"],
+            subreddit=d["subreddit"],
+            title=d["title"],
+            post_url=d["post_url"],
+            vertical_id=d["vertical_id"],
+            author=d["author"],
+            post_excerpt=d["post_excerpt"],
+            matched_keyword=d["matched_keyword"],
+            relevance_score=d["relevance_score"],
+            pain_summary=d["pain_summary"],
+            draft_reply=d["draft_reply"],
+            posted_at=None,
+        ):
+            saved_count += 1
+
+    return {
+        "ok": True,
+        "mode": "gemini_google_search",
+        "subreddits_scanned": len(MONITORED_SUBREDDITS),
+        "posts_fetched": len(discovered_items),
+        "duplicates_skipped": len(existing_ids),
+        "new_scored": len(discovered_items) - len(existing_ids),
+        "leads_saved": saved_count,
+    }
+
+
+def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Score OAuth-fetched Reddit candidates (0-100) and draft HITL replies via Gemini."""
+    if not candidates:
+        return {}
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        return {}
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key)
+    except Exception:
+        return {}
 
     compact_posts = []
     for c in candidates:
@@ -205,20 +317,11 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
         })
 
     prompt = (
-        "You are a B2B community research assistant for TermPatrol (an automated vendor-contract renewal & cancellation-deadline tracker for small/medium businesses).\n"
-        "Evaluate each Reddit post below and return JSON ONLY (a JSON array of objects).\n\n"
-        "SCORING RUBRIC (0-100):\n"
-        "- 80-100: A business owner, office manager, practice manager, or property manager actively experiencing or asking about B2B vendor contract auto-renewals, evergreen clauses, missed 30/60/90-day cancellation notices, software/equipment/uniform/copier lease lock-ins, or how to track vendor renewal dates.\n"
-        "- 55-79: Related B2B vendor contract management / lease renewal pain where practical advice on notice windows helps.\n"
-        "- 0-54: Consumer personal subscriptions (gym/Netflix/phone), residential tenant leases unrelated to vendors, memes, job posts, or off-topic.\n\n"
-        "DRAFT REPLY RULES (for posts scoring >= 55):\n"
-        "- Write like a helpful, experienced peer on Reddit (NOT a marketer or corporate bot).\n"
-        "- Give 2-3 sentences of genuinely useful, practical advice first (e.g., checking written notice clauses, sending certified notice early, setting a 60-90 day calendar buffer).\n"
-        "- Keep it under 120 words, plain conversational text, zero hype, zero exclamation spam.\n"
-        "- Only at the end, add one low-pressure sentence mentioning you built a small beta tool (TermPatrol) that watches vendor emails for renewal cutoffs, and include the provided utm_link ONLY if it fits naturally (or invite them to DM if they want a free beta invite code).\n\n"
-        f"POSTS TO EVALUATE:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
-        "Return STRICT JSON array:\n"
-        '[{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
+        "Score each Reddit post (0-100) for genuine B2B vendor contract auto-renewal, evergreen rollover, "
+        "or missed cancellation-notice pain. For posts scoring >= 55, write a helpful, peer-tone Reddit reply "
+        "under 115 words (practical advice first, low-pressure mention of TermPatrol with utm_link at the end).\n\n"
+        f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
+        'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "...", "draft_reply": "..."}]'
     )
 
     for model_name in GEMINI_MODELS:
@@ -226,57 +329,28 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
             resp = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.25,
-                    response_mime_type="application/json",
-                ),
+                config=types.GenerateContentConfig(temperature=0.25, response_mime_type="application/json"),
             )
             raw = (getattr(resp, "text", "") or "").strip()
             fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.IGNORECASE)
             if fence:
                 raw = fence.group(1).strip()
             parsed = json.loads(raw or "[]")
-            if isinstance(parsed, dict) and "items" in parsed:
-                parsed = parsed["items"]
             out: Dict[str, Dict[str, Any]] = {}
             for item in (parsed if isinstance(parsed, list) else []):
                 pid = str(item.get("id") or "").strip()
-                if not pid:
-                    continue
-                out[pid] = {
-                    "relevance_score": max(0, min(100, int(item.get("relevance_score") or 0))),
-                    "pain_summary": str(item.get("pain_summary") or "").strip(),
-                    "draft_reply": str(item.get("draft_reply") or "").strip(),
-                }
+                if pid:
+                    out[pid] = {
+                        "relevance_score": max(0, min(100, int(item.get("relevance_score") or 0))),
+                        "pain_summary": str(item.get("pain_summary") or "").strip(),
+                        "draft_reply": str(item.get("draft_reply") or "").strip(),
+                    }
             if out:
                 return out
         except Exception as exc:
             logger.warning(f"Reddit Gemini scorer {model_name} failed: {exc}")
             continue
-
-    return _heuristic_fallback_score(candidates)
-
-
-def _heuristic_fallback_score(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """Fallback scorer if Gemini is temporarily unavailable."""
-    strong_terms = ("auto-renew", "auto renew", "evergreen", "cintas", "unifirst", "copier lease", "cancellation notice", "notice period", "servicetitan", "idexx", "mindbody")
-    out: Dict[str, Dict[str, Any]] = {}
-    for c in candidates:
-        blob = f"{c.get('title', '')} {c.get('post_excerpt', '')}".lower()
-        hits = [t for t in strong_terms if t in blob]
-        score = 68 if hits else 40
-        slug = VERTICAL_URL_PATHS.get(c.get("vertical_id") or "", "/")
-        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{c['subreddit'].lower()}"
-        out[c["reddit_post_id"]] = {
-            "relevance_score": score,
-            "pain_summary": f"Mentions {', '.join(hits[:3])} in r/{c['subreddit']}." if hits else "Potential vendor contract discussion.",
-            "draft_reply": (
-                "Those evergreen auto-renewal clauses are brutal — most vendors hide a 60-to-90-day written notice window right in the fine print. "
-                "Best move is usually to pull the signed PDF, check the exact termination method required (email vs certified mail), and send written non-renewal notice right away so it's documented.\n\n"
-                f"I'm actually building a lightweight tool called TermPatrol ({utm_link}) that pulls those cutoff dates from vendor emails onto your calendar — happy to share a free beta invite if that's helpful."
-            ),
-        }
-    return out
+    return {}
 
 
 def scan_reddit_communities(
@@ -288,63 +362,54 @@ def scan_reddit_communities(
     Scan B2B subreddits, deduplicate against MySQL, score + draft HITL replies via Gemini,
     and persist qualifying leads into `reddit_community_leads`.
     """
-    candidates_by_id: Dict[str, Dict[str, Any]] = {}
-    scanned_subreddits: List[str] = []
+    oauth_token = _get_reddit_oauth_token()
+    if oauth_token:
+        candidates_by_id: Dict[str, Dict[str, Any]] = {}
+        for sub, vid in MONITORED_SUBREDDITS[:max_subreddits]:
+            for q in SEARCH_QUERIES[:2]:
+                for p in _fetch_subreddit_via_oauth(oauth_token, sub, vid, q, time_filter=time_filter):
+                    candidates_by_id.setdefault(p["reddit_post_id"], p)
+                time.sleep(0.25)
 
-    for sub, vid in MONITORED_SUBREDDITS[:max_subreddits]:
-        scanned_subreddits.append(sub)
-        for q in SEARCH_QUERIES[:2]:
-            posts = _fetch_subreddit_candidates(sub, vid, q, time_filter=time_filter)
-            for p in posts:
-                pid = p["reddit_post_id"]
-                if pid not in candidates_by_id:
-                    candidates_by_id[pid] = p
-            time.sleep(0.35)
+        all_candidates = list(candidates_by_id.values())
+        if all_candidates:
+            existing_ids = get_existing_reddit_post_ids([c["reddit_post_id"] for c in all_candidates])
+            new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
+            saved_count = 0
+            for i in range(0, min(len(new_candidates), 36), 12):
+                batch = new_candidates[i:i + 12]
+                scores_map = _score_and_draft_with_gemini(batch)
+                for c in batch:
+                    sdata = scores_map.get(c["reddit_post_id"])
+                    if not sdata or int(sdata.get("relevance_score") or 0) < min_save_score:
+                        continue
+                    if upsert_reddit_lead(
+                        reddit_post_id=c["reddit_post_id"],
+                        subreddit=c["subreddit"],
+                        title=c["title"],
+                        post_url=c["post_url"],
+                        vertical_id=c.get("vertical_id") or "",
+                        author=c.get("author") or "",
+                        post_excerpt=c.get("post_excerpt") or "",
+                        matched_keyword=c.get("matched_keyword") or "",
+                        relevance_score=int(sdata.get("relevance_score") or 0),
+                        pain_summary=sdata.get("pain_summary") or "",
+                        draft_reply=sdata.get("draft_reply") or "",
+                        posted_at=c.get("posted_at"),
+                    ):
+                        saved_count += 1
+            return {
+                "ok": True,
+                "mode": "reddit_oauth",
+                "subreddits_scanned": min(max_subreddits, len(MONITORED_SUBREDDITS)),
+                "posts_fetched": len(all_candidates),
+                "duplicates_skipped": len(existing_ids),
+                "new_scored": len(new_candidates),
+                "leads_saved": saved_count,
+            }
 
-    all_candidates = list(candidates_by_id.values())
-    existing_ids = get_existing_reddit_post_ids([c["reddit_post_id"] for c in all_candidates])
-    new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
-
-    saved_count = 0
-    scored_count = 0
-
-    # Batch into chunks of 12 for Gemini
-    for i in range(0, min(len(new_candidates), 36), 12):
-        batch = new_candidates[i:i + 12]
-        scores_map = _score_and_draft_with_gemini(batch)
-        scored_count += len(batch)
-        for c in batch:
-            sdata = scores_map.get(c["reddit_post_id"])
-            if not sdata:
-                continue
-            score = int(sdata.get("relevance_score") or 0)
-            if score < min_save_score:
-                continue
-            inserted = upsert_reddit_lead(
-                reddit_post_id=c["reddit_post_id"],
-                subreddit=c["subreddit"],
-                title=c["title"],
-                post_url=c["post_url"],
-                vertical_id=c.get("vertical_id") or "",
-                author=c.get("author") or "",
-                post_excerpt=c.get("post_excerpt") or "",
-                matched_keyword=c.get("matched_keyword") or "",
-                relevance_score=score,
-                pain_summary=sdata.get("pain_summary") or "",
-                draft_reply=sdata.get("draft_reply") or "",
-                posted_at=c.get("posted_at"),
-            )
-            if inserted:
-                saved_count += 1
-
-    return {
-        "ok": True,
-        "subreddits_scanned": len(scanned_subreddits),
-        "posts_fetched": len(all_candidates),
-        "duplicates_skipped": len(existing_ids),
-        "new_scored": scored_count,
-        "leads_saved": saved_count,
-    }
+    # Default / Cloud-safe path: Gemini with Google Search Grounding (never blocked by Reddit cloud-IP 403/429)
+    return _discover_reddit_leads_via_gemini_search(min_save_score=min_save_score)
 
 
 def send_daily_reddit_digest(to_email: Optional[str] = None, min_score: int = 60) -> Dict[str, Any]:
@@ -366,7 +431,7 @@ def send_daily_reddit_digest(to_email: Optional[str] = None, min_score: int = 60
 
     text_blocks = [
         f"TermPatrol Daily Reddit Community Digest — {today_label}",
-        f"Review and copy ready-to-post replies in Admin: https://termpatrol.com/admin?tab=reddit\n",
+        "Review and copy ready-to-post replies in Admin: https://termpatrol.com/admin?tab=reddit\n",
     ]
     html_cards = []
     for ld in leads:
