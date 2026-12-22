@@ -62,7 +62,7 @@ SEARCH_QUERIES: List[str] = [
 ]
 
 USER_AGENT = "web:TermPatrol-CommunityListener:1.0 (by /u/termpatrol_app)"
-GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite")
+GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 
 
 def _extract_reddit_post_id(url: str) -> Optional[str]:
