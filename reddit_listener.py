@@ -305,9 +305,10 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
     whenever Gemini API hits quota (429) or is temporarily unavailable.
     """
     high_intent = (
-        "auto-renew", "auto renew", "auto-renewal", "evergreen",
+        "auto-renew", "auto renew", "auto-renewal", "evergreen", "evergreen clause",
         "cancellation notice", "notice period", "missed renewal",
-        "locked in", "early termination", "cancel contract",
+        "locked in", "stuck in a contract", "early termination",
+        "cancel contract", "vendor cancellation", "cancel vendor",
     )
     vendor_traps = (
         "cintas", "unifirst", "aramark", "copier lease", "xerox", "ricoh",
@@ -444,16 +445,28 @@ def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict
 
     serper_queries = [
         (
-            "Property & Small Business",
-            'site:reddit.com/r/smallbusiness OR site:reddit.com/r/PropertyManagement OR site:reddit.com/r/landlord ("auto-renew" OR "auto renew" OR "evergreen" OR "cancellation notice" OR "notice period")',
+            "PropertyManagement",
+            'site:reddit.com/r/PropertyManagement ("auto-renew" OR "evergreen" OR "vendor contract" OR "notice period")',
         ),
         (
-            "Trades & MSP/IT",
-            'site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing OR site:reddit.com/r/msp ("Cintas" OR "UniFirst" OR "ServiceTitan" OR "copier lease" OR "auto-renew" OR "locked in")',
+            "MSP / IT",
+            'site:reddit.com/r/msp ("auto-renew" OR "evergreen" OR "stuck in a contract" OR "vendor cancellation")',
+        ),
+        (
+            "SmallBusiness",
+            'site:reddit.com/r/smallbusiness ("auto-renew" OR "evergreen clause" OR "missed renewal" OR "cancel vendor")',
+        ),
+        (
+            "SmallBusiness Vendors",
+            'site:reddit.com/r/smallbusiness ("Cintas" OR "UniFirst" OR "copier lease" OR "stuck in a contract" OR "notice period")',
+        ),
+        (
+            "HVAC & Plumbing",
+            'site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing ("ServiceTitan" OR "Cintas" OR "UniFirst" OR "auto-renew" OR "contract")',
         ),
         (
             "Clinics, Restaurants & Firms",
-            'site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/restaurateur OR site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting ("auto-renew" OR "evergreen" OR "vendor contract" OR "cancellation notice" OR "IDEXX" OR "Mindbody")',
+            'site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/restaurateur OR site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting ("auto-renew" OR "evergreen" OR "vendor contract" OR "IDEXX" OR "Mindbody")',
         ),
     ]
 
@@ -503,7 +516,7 @@ def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict
     new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
 
     saved_count = 0
-    for i in range(0, min(len(new_candidates), 36), 12):
+    for i in range(0, min(len(new_candidates), 60), 12):
         batch = new_candidates[i:i + 12]
         scores_map = _score_and_draft_with_gemini(batch)
         for c in batch:
