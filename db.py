@@ -5455,6 +5455,40 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS reddit_community_leads (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    reddit_post_id VARCHAR(64) NOT NULL UNIQUE,
+                    subreddit VARCHAR(80) NOT NULL,
+                    vertical_id VARCHAR(64) NULL,
+                    title VARCHAR(500) NOT NULL,
+                    post_url VARCHAR(500) NOT NULL,
+                    author VARCHAR(120) NULL,
+                    post_excerpt TEXT NULL,
+                    matched_keyword VARCHAR(100) NULL,
+                    relevance_score INT NOT NULL DEFAULT 0,
+                    pain_summary TEXT NULL,
+                    draft_reply TEXT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'new',
+                    digested_at TIMESTAMP NULL,
+                    posted_at TIMESTAMP NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_rcl_status_score (status, relevance_score),
+                    INDEX idx_rcl_sub (subreddit),
+                    INDEX idx_rcl_digested (digested_at)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS reddit_listener_runs (
+                    run_date DATE PRIMARY KEY,
+                    posts_scanned INT NOT NULL DEFAULT 0,
+                    leads_saved INT NOT NULL DEFAULT 0,
+                    digest_sent TINYINT(1) NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -6412,6 +6446,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "interested_leads": interested_leads_list,
         "opened_leads": opened_leads_list,
         "visitor_analytics": get_visitor_analytics_snapshot(),
+        "reddit_leads": list_reddit_leads(limit=120),
     }
 
 
@@ -8533,3 +8568,232 @@ def clear_admin_login_failures(ip_address: str, email: str) -> None:
             """), {"ip": clean_ip, "email": clean_email})
     except Exception as e:
         logger.warning(f"Could not clear admin login failures: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Reddit Community Listener Leads (MySQL Deduplication + HITL Queue)
+# ---------------------------------------------------------------------------
+def get_existing_reddit_post_ids(post_ids: List[str]) -> set:
+    """Return subset of reddit_post_id strings already stored in MySQL for fast pre-Gemini deduplication."""
+    clean_ids = [str(p).strip()[:64] for p in (post_ids or []) if str(p).strip()]
+    if not clean_ids:
+        return set()
+    ensure_billing_and_admin_tables()
+    found = set()
+    try:
+        with engine.connect() as conn:
+            placeholders = ", ".join(f":p{i}" for i in range(len(clean_ids)))
+            params = {f"p{i}": pid for i, pid in enumerate(clean_ids)}
+            rows = conn.execute(
+                text(f"SELECT reddit_post_id FROM reddit_community_leads WHERE reddit_post_id IN ({placeholders})"),
+                params,
+            ).fetchall()
+            found = {str(r[0]) for r in rows}
+    except Exception as e:
+        logger.warning(f"Error checking existing reddit_post_ids: {e}")
+    return found
+
+
+def upsert_reddit_lead(
+    reddit_post_id: str,
+    subreddit: str,
+    title: str,
+    post_url: str,
+    vertical_id: str = "",
+    author: str = "",
+    post_excerpt: str = "",
+    matched_keyword: str = "",
+    relevance_score: int = 0,
+    pain_summary: str = "",
+    draft_reply: str = "",
+    posted_at: Optional[datetime] = None,
+) -> bool:
+    """Insert a deduplicated Reddit community lead. Returns True if newly inserted, False if duplicate."""
+    clean_pid = (reddit_post_id or "").strip()[:64]
+    if not clean_pid or not title or not post_url:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT IGNORE INTO reddit_community_leads (
+                    reddit_post_id, subreddit, vertical_id, title, post_url,
+                    author, post_excerpt, matched_keyword, relevance_score,
+                    pain_summary, draft_reply, status, posted_at
+                ) VALUES (
+                    :pid, :sub, :vid, :title, :url,
+                    :author, :excerpt, :kw, :score,
+                    :pain, :draft, 'new', :posted_at
+                )
+            """), {
+                "pid": clean_pid,
+                "sub": (subreddit or "").strip()[:80],
+                "vid": (vertical_id or "").strip()[:64] or None,
+                "title": (title or "").strip()[:500],
+                "url": (post_url or "").strip()[:500],
+                "author": (author or "").strip()[:120] or None,
+                "excerpt": (post_excerpt or "").strip()[:2000] or None,
+                "kw": (matched_keyword or "").strip()[:100] or None,
+                "score": max(0, min(100, int(relevance_score or 0))),
+                "pain": (pain_summary or "").strip()[:1000] or None,
+                "draft": (draft_reply or "").strip()[:4000] or None,
+                "posted_at": posted_at,
+            })
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error inserting reddit lead {clean_pid}: {e}")
+        return False
+
+
+def list_reddit_leads(limit: int = 120) -> List[Dict[str, Any]]:
+    """Return Reddit community leads ordered by newest & highest relevance score for Admin Reddit tab."""
+    ensure_billing_and_admin_tables()
+    items: List[Dict[str, Any]] = []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT id, reddit_post_id, subreddit, vertical_id, title, post_url,
+                       author, post_excerpt, matched_keyword, relevance_score,
+                       pain_summary, draft_reply, status, digested_at, posted_at, created_at
+                FROM reddit_community_leads
+                ORDER BY
+                    CASE status WHEN 'new' THEN 0 WHEN 'replied' THEN 1 ELSE 2 END ASC,
+                    relevance_score DESC,
+                    created_at DESC
+                LIMIT :lim
+            """), {"lim": max(1, min(300, int(limit or 120)))}).mappings().all()
+            for r in rows:
+                d = dict(r)
+                pa = d.get("posted_at") or d.get("created_at")
+                d["posted_at_display"] = pa.strftime("%b %d, %H:%M") if hasattr(pa, "strftime") else str(pa or "")[:16]
+                da = d.get("digested_at")
+                d["digested_at_display"] = da.strftime("%b %d, %H:%M") if hasattr(da, "strftime") else ""
+                items.append(d)
+    except Exception as e:
+        logger.warning(f"Error listing reddit leads: {e}")
+    return items
+
+
+def get_undigested_reddit_leads(min_score: int = 60, limit: int = 15) -> List[Dict[str, Any]]:
+    """Fetch new, undigested high-scoring Reddit leads for the daily HITL email digest."""
+    ensure_billing_and_admin_tables()
+    items: List[Dict[str, Any]] = []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT id, reddit_post_id, subreddit, vertical_id, title, post_url,
+                       author, post_excerpt, matched_keyword, relevance_score,
+                       pain_summary, draft_reply, status, posted_at, created_at
+                FROM reddit_community_leads
+                WHERE digested_at IS NULL
+                  AND status = 'new'
+                  AND relevance_score >= :min_score
+                ORDER BY relevance_score DESC, created_at DESC
+                LIMIT :lim
+            """), {"min_score": int(min_score), "lim": int(limit)}).mappings().all()
+            items = [dict(r) for r in rows]
+    except Exception as e:
+        logger.warning(f"Error fetching undigested reddit leads: {e}")
+    return items
+
+
+def mark_reddit_leads_digested(lead_ids: List[int]) -> int:
+    """Mark Reddit leads as included in an emailed HITL digest."""
+    clean_ids = [int(i) for i in (lead_ids or []) if str(i).isdigit()]
+    if not clean_ids:
+        return 0
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            placeholders = ", ".join(f":id{i}" for i in range(len(clean_ids)))
+            params = {f"id{i}": lid for i, lid in enumerate(clean_ids)}
+            res = conn.execute(
+                text(f"UPDATE reddit_community_leads SET digested_at = CURRENT_TIMESTAMP WHERE id IN ({placeholders})"),
+                params,
+            )
+            return int(res.rowcount or 0)
+    except Exception as e:
+        logger.warning(f"Error marking reddit leads digested: {e}")
+        return 0
+
+
+def update_reddit_lead_status(lead_id: int, status: str) -> bool:
+    """Update status ('new', 'replied', 'dismissed') of a Reddit lead."""
+    clean_status = (status or "").strip().lower()
+    if clean_status not in ("new", "replied", "dismissed"):
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("UPDATE reddit_community_leads SET status = :st WHERE id = :lid"),
+                {"st": clean_status, "lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error updating reddit lead {lead_id} status: {e}")
+        return False
+
+
+def update_reddit_lead_draft(lead_id: int, draft_reply: str) -> bool:
+    """Save edited HITL draft reply for a Reddit lead."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("UPDATE reddit_community_leads SET draft_reply = :dr WHERE id = :lid"),
+                {"dr": (draft_reply or "").strip()[:4000], "lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error updating reddit lead {lead_id} draft: {e}")
+        return False
+
+
+def delete_reddit_lead(lead_id: int) -> bool:
+    """Delete a Reddit lead from MySQL."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("DELETE FROM reddit_community_leads WHERE id = :lid"),
+                {"lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error deleting reddit lead {lead_id}: {e}")
+        return False
+
+
+def claim_daily_reddit_listener_run(run_date_ymd: str) -> bool:
+    """Atomically claim today's daily Reddit listener run across multi-worker Gunicorn."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT IGNORE INTO reddit_listener_runs (run_date, posts_scanned, leads_saved, digest_sent)
+                VALUES (:rdate, 0, 0, 0)
+            """), {"rdate": run_date_ymd})
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error claiming reddit listener run for {run_date_ymd}: {e}")
+        return False
+
+
+def update_daily_reddit_listener_run(run_date_ymd: str, posts_scanned: int, leads_saved: int, digest_sent: bool) -> None:
+    """Record stats for today's daily Reddit listener run."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE reddit_listener_runs
+                SET posts_scanned = :ps, leads_saved = :ls, digest_sent = :ds
+                WHERE run_date = :rdate
+            """), {
+                "ps": int(posts_scanned),
+                "ls": int(leads_saved),
+                "ds": 1 if digest_sent else 0,
+                "rdate": run_date_ymd,
+            })
+    except Exception as e:
+        logger.warning(f"Error updating reddit listener run stats: {e}")

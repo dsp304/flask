@@ -67,6 +67,9 @@ from db import (
     is_admin_login_locked,
     record_admin_login_failure,
     clear_admin_login_failures,
+    update_reddit_lead_status,
+    update_reddit_lead_draft,
+    delete_reddit_lead,
     update_workspace,
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
@@ -133,6 +136,11 @@ from forwarding_service import (
 from parser import parse_inbound_email, convert_raw_mime_to_payload
 from extractor import extract_contract_from_text, ContractExtractionResult
 from verticals import VERTICAL_CONFIGS
+from reddit_listener import (
+    scan_reddit_communities,
+    send_daily_reddit_digest,
+    run_daily_reddit_listener_if_due,
+)
 from stripe_service import (
     is_stripe_configured,
     is_stripe_test_mode,
@@ -169,6 +177,10 @@ def _start_daily_billing_scheduler():
                 run_daily_billing_if_due()
             except Exception as exc:
                 logger.warning(f"Daily billing scheduler loop notice: {exc}")
+            try:
+                run_daily_reddit_listener_if_due()
+            except Exception as exc:
+                logger.warning(f"Daily Reddit listener loop notice: {exc}")
             time.sleep(60)
 
     t = threading.Thread(target=_loop, name="termpatrol-daily-billing-1am", daemon=True)
@@ -3681,7 +3693,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit"):
         active_tab = "users"
 
     if active_tab == "leads":
@@ -4135,6 +4147,70 @@ def admin_send_lead_outreach_action():
         "failed_count": failed_count,
         "errors": errors[:5],
     }), 200
+
+
+@app.route("/admin/reddit/scan", methods=["POST"])
+def admin_reddit_scan():
+    """On-demand scan of B2B subreddits with Gemini scoring, MySQL deduplication, and draft replies."""
+    if not _require_superuser():
+        flash("Superuser administrator privileges required.", "error")
+        return redirect(url_for("auth_login"))
+    try:
+        res = scan_reddit_communities()
+        flash(
+            f"Reddit scan complete: fetched {res.get('posts_fetched', 0)} posts across {res.get('subreddits_scanned', 0)} subreddits, "
+            f"skipped {res.get('duplicates_skipped', 0)} duplicates, saved {res.get('leads_saved', 0)} new high-signal leads.",
+            "success",
+        )
+    except Exception as exc:
+        logger.warning(f"Manual Reddit scan error: {exc}")
+        flash(f"Reddit scan encountered an error: {exc}", "error")
+    return redirect(url_for("admin_universal_view", tab="reddit"))
+
+
+@app.route("/admin/reddit/send-digest", methods=["POST"])
+def admin_reddit_send_digest():
+    """Send the Human-in-the-Loop (HITL) Reddit email digest immediately to admin."""
+    if not _require_superuser():
+        flash("Superuser administrator privileges required.", "error")
+        return redirect(url_for("auth_login"))
+    res = send_daily_reddit_digest()
+    if res.get("sent"):
+        flash(f"Sent Reddit HITL digest with {res.get('count', 0)} lead(s) to {res.get('to')}.", "success")
+    elif res.get("ok"):
+        flash(res.get("message") or "No new undigested Reddit leads to email.", "info")
+    else:
+        flash(f"Could not send Reddit digest: {res.get('message')}", "error")
+    return redirect(url_for("admin_universal_view", tab="reddit"))
+
+
+@app.route("/admin/reddit/<int:lead_id>/update", methods=["POST"])
+def admin_reddit_update(lead_id: int):
+    """Update status ('new', 'replied', 'dismissed') and/or edited draft reply for a Reddit lead."""
+    if not _require_superuser():
+        flash("Superuser administrator privileges required.", "error")
+        return redirect(url_for("auth_login"))
+    new_status = (request.form.get("status") or "").strip().lower()
+    new_draft = request.form.get("draft_reply")
+    if new_draft is not None:
+        update_reddit_lead_draft(lead_id, new_draft)
+    if new_status in ("new", "replied", "dismissed"):
+        update_reddit_lead_status(lead_id, new_status)
+        flash(f"Reddit lead marked as {new_status}.", "success")
+    else:
+        flash("Saved edited Reddit draft reply.", "success")
+    return redirect(url_for("admin_universal_view", tab="reddit"))
+
+
+@app.route("/admin/reddit/<int:lead_id>/delete", methods=["POST"])
+def admin_reddit_delete(lead_id: int):
+    """Delete a Reddit lead from MySQL."""
+    if not _require_superuser():
+        flash("Superuser administrator privileges required.", "error")
+        return redirect(url_for("auth_login"))
+    delete_reddit_lead(lead_id)
+    flash("Removed Reddit lead.", "info")
+    return redirect(url_for("admin_universal_view", tab="reddit"))
 
 
 if __name__ == "__main__":
