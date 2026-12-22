@@ -91,7 +91,7 @@ def filter_verified_online_leads(leads: List[Dict[str, Any]], max_count: int = 2
         return []
 
     def _check(lead: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        ok, norm_url = verify_website_online(str(lead.get("website") or ""))
+        ok, norm_url = verify_website_online(str(lead.get("website") or ""), timeout=3)
         if not ok:
             return None
         copy = dict(lead)
@@ -100,12 +100,22 @@ def filter_verified_online_leads(leads: List[Dict[str, Any]], max_count: int = 2
         return copy
 
     verified: List[Dict[str, Any]] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
-        for res in pool.map(_check, leads):
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+    try:
+        futures = [pool.submit(_check, ld) for ld in leads]
+        for fut in concurrent.futures.as_completed(futures, timeout=12):
+            try:
+                res = fut.result()
+            except Exception:
+                res = None
             if res is not None:
                 verified.append(res)
                 if len(verified) >= max_count:
                     break
+    except concurrent.futures.TimeoutError:
+        logger.info(f"Website verification reached 12s budget with {len(verified)} verified leads.")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     return verified
 
 
@@ -644,8 +654,11 @@ Return ONLY valid JSON matching:
     client = get_genai_client()
     transient_codes = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED")
 
-    # Attempt 1: Google Search Grounding (for live business contact info) with retry
+    # Attempt 1: Google Search Grounding (abort immediately on 429 quota so we don't stall)
+    grounding_quota_exhausted = False
     for g_model in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        if grounding_quota_exhausted:
+            break
         for attempt in range(2):
             try:
                 resp = client.models.generate_content(
@@ -665,12 +678,15 @@ Return ONLY valid JSON matching:
             except Exception as g_err:
                 err_msg = str(g_err)
                 logger.info(f"Grounded lead generation ({g_model}, attempt {attempt + 1}) notice for {clean_v}: {err_msg}")
+                if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg:
+                    grounding_quota_exhausted = True
+                    break
                 if attempt == 0 and any(c in err_msg for c in transient_codes):
-                    time.sleep(1.5)
+                    time.sleep(1.0)
                     continue
                 break
 
-    # Attempt 2: Structured JSON schema across supported Gemini 3.x models with retry on 503/429
+    # Attempt 2: Structured JSON schema across supported Gemini 3.x models (single verification pass)
     last_err: Optional[Exception] = None
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
         for attempt in range(2):
@@ -687,14 +703,12 @@ Return ONLY valid JSON matching:
                 parsed = getattr(resp, "parsed", None)
                 if parsed and getattr(parsed, "leads", None):
                     leads_dicts = [item.model_dump() for item in parsed.leads]
+                else:
+                    leads_dicts = _extract_json_leads(getattr(resp, "text", "") or "")
+                if leads_dicts:
                     verified = filter_verified_online_leads(leads_dicts, max_count=count)
                     if verified:
                         return {"ok": True, "leads": verified, "grounded": False, "model": model_name, "checked": len(leads_dicts)}
-                leads = _extract_json_leads(getattr(resp, "text", "") or "")
-                if leads:
-                    verified = filter_verified_online_leads(leads, max_count=count)
-                    if verified:
-                        return {"ok": True, "leads": verified, "grounded": False, "model": model_name, "checked": len(leads)}
                 break
             except Exception as e:
                 last_err = e
