@@ -1109,6 +1109,9 @@
               <button type="button" onclick="copyRedditDraft({{ rl.id }}, this)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition">
                 📋 Copy Reply
               </button>
+              <button type="submit" formaction="/admin/reddit/{{ rl.id }}/regenerate" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] transition">
+                ✨ Regenerate Reply
+              </button>
               <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-800 dark:text-white font-bold text-[11px] transition">
                 Save Edit
               </button>

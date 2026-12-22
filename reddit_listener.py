@@ -188,17 +188,18 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
 
     for theme_name, subs_csv, kw_hint in search_batches:
         prompt = (
+            f"You are a B2B community advisor for TermPatrol, a tool that tracks vendor contract renewals and notice deadlines.\n"
             f"Use Google Search to find 8 real, existing Reddit discussion threads (URLs containing reddit.com/r/.../comments/...) "
-            f"from these B2B subreddits: {subs_csv} (or closely related B2B owner subreddits) "
-            f"where a business owner, office manager, practice manager, or property manager is dealing with: {kw_hint}.\n\n"
+            f"from these B2B subreddits: {subs_csv} where a business owner, operator, property manager, or IT/MSP leader is dealing with: {kw_hint}.\n\n"
             "STRICT RULES:\n"
-            "1. Every post_url MUST be a real Reddit thread URL returned by Google Search containing `/comments/` — NEVER invent or fabricate a URL.\n"
-            "2. Score each post from 0 to 100 based on genuine B2B vendor contract auto-renewal / cancellation-window / evergreen-clause pain.\n"
-            "3. For each post, write a genuinely helpful, human-sounding Reddit reply (under 115 words, plain conversational tone, zero corporate hype). "
-            "Give 2-3 sentences of real practical advice first (checking written notice clauses, sending certified/written notice early, setting calendar buffers). "
-            "At the end, add one low-pressure sentence mentioning you're building a small beta tool called TermPatrol (https://termpatrol.com?utm_source=reddit) "
-            "that watches vendor emails for renewal cutoffs and offer a free beta invite if helpful.\n\n"
-            "Return ONLY a JSON array (no markdown fences, no commentary):\n"
+            "1. Every post_url MUST be a real Reddit thread URL returned by Google Search containing `/comments/` — NEVER invent a URL.\n"
+            "2. Score each post 0-100 on genuine B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n"
+            "3. Rules for draft_reply:\n"
+            "- Write like a helpful peer, NOT a marketer.\n"
+            "- First, give 2-3 sentences of genuinely useful, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
+            "- Only at the very end, add one soft, natural sentence mentioning you built a lightweight tool (TermPatrol) to catch these notice windows automatically — NO links, NO hard pitch, NO exclamation-mark hype.\n"
+            "- Keep the total reply under 100 words.\n\n"
+            "Return ONLY a JSON array (no markdown fences):\n"
             '[{"subreddit": "smallbusiness", "title": "...", "post_url": "https://www.reddit.com/r/.../comments/.../", '
             '"post_excerpt": "1-2 sentence summary of the OP post", "matched_keyword": "auto-renew", '
             '"relevance_score": 85, "pain_summary": "1 sentence summary of the vendor renewal pain", "draft_reply": "..."}]'
@@ -234,11 +235,7 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
                         seen_urls.add(url)
                         sub = str(item.get("subreddit") or _extract_subreddit_from_url(url)).strip().lstrip("r/")
                         vid = SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
-                        slug = VERTICAL_URL_PATHS.get(vid, "/")
-                        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{sub.lower()}"
                         draft = str(item.get("draft_reply") or "").strip()
-                        if "termpatrol.com" in draft and "utm_campaign=" not in draft:
-                            draft = draft.replace("https://termpatrol.com?utm_source=reddit", utm_link).replace("https://termpatrol.com", utm_link)
                         discovered_items.append({
                             "reddit_post_id": pid,
                             "subreddit": sub[:80],
@@ -344,9 +341,7 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
         score = max(0, min(100, score))
 
         sub = str(c.get("subreddit") or "smallbusiness")
-        vid = c.get("vertical_id") or SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
-        slug = VERTICAL_URL_PATHS.get(vid, "/")
-        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{sub.lower()}"
+        sub_l = sub.lower()
 
         matched = (hi_hits + vt_hits)[:3]
         pain_summary = (
@@ -354,11 +349,7 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
             if matched
             else f"Potential vendor renewal discussion in r/{sub}."
         )
-        draft_reply = (
-            "Those evergreen auto-renewal clauses catch so many small offices off guard — vendors often require written non-renewal notice 60 to 90 days before the term ends. "
-            "First step is pulling the original signed PDF to check the exact notice method (certified mail vs email) and sending written notice right away so you have a timestamped trail.\n\n"
-            f"I'm building a lightweight beta tool called TermPatrol ({utm_link}) that pulls those cutoff dates from vendor emails onto your calendar — happy to share a free beta invite if helpful."
-        )
+        draft_reply = _build_tailored_fallback_reply(title, excerpt, sub_l, blob)
         out[c["reddit_post_id"]] = {
             "relevance_score": score,
             "pain_summary": pain_summary,
@@ -367,10 +358,48 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
     return out
 
 
+def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blob: str) -> str:
+    """Build a topic-specific, peer-tone reply (<100 words, no links, no exclamation hype) when Gemini is unavailable."""
+    if any(k in blob for k in ("cintas", "unifirst", "aramark", "uniform", "linen", "towel")):
+        advice = (
+            "Uniform and linen agreements are notorious for buried 60-to-90-day certified-mail cancellation windows and automatic multi-year rollovers. "
+            "Ask your rep for the original signed agreement and document every service miss or billing discrepancy in writing—most reps will negotiate an early exit or rate freeze once they see you have a paper trail and are ready to send formal non-renewal notice."
+        )
+    elif any(k in blob for k in ("copier", "printer", "xerox", "ricoh", "konica")):
+        advice = (
+            "Commercial copier leases almost always separate the equipment lease from the maintenance/click-charge agreement, and both can auto-renew if written notice isn't sent 60–90 days ahead. "
+            "Send formal non-renewal notice to the exact leasing company address on the contract via certified mail now, and request the written buyout and return-shipping instructions so you aren't hit with evergreen billing."
+        )
+    elif sub_lower == "msp" or any(k in blob for k in ("kaseya", "connectwise", "datto", "rmm", "psa", "pax8", "msp")):
+        advice = (
+            "MSP vendor contracts are tough once a renewal window slips, especially when they tie multi-year seat minimums to an evergreen clause. "
+            "Pull the original order form and MSA to verify whether they sent any required advance renewal notice, then escalate in writing to your account director with a clear cancellation date for the end of the current term so it doesn't roll over again."
+        )
+    elif sub_lower in ("propertymanagement", "landlord") or any(k in blob for k in ("landscaping", "snow", "elevator", "hvac", "waste", "dumpster", "hoa")):
+        advice = (
+            "Property vendor agreements often hide 60-day written notice clauses and automatic 12-month extensions in the fine print. "
+            "Check whether your state or province requires the vendor to send advance written notice before enforcing an auto-renewal, and send a dated non-renewal letter now so you have leverage to renegotiate or switch at term end."
+        )
+    elif any(k in blob for k in ("servicetitan", "mindbody", "idexx", "antech", "software", "saas", "crm", "pos")):
+        advice = (
+            "B2B software vendors rely heavily on 30-to-60-day pre-renewal notice windows and quiet seat or price uplifts. "
+            "Reply directly to your account rep and billing email in writing today to put them on formal notice of non-renewal, and ask for the exact clause they're relying on—many will waive a rollover if you push back firmly in writing."
+        )
+    else:
+        advice = (
+            "First step is pulling the original signed agreement to check the exact notice window and required delivery method, since many B2B vendors reject emailed notices if the clause specifies certified mail. "
+            "Send written non-renewal notice right away to stop another cycle from locking in, and check if local commercial auto-renewal laws required them to remind you beforehand."
+        )
+    return (
+        f"{advice} "
+        "I got burned by these cutoffs enough times that I built a lightweight tool called TermPatrol to catch vendor notice windows automatically from email."
+    )
+
+
 def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """
-    Score Reddit candidates (0-100) and draft HITL replies via Gemini,
-    automatically falling back to smart keyword heuristic scoring if Gemini hits quota (429).
+    Score Reddit candidates (0-100) and draft customized peer-tone HITL replies via Gemini,
+    automatically falling back to tailored keyword scoring/replies if Gemini hits quota (429).
     """
     if not candidates:
         return {}
@@ -386,22 +415,25 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
 
     compact_posts = []
     for c in candidates:
-        slug = VERTICAL_URL_PATHS.get(c.get("vertical_id") or "", "/")
-        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{c['subreddit'].lower()}"
         compact_posts.append({
             "id": c["reddit_post_id"],
             "subreddit": f"r/{c['subreddit']}",
             "title": c["title"],
             "excerpt": (c.get("post_excerpt") or "")[:700],
-            "utm_link": utm_link,
         })
 
     prompt = (
-        "Score each Reddit post (0-100) for genuine B2B vendor contract auto-renewal, evergreen rollover, "
-        "or missed cancellation-notice pain. For posts scoring >= 55, write a helpful, peer-tone Reddit reply "
-        "under 115 words (practical advice first, low-pressure mention of TermPatrol with utm_link at the end).\n\n"
+        "You are a B2B community advisor for TermPatrol, a tool that tracks vendor contract renewals and notice deadlines.\n"
+        "Analyze each provided forum post and decide if the author is a business owner, operator, property manager, or IT/MSP leader "
+        "dealing with a B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n\n"
+        "Score each post 0-100 on relevance.\n\n"
+        "Rules for draft_reply (for every post):\n"
+        "- Write like a helpful peer, NOT a marketer.\n"
+        "- First, give 2-3 sentences of genuinely useful, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
+        "- Only at the very end, add one soft, natural sentence mentioning you built a lightweight tool (TermPatrol) to catch these notice windows automatically — NO links, NO hard pitch, NO exclamation-mark hype.\n"
+        "- Keep the total reply under 100 words.\n\n"
         f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
-        'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "...", "draft_reply": "..."}]'
+        'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
     )
 
     for model_name in GEMINI_MODELS:
@@ -431,6 +463,22 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
             logger.warning(f"Reddit Gemini scorer {model_name} failed (falling back to keyword scorer): {exc}")
             continue
     return _heuristic_score_and_draft(candidates)
+
+
+def regenerate_reddit_reply_for_lead(lead: Dict[str, Any]) -> str:
+    """Regenerate a customized peer-tone reply (<100 words, no links) for a single saved Reddit lead."""
+    if not lead:
+        return ""
+    cand = {
+        "reddit_post_id": str(lead.get("reddit_post_id") or f"lead_{lead.get('id')}"),
+        "subreddit": str(lead.get("subreddit") or "smallbusiness"),
+        "vertical_id": str(lead.get("vertical_id") or ""),
+        "title": str(lead.get("title") or ""),
+        "post_excerpt": str(lead.get("post_excerpt") or ""),
+    }
+    res = _score_and_draft_with_gemini([cand])
+    item = res.get(cand["reddit_post_id"]) or {}
+    return str(item.get("draft_reply") or "").strip()
 
 
 def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict[str, Any]]:

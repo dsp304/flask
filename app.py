@@ -70,6 +70,7 @@ from db import (
     update_reddit_lead_status,
     update_reddit_lead_draft,
     delete_reddit_lead,
+    list_reddit_leads,
     update_workspace,
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
@@ -140,6 +141,7 @@ from reddit_listener import (
     scan_reddit_communities,
     send_daily_reddit_digest,
     run_daily_reddit_listener_if_due,
+    regenerate_reddit_reply_for_lead,
 )
 from stripe_service import (
     is_stripe_configured,
@@ -4202,6 +4204,26 @@ def admin_reddit_update(lead_id: int):
         flash(f"Reddit lead marked as {new_status}.", "success")
     else:
         flash("Saved edited Reddit draft reply.", "success")
+    return redirect(url_for("admin_universal_view", tab="reddit"))
+
+
+@app.route("/admin/reddit/<int:lead_id>/regenerate", methods=["POST"])
+def admin_reddit_regenerate(lead_id: int):
+    """Regenerate a tailored peer-tone HITL draft reply for a single saved Reddit lead."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    leads = list_reddit_leads(limit=300)
+    target = next((x for x in leads if int(x.get("id") or 0) == int(lead_id)), None)
+    if not target:
+        flash("Reddit lead not found.", "error")
+        return redirect(url_for("admin_universal_view", tab="reddit"))
+    new_reply = regenerate_reddit_reply_for_lead(target)
+    if new_reply:
+        update_reddit_lead_draft(lead_id, new_reply)
+        flash("Regenerated customized peer-tone reply.", "success")
+    else:
+        flash("Could not regenerate reply right now.", "warning")
     return redirect(url_for("admin_universal_view", tab="reddit"))
 
 
