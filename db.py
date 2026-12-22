@@ -5489,6 +5489,36 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS x_community_leads (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    x_post_id VARCHAR(64) NOT NULL UNIQUE,
+                    author_handle VARCHAR(120) NULL,
+                    title VARCHAR(500) NOT NULL,
+                    post_url VARCHAR(500) NOT NULL,
+                    post_excerpt TEXT NULL,
+                    matched_topic VARCHAR(120) NULL,
+                    relevance_score INT NOT NULL DEFAULT 0,
+                    pain_summary TEXT NULL,
+                    draft_reply TEXT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'new',
+                    digested_at TIMESTAMP NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_xcl_status_score (status, relevance_score),
+                    INDEX idx_xcl_digested (digested_at)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS x_listener_runs (
+                    run_date DATE PRIMARY KEY,
+                    posts_scanned INT NOT NULL DEFAULT 0,
+                    leads_saved INT NOT NULL DEFAULT 0,
+                    digest_sent TINYINT(1) NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -6447,6 +6477,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "opened_leads": opened_leads_list,
         "visitor_analytics": get_visitor_analytics_snapshot(),
         "reddit_leads": list_reddit_leads(limit=120),
+        "x_leads": list_x_leads(limit=120),
     }
 
 
@@ -8797,3 +8828,216 @@ def update_daily_reddit_listener_run(run_date_ymd: str, posts_scanned: int, lead
             })
     except Exception as e:
         logger.warning(f"Error updating reddit listener run stats: {e}")
+
+
+# ---------------------------------------------------------------------------
+# X (Twitter) Community Listener Leads (MySQL Deduplication + HITL Queue)
+# ---------------------------------------------------------------------------
+def get_existing_x_post_ids(post_ids: List[str]) -> set:
+    """Return subset of x_post_id strings already stored in MySQL for pre-scoring deduplication."""
+    clean_ids = [str(p).strip()[:64] for p in (post_ids or []) if str(p).strip()]
+    if not clean_ids:
+        return set()
+    ensure_billing_and_admin_tables()
+    found = set()
+    try:
+        with engine.connect() as conn:
+            placeholders = ", ".join(f":p{i}" for i in range(len(clean_ids)))
+            params = {f"p{i}": pid for i, pid in enumerate(clean_ids)}
+            rows = conn.execute(
+                text(f"SELECT x_post_id FROM x_community_leads WHERE x_post_id IN ({placeholders})"),
+                params,
+            ).fetchall()
+            found = {str(r[0]) for r in rows}
+    except Exception as e:
+        logger.warning(f"Error checking existing x_post_ids: {e}")
+    return found
+
+
+def upsert_x_lead(
+    x_post_id: str,
+    title: str,
+    post_url: str,
+    author_handle: str = "",
+    post_excerpt: str = "",
+    matched_topic: str = "",
+    relevance_score: int = 0,
+    pain_summary: str = "",
+    draft_reply: str = "",
+) -> bool:
+    """Insert a deduplicated X lead. Returns True if newly inserted, False if duplicate."""
+    clean_pid = (x_post_id or "").strip()[:64]
+    if not clean_pid or not post_url:
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT IGNORE INTO x_community_leads (
+                    x_post_id, author_handle, title, post_url, post_excerpt,
+                    matched_topic, relevance_score, pain_summary, draft_reply, status
+                ) VALUES (
+                    :pid, :handle, :title, :url, :excerpt,
+                    :topic, :score, :pain, :draft, 'new'
+                )
+            """), {
+                "pid": clean_pid,
+                "handle": (author_handle or "").strip()[:120] or None,
+                "title": (title or "X Post").strip()[:500],
+                "url": (post_url or "").strip()[:500],
+                "excerpt": (post_excerpt or "").strip()[:2000] or None,
+                "topic": (matched_topic or "").strip()[:120] or None,
+                "score": max(0, min(100, int(relevance_score or 0))),
+                "pain": (pain_summary or "").strip()[:1000] or None,
+                "draft": (draft_reply or "").strip()[:1000] or None,
+            })
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error inserting X lead {clean_pid}: {e}")
+        return False
+
+
+def list_x_leads(limit: int = 120) -> List[Dict[str, Any]]:
+    """Return X community leads ordered by status, score, and newest first."""
+    ensure_billing_and_admin_tables()
+    items: List[Dict[str, Any]] = []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT id, x_post_id, author_handle, title, post_url, post_excerpt,
+                       matched_topic, relevance_score, pain_summary, draft_reply,
+                       status, digested_at, created_at
+                FROM x_community_leads
+                ORDER BY
+                    CASE status WHEN 'new' THEN 0 WHEN 'replied' THEN 1 ELSE 2 END ASC,
+                    relevance_score DESC,
+                    created_at DESC
+                LIMIT :lim
+            """), {"lim": max(1, min(300, int(limit or 120)))}).mappings().all()
+            for r in rows:
+                d = dict(r)
+                ca = d.get("created_at")
+                d["created_at_display"] = ca.strftime("%b %d, %H:%M") if hasattr(ca, "strftime") else str(ca or "")[:16]
+                da = d.get("digested_at")
+                d["digested_at_display"] = da.strftime("%b %d, %H:%M") if hasattr(da, "strftime") else ""
+                items.append(d)
+    except Exception as e:
+        logger.warning(f"Error listing X leads: {e}")
+    return items
+
+
+def get_undigested_x_leads(min_score: int = 60, limit: int = 15) -> List[Dict[str, Any]]:
+    """Fetch new, undigested high-scoring X leads for the daily HITL email digest."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT id, x_post_id, author_handle, title, post_url, post_excerpt,
+                       matched_topic, relevance_score, pain_summary, draft_reply, status, created_at
+                FROM x_community_leads
+                WHERE digested_at IS NULL
+                  AND status = 'new'
+                  AND relevance_score >= :min_score
+                ORDER BY relevance_score DESC, created_at DESC
+                LIMIT :lim
+            """), {"min_score": int(min_score), "lim": int(limit)}).mappings().all()
+            return [dict(r) for r in rows]
+    except Exception as e:
+        logger.warning(f"Error fetching undigested X leads: {e}")
+        return []
+
+
+def mark_x_leads_digested(lead_ids: List[int]) -> int:
+    clean_ids = [int(i) for i in (lead_ids or []) if str(i).isdigit()]
+    if not clean_ids:
+        return 0
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            placeholders = ", ".join(f":id{i}" for i in range(len(clean_ids)))
+            params = {f"id{i}": lid for i, lid in enumerate(clean_ids)}
+            res = conn.execute(
+                text(f"UPDATE x_community_leads SET digested_at = CURRENT_TIMESTAMP WHERE id IN ({placeholders})"),
+                params,
+            )
+            return int(res.rowcount or 0)
+    except Exception as e:
+        logger.warning(f"Error marking X leads digested: {e}")
+        return 0
+
+
+def update_x_lead_status(lead_id: int, status: str) -> bool:
+    clean_status = (status or "").strip().lower()
+    if clean_status not in ("new", "replied", "dismissed"):
+        return False
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("UPDATE x_community_leads SET status = :st WHERE id = :lid"),
+                {"st": clean_status, "lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error updating X lead {lead_id} status: {e}")
+        return False
+
+
+def update_x_lead_draft(lead_id: int, draft_reply: str) -> bool:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("UPDATE x_community_leads SET draft_reply = :dr WHERE id = :lid"),
+                {"dr": (draft_reply or "").strip()[:1000], "lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error updating X lead {lead_id} draft: {e}")
+        return False
+
+
+def delete_x_lead(lead_id: int) -> bool:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text("DELETE FROM x_community_leads WHERE id = :lid"),
+                {"lid": int(lead_id)},
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error deleting X lead {lead_id}: {e}")
+        return False
+
+
+def claim_daily_x_listener_run(run_date_ymd: str) -> bool:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT IGNORE INTO x_listener_runs (run_date, posts_scanned, leads_saved, digest_sent)
+                VALUES (:rdate, 0, 0, 0)
+            """), {"rdate": run_date_ymd})
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error claiming X listener run for {run_date_ymd}: {e}")
+        return False
+
+
+def update_daily_x_listener_run(run_date_ymd: str, posts_scanned: int, leads_saved: int, digest_sent: bool) -> None:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE x_listener_runs
+                SET posts_scanned = :ps, leads_saved = :ls, digest_sent = :ds
+                WHERE run_date = :rdate
+            """), {
+                "ps": int(posts_scanned),
+                "ls": int(leads_saved),
+                "ds": 1 if digest_sent else 0,
+                "rdate": run_date_ymd,
+            })
+    except Exception as e:
+        logger.warning(f"Error updating X listener run stats: {e}")

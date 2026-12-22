@@ -71,6 +71,10 @@ from db import (
     update_reddit_lead_draft,
     delete_reddit_lead,
     list_reddit_leads,
+    update_x_lead_status,
+    update_x_lead_draft,
+    delete_x_lead,
+    list_x_leads,
     update_workspace,
     seed_sample_workspaces_and_contracts,
     perform_24_month_mailbox_scan,
@@ -143,6 +147,12 @@ from reddit_listener import (
     run_daily_reddit_listener_if_due,
     regenerate_reddit_reply_for_lead,
 )
+from x_listener import (
+    scan_x_communities,
+    send_daily_x_digest,
+    run_daily_x_listener_if_due,
+    regenerate_x_reply_for_lead,
+)
 from stripe_service import (
     is_stripe_configured,
     is_stripe_test_mode,
@@ -183,6 +193,10 @@ def _start_daily_billing_scheduler():
                 run_daily_reddit_listener_if_due()
             except Exception as exc:
                 logger.warning(f"Daily Reddit listener loop notice: {exc}")
+            try:
+                run_daily_x_listener_if_due()
+            except Exception as exc:
+                logger.warning(f"Daily X listener loop notice: {exc}")
             time.sleep(60)
 
     t = threading.Thread(target=_loop, name="termpatrol-daily-billing-1am", daemon=True)
@@ -3695,7 +3709,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit", "x"):
         active_tab = "users"
 
     if active_tab == "leads":
@@ -4236,6 +4250,93 @@ def admin_reddit_delete(lead_id: int):
     delete_reddit_lead(lead_id)
     flash("Removed Reddit lead.", "info")
     return redirect(url_for("admin_universal_view", tab="reddit"))
+
+
+@app.route("/admin/x/scan", methods=["POST"])
+def admin_x_scan():
+    """On-demand scan of public X (Twitter) posts via Serper.dev with Gemini/fallback scoring & HITL replies."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    try:
+        res = scan_x_communities()
+        if res.get("warning"):
+            flash(res["warning"], "warning")
+        else:
+            flash(
+                f"X scan complete: fetched {res.get('posts_fetched', 0)} posts across {res.get('queries_run', 0)} searches, "
+                f"skipped {res.get('duplicates_skipped', 0)} duplicates, saved {res.get('leads_saved', 0)} new high-signal leads.",
+                "success",
+            )
+    except Exception as exc:
+        logger.warning(f"Manual X scan error: {exc}")
+        flash(f"X scan encountered an error: {exc}", "error")
+    return redirect(url_for("admin_universal_view", tab="x"))
+
+
+@app.route("/admin/x/send-digest", methods=["POST"])
+def admin_x_send_digest():
+    """Send the Human-in-the-Loop (HITL) X email digest immediately to admin."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    res = send_daily_x_digest()
+    if res.get("sent"):
+        flash(f"Sent X HITL digest with {res.get('count', 0)} lead(s) to {res.get('to')}.", "success")
+    elif res.get("ok"):
+        flash(res.get("message") or "No new undigested X leads to email.", "info")
+    else:
+        flash(f"Could not send X digest: {res.get('message')}", "error")
+    return redirect(url_for("admin_universal_view", tab="x"))
+
+
+@app.route("/admin/x/<int:lead_id>/update", methods=["POST"])
+def admin_x_update(lead_id: int):
+    """Update status ('new', 'replied', 'dismissed') and/or edited draft reply for an X lead."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    new_status = (request.form.get("status") or "").strip().lower()
+    new_draft = request.form.get("draft_reply")
+    if new_draft is not None:
+        update_x_lead_draft(lead_id, new_draft)
+    if new_status in ("new", "replied", "dismissed"):
+        update_x_lead_status(lead_id, new_status)
+        flash(f"X lead marked as {new_status}.", "success")
+    else:
+        flash("Saved edited X draft reply.", "success")
+    return redirect(url_for("admin_universal_view", tab="x"))
+
+
+@app.route("/admin/x/<int:lead_id>/regenerate", methods=["POST"])
+def admin_x_regenerate(lead_id: int):
+    """Regenerate a tailored <240-char peer-tone reply for a single saved X lead."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    leads = list_x_leads(limit=300)
+    target = next((x for x in leads if int(x.get("id") or 0) == int(lead_id)), None)
+    if not target:
+        flash("X lead not found.", "error")
+        return redirect(url_for("admin_universal_view", tab="x"))
+    new_reply = regenerate_x_reply_for_lead(target)
+    if new_reply:
+        update_x_lead_draft(lead_id, new_reply)
+        flash("Regenerated customized X peer-tone reply.", "success")
+    else:
+        flash("Could not regenerate X reply right now.", "warning")
+    return redirect(url_for("admin_universal_view", tab="x"))
+
+
+@app.route("/admin/x/<int:lead_id>/delete", methods=["POST"])
+def admin_x_delete(lead_id: int):
+    """Delete an X lead from MySQL."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    delete_x_lead(lead_id)
+    flash("Removed X lead.", "info")
+    return redirect(url_for("admin_universal_view", tab="x"))
 
 
 if __name__ == "__main__":
