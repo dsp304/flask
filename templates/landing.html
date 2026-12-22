@@ -639,12 +639,12 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
 
       <!-- Section Heading -->
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div class="space-y-2 max-w-2xl">
           <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
             22 Tailored Industry Playbooks
           </div>
-          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Built for the vendors your industry relies on
           </h2>
           <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400">
@@ -652,8 +652,8 @@
           </p>
         </div>
 
-        <!-- Prev / Next Quick Controls -->
-        <div class="flex items-center space-x-2 shrink-0">
+        <!-- Desktop Prev / Next Quick Controls -->
+        <div class="hidden lg:flex items-center space-x-2 shrink-0">
           <button
             type="button"
             onclick="stepVertical(-1)"
@@ -678,11 +678,54 @@
         </div>
       </div>
 
-      <!-- 2-Column Tabbed Industry Explorer (ContractSafe Testimonial/Vertical Tab Pattern) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <!-- Mobile & Tablet Compact Industry Selector Bar (replaces tall list on small screens) -->
+      <div class="lg:hidden space-y-2">
+        <label for="industry-mobile-select" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Choose Your Industry (<span id="industry-mobile-counter">1 / {{ vertical_order|length }}</span>)
+        </label>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick="stepVertical(-1)"
+            aria-label="Previous industry"
+            class="w-11 h-11 shrink-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 active:bg-indigo-600 active:text-white shadow-sm flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div class="relative flex-1 min-w-0">
+            <select
+              id="industry-mobile-select"
+              onchange="selectIndustry(this.value, true)"
+              class="w-full h-11 appearance-none rounded-2xl bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-800 pl-4 pr-10 text-sm font-bold text-slate-900 dark:text-white shadow-sm focus:outline-none focus:border-indigo-600 truncate">
+              {% for vid in vertical_order %}
+              {% set vcfg = all_verticals[vid] %}
+              <option value="{{ vid }}" {% if vid == active_vid %}selected{% endif %}>
+                {{ vcfg.display_name }} ({{ vcfg.stat_metric }})
+              </option>
+              {% endfor %}
+            </select>
+            <svg class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+          <button
+            type="button"
+            onclick="stepVertical(1)"
+            aria-label="Next industry"
+            class="w-11 h-11 shrink-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 active:bg-indigo-600 active:text-white shadow-sm flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
 
-        <!-- Left Column: Scrollable Industry Tabs -->
-        <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
+      <!-- 2-Column Tabbed Industry Explorer (Desktop) + Single-Column Card (Mobile) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+        <!-- Left Column: Desktop Scrollable Industry Tabs -->
+        <div class="hidden lg:block lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
           <div class="max-h-[460px] overflow-y-auto pr-1 space-y-1" role="tablist" aria-label="Industries">
             {% for vid in vertical_order %}
             {% set vcfg = all_verticals[vid] %}
@@ -703,32 +746,38 @@
 
         <!-- Right Column: Active Industry Showcase Card -->
         <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-          <!-- 16:9 Custom Industry Hero Photo -->
-          <div class="relative aspect-[16/9] bg-slate-900 overflow-hidden">
+          <!-- Custom Industry Hero Photo -->
+          <div class="relative aspect-[16/10] sm:aspect-[16/9] bg-slate-900 overflow-hidden">
             <img
               id="industry-hero-img"
               src="{{ url_for('static', filename='images/verticals/' ~ active_vid ~ '.jpg') }}"
               onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/verticals/general_b2b.jpg') }}';"
               alt="{{ active_v.display_name }}"
               class="w-full h-full object-cover object-center transition-opacity duration-300" />
-            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent pt-16 pb-5 px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Industry Spotlight</div>
-                <h3 id="industry-display-name" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent pt-12 sm:pt-16 pb-3.5 sm:pb-5 px-4 sm:px-6 flex items-end justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-300">Industry Spotlight</div>
+                <h3 id="industry-display-name" class="text-xl sm:text-3xl font-extrabold text-white tracking-tight truncate">
                   {{ active_v.display_name }}
                 </h3>
               </div>
-              <div class="px-4 py-2 rounded-2xl bg-slate-950/75 border border-white/15 backdrop-blur-md text-right shrink-0">
+              <div class="hidden sm:block px-4 py-2 rounded-2xl bg-slate-950/75 border border-white/15 backdrop-blur-md text-right shrink-0">
                 <div id="industry-stat-label" class="text-[10px] font-bold uppercase tracking-wider text-slate-300">{{ active_v.stat_label }}</div>
                 <div id="industry-stat-metric" class="text-xl sm:text-2xl font-extrabold text-emerald-400">{{ active_v.stat_metric }}</div>
               </div>
             </div>
           </div>
 
+          <!-- Mobile-Only Clean Stat Bar Below Image (prevents crowding the photo) -->
+          <div class="sm:hidden bg-[#0e2269] text-white px-4 py-3 flex items-center justify-between gap-3">
+            <span id="industry-mobile-stat-label" class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">{{ active_v.stat_label }}</span>
+            <span id="industry-mobile-stat-metric" class="text-lg font-extrabold text-emerald-300 shrink-0">{{ active_v.stat_metric }}</span>
+          </div>
+
           <!-- Tailored ROI Details -->
-          <div class="p-6 sm:p-8 space-y-5">
+          <div class="p-5 sm:p-8 space-y-5">
             <div class="space-y-2">
-              <h4 id="industry-headline" class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-snug">
+              <h4 id="industry-headline" class="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-snug">
                 {{ active_v.headline }}
               </h4>
               <p id="industry-subheadline" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -879,9 +928,14 @@
         }
       });
 
-      // Update counter
+      // Update counters & mobile dropdown
+      const counterText = `${currentIdx + 1} / ${VERTICAL_ORDER.length}`;
       const counter = document.getElementById('industry-counter-pill');
-      if (counter) counter.textContent = `${currentIdx + 1} / ${VERTICAL_ORDER.length}`;
+      if (counter) counter.textContent = counterText;
+      const mobileCounter = document.getElementById('industry-mobile-counter');
+      if (mobileCounter) mobileCounter.textContent = counterText;
+      const mobileSelect = document.getElementById('industry-mobile-select');
+      if (mobileSelect && mobileSelect.value !== vid) mobileSelect.value = vid;
 
       // Update right showcase card
       const img = document.getElementById('industry-hero-img');
@@ -892,6 +946,10 @@
       document.getElementById('industry-display-name').textContent = data.display_name;
       document.getElementById('industry-stat-label').textContent = data.stat_label;
       document.getElementById('industry-stat-metric').textContent = data.stat_metric;
+      const mStatLabel = document.getElementById('industry-mobile-stat-label');
+      if (mStatLabel) mStatLabel.textContent = data.stat_label;
+      const mStatMetric = document.getElementById('industry-mobile-stat-metric');
+      if (mStatMetric) mStatMetric.textContent = data.stat_metric;
       document.getElementById('industry-headline').textContent = data.headline;
       document.getElementById('industry-subheadline').textContent = data.subheadline;
       document.getElementById('industry-roi-hook').textContent = data.roi_hook;
