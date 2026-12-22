@@ -184,6 +184,7 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
 
     discovered_items: List[Dict[str, Any]] = []
     seen_urls: set = set()
+    quota_hit = False
 
     for theme_name, subs_csv, kw_hint in search_batches:
         prompt = (
@@ -253,6 +254,9 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
                         })
                 break
             except Exception as exc:
+                err_s = str(exc)
+                if "429" in err_s or "RESOURCE_EXHAUSTED" in err_s:
+                    quota_hit = True
                 logger.warning(f"Gemini Google Search Reddit discovery ({model_name}) failed for {theme_name}: {exc}")
                 continue
 
@@ -287,22 +291,97 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
         "duplicates_skipped": len(existing_ids),
         "new_scored": len(discovered_items) - len(existing_ids),
         "leads_saved": saved_count,
+        "warning": (
+            "Gemini API quota exhausted (HTTP 429). Top up credits in Google AI Studio to restore Gemini discovery & scoring."
+            if quota_hit and not discovered_items
+            else ""
+        ),
     }
 
 
+def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """
+    Smart keyword-based fallback scorer and draft reply generator used automatically
+    whenever Gemini API hits quota (429) or is temporarily unavailable.
+    """
+    high_intent = (
+        "auto-renew", "auto renew", "auto-renewal", "evergreen",
+        "cancellation notice", "notice period", "missed renewal",
+        "locked in", "early termination", "cancel contract",
+    )
+    vendor_traps = (
+        "cintas", "unifirst", "aramark", "copier lease", "xerox", "ricoh",
+        "servicetitan", "idexx", "antech", "mindbody", "zen planner",
+        "brightwheel", "dotloop", "skyslope", "passare",
+    )
+    b2b_terms = (
+        "vendor", "contract", "renewal", "lease", "agreement", "clause",
+        "invoice", "clinic", "practice", "office", "property", "contractor",
+    )
+    consumer_noise = (
+        "netflix", "spotify", "xbox", "playstation", "hulu", "disney+",
+        "tinder", "bumble", "planet fitness", "personal gym",
+    )
+
+    out: Dict[str, Dict[str, Any]] = {}
+    for c in candidates:
+        title = str(c.get("title") or "")
+        excerpt = str(c.get("post_excerpt") or "")
+        blob = f"{title} {excerpt}".lower()
+
+        hi_hits = [t for t in high_intent if t in blob]
+        vt_hits = [t for t in vendor_traps if t in blob]
+        b2b_hits = [t for t in b2b_terms if t in blob]
+        noise_hits = [t for t in consumer_noise if t in blob]
+
+        score = 30
+        score += min(50, len(hi_hits) * 28)
+        score += min(35, len(vt_hits) * 25)
+        score += min(20, len(b2b_hits) * 7)
+        if noise_hits:
+            score -= 40
+        score = max(0, min(100, score))
+
+        sub = str(c.get("subreddit") or "smallbusiness")
+        vid = c.get("vertical_id") or SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
+        slug = VERTICAL_URL_PATHS.get(vid, "/")
+        utm_link = f"https://termpatrol.com{slug}?utm_source=reddit&utm_campaign=r_{sub.lower()}"
+
+        matched = (hi_hits + vt_hits)[:3]
+        pain_summary = (
+            f"Keyword match ({', '.join(matched)}) in r/{sub} — likely vendor contract or auto-renewal issue."
+            if matched
+            else f"Potential vendor renewal discussion in r/{sub}."
+        )
+        draft_reply = (
+            "Those evergreen auto-renewal clauses catch so many small offices off guard — vendors often require written non-renewal notice 60 to 90 days before the term ends. "
+            "First step is pulling the original signed PDF to check the exact notice method (certified mail vs email) and sending written notice right away so you have a timestamped trail.\n\n"
+            f"I'm building a lightweight beta tool called TermPatrol ({utm_link}) that pulls those cutoff dates from vendor emails onto your calendar — happy to share a free beta invite if helpful."
+        )
+        out[c["reddit_post_id"]] = {
+            "relevance_score": score,
+            "pain_summary": pain_summary,
+            "draft_reply": draft_reply,
+        }
+    return out
+
+
 def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """Score OAuth-fetched Reddit candidates (0-100) and draft HITL replies via Gemini."""
+    """
+    Score Reddit candidates (0-100) and draft HITL replies via Gemini,
+    automatically falling back to smart keyword heuristic scoring if Gemini hits quota (429).
+    """
     if not candidates:
         return {}
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
-        return {}
+        return _heuristic_score_and_draft(candidates)
     try:
         from google import genai
         from google.genai import types
         client = genai.Client(api_key=api_key)
     except Exception:
-        return {}
+        return _heuristic_score_and_draft(candidates)
 
     compact_posts = []
     for c in candidates:
@@ -348,9 +427,9 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
             if out:
                 return out
         except Exception as exc:
-            logger.warning(f"Reddit Gemini scorer {model_name} failed: {exc}")
+            logger.warning(f"Reddit Gemini scorer {model_name} failed (falling back to keyword scorer): {exc}")
             continue
-    return {}
+    return _heuristic_score_and_draft(candidates)
 
 
 def scan_reddit_communities(

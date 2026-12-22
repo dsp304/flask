@@ -4157,11 +4157,14 @@ def admin_reddit_scan():
         return denied
     try:
         res = scan_reddit_communities()
-        flash(
-            f"Reddit scan complete: fetched {res.get('posts_fetched', 0)} posts across {res.get('subreddits_scanned', 0)} subreddits, "
-            f"skipped {res.get('duplicates_skipped', 0)} duplicates, saved {res.get('leads_saved', 0)} new high-signal leads.",
-            "success",
-        )
+        if res.get("warning"):
+            flash(res["warning"], "warning")
+        else:
+            flash(
+                f"Reddit scan complete: fetched {res.get('posts_fetched', 0)} posts across {res.get('subreddits_scanned', 0)} subreddits, "
+                f"skipped {res.get('duplicates_skipped', 0)} duplicates, saved {res.get('leads_saved', 0)} new high-signal leads.",
+                "success",
+            )
     except Exception as exc:
         logger.warning(f"Manual Reddit scan error: {exc}")
         flash(f"Reddit scan encountered an error: {exc}", "error")
