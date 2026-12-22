@@ -781,6 +781,11 @@ Return ONLY valid JSON matching:
   ]
 }}"""
 
+    # Attempt 0: Ultra-fast Serper.dev Google Places (100% real local SMBs in <2s, respects region_hint strictly)
+    serper_leads = _generate_leads_via_serper_places(clean_v, count=count, exclude_names=exclude_names, region=region_hint)
+    if serper_leads:
+        return {"ok": True, "leads": serper_leads, "grounded": True, "model": "serper-places", "checked": len(serper_leads)}
+
     client = _get_fast_genai_client()
     transient_codes = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED")
 
@@ -840,7 +845,7 @@ Return ONLY valid JSON matching:
                     if verified:
                         if len(verified) < count:
                             existing_n = list(exclude_names or []) + [v.get("business_name", "") for v in verified]
-                            extra = _generate_leads_via_serper_places(clean_v, count=count - len(verified), exclude_names=existing_n, region=region)
+                            extra = _generate_leads_via_serper_places(clean_v, count=count - len(verified), exclude_names=existing_n, region=region_hint)
                             verified.extend(extra)
                         return {"ok": True, "leads": verified[:count], "grounded": False, "model": model_name, "checked": len(leads_dicts)}
                 break
@@ -854,7 +859,7 @@ Return ONLY valid JSON matching:
                 break
 
     # Attempt 3: Ultra-fast Serper.dev Google Places fallback (100% real local SMBs in <2s)
-    serper_leads = _generate_leads_via_serper_places(clean_v, count=count, exclude_names=exclude_names, region=region)
+    serper_leads = _generate_leads_via_serper_places(clean_v, count=count, exclude_names=exclude_names, region=region_hint)
     if serper_leads:
         return {"ok": True, "leads": serper_leads, "grounded": True, "model": "serper-places", "checked": len(serper_leads)}
 
