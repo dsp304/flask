@@ -484,11 +484,12 @@ def _generate_leads_via_serper_places(
     vertical_id: str,
     count: int = 20,
     exclude_names: Optional[List[str]] = None,
+    region: str = "",
 ) -> List[Dict[str, Any]]:
     """
     Ultra-fast fallback using Serper.dev Google Places API (`SERPER_API_KEY`) to fetch
     real, live local SMBs with verified websites, addresses, and phone numbers in <2s
-    whenever Gemini hits 503/429 or times out.
+    whenever Gemini hits 503/429 or times out. Strictly respects `region` when provided.
     """
     serper_key = (os.environ.get("SERPER_API_KEY") or "").strip()
     if not serper_key:
@@ -497,44 +498,58 @@ def _generate_leads_via_serper_places(
     v_cfg = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
     v_name = v_cfg.get("display_name", "Small Business")
     excl_set = {str(n).strip().lower() for n in (exclude_names or []) if str(n).strip()}
+    clean_region = (region or "").strip()
+    is_specific_region = bool(clean_region and clean_region.lower() not in ("north america", "usa", "us", "canada", "global", "worldwide", "all"))
 
     vertical_search_terms = {
-        "dental_medical": ["independent dental clinic", "medical diagnostic lab clinic"],
+        "dental_medical": ["independent dental clinic", "family dentist", "medical diagnostic lab clinic"],
         "vet_clinics": ["independent veterinary clinic", "animal hospital"],
         "opticians": ["independent optometry clinic", "optical boutique"],
         "pharmacies": ["independent compounding pharmacy", "local community pharmacy"],
         "rehab_therapy": ["physiotherapy clinic", "occupational therapy massage clinic"],
-        "salons_spas": ["independent hair salon day spa"],
-        "property_mgmt": ["boutique property management company"],
+        "salons_spas": ["independent hair salon day spa", "nail beauty salon"],
+        "property_mgmt": ["property management company", "residential commercial property management"],
         "real_estate_brokerages": ["independent real estate brokerage"],
-        "home_services": ["local HVAC plumbing contractor"],
-        "logistics_mfg": ["regional freight warehousing company"],
-        "restaurants": ["independent bistro restaurant"],
-        "motels_bnbs": ["independent boutique inn bed and breakfast"],
-        "gyms_playgrounds": ["independent fitness studio", "indoor kids playground"],
-        "kids_daycare": ["independent daycare preschool"],
-        "learning_centers": ["independent tutoring STEM learning center"],
-        "nonprofits_worship": ["local community center nonprofit"],
-        "funeral_homes": ["family owned funeral home"],
-        "law_offices": ["boutique law firm"],
-        "accounting_cpa": ["independent CPA accounting firm"],
-        "msp_it": ["managed IT service provider MSP"],
-        "auto_dealerships": ["independent auto service repair center"],
-        "print_photo": ["independent commercial print shop photo lab"],
+        "home_services": ["HVAC heating cooling contractor", "plumbing electrical contractor"],
+        "logistics_mfg": ["freight warehousing company", "light manufacturing distributor"],
+        "restaurants": ["independent bistro restaurant", "local cafe restaurant"],
+        "motels_bnbs": ["independent boutique inn", "bed and breakfast motel"],
+        "gyms_playgrounds": ["independent fitness studio gym", "indoor kids playground"],
+        "kids_daycare": ["independent daycare preschool", "montessori childcare center"],
+        "learning_centers": ["tutoring learning center", "kids STEM math enrichment center"],
+        "nonprofits_worship": ["community center nonprofit", "local church temple mosque"],
+        "funeral_homes": ["family owned funeral home", "crematorium funeral chapel"],
+        "law_offices": ["boutique law firm", "independent law office"],
+        "accounting_cpa": ["independent CPA accounting firm", "tax bookkeeping firm"],
+        "msp_it": ["managed IT service provider MSP", "IT support company"],
+        "auto_dealerships": ["independent auto service repair center", "used car dealership service"],
+        "print_photo": ["commercial print shop", "photo lab framing print center"],
     }
     terms = vertical_search_terms.get(vertical_id, [v_name])
-    metros = ["Toronto ON", "Chicago IL", "Dallas TX", "Austin TX", "Seattle WA", "Denver CO", "Boston MA", "Atlanta GA", "Vancouver BC", "Phoenix AZ"]
-    random.shuffle(metros)
+
+    # Build targeted queries: strictly lock to `clean_region` when specified
+    query_plan: List[Tuple[str, int, str]] = []
+    if is_specific_region:
+        for term in terms:
+            query_plan.append((f"{term} in {clean_region}", 1, clean_region))
+            query_plan.append((f"{term} in {clean_region}", 2, clean_region))
+    else:
+        metros = ["Toronto ON", "Chicago IL", "Dallas TX", "Austin TX", "Seattle WA", "Denver CO", "Boston MA", "Atlanta GA", "Vancouver BC", "Phoenix AZ"]
+        random.shuffle(metros)
+        for metro in metros[:3]:
+            query_plan.append((f"{random.choice(terms)} {metro}", 1, metro))
 
     found: List[Dict[str, Any]] = []
     seen_domains: set = set()
 
-    for metro in metros[:3]:
+    for q, page_num, fallback_loc in query_plan:
         if len(found) >= count:
             break
-        q = f"{random.choice(terms)} {metro}"
         try:
-            body = json.dumps({"q": q, "num": 20}).encode("utf-8")
+            payload: Dict[str, Any] = {"q": q, "num": 20}
+            if page_num > 1:
+                payload["page"] = page_num
+            body = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(
                 "https://google.serper.dev/places",
                 data=body,
@@ -563,7 +578,7 @@ def _generate_leads_via_serper_places(
                 found.append({
                     "business_name": bname,
                     "industry_subsegment": str(pl.get("category") or v_name),
-                    "address": str(pl.get("address") or metro),
+                    "address": str(pl.get("address") or fallback_loc),
                     "website": website,
                     "email_addresses": [f"info@{host}"],
                     "phone": str(pl.get("phoneNumber") or ""),
@@ -575,7 +590,7 @@ def _generate_leads_via_serper_places(
                 if len(found) >= count:
                     break
         except Exception as exc:
-            logger.warning(f"Serper Places fallback notice for {vertical_id} ({metro}): {exc}")
+            logger.warning(f"Serper Places fallback notice for {vertical_id} ({q}): {exc}")
             continue
 
     return found[:count]
@@ -825,7 +840,7 @@ Return ONLY valid JSON matching:
                     if verified:
                         if len(verified) < count:
                             existing_n = list(exclude_names or []) + [v.get("business_name", "") for v in verified]
-                            extra = _generate_leads_via_serper_places(clean_v, count=count - len(verified), exclude_names=existing_n)
+                            extra = _generate_leads_via_serper_places(clean_v, count=count - len(verified), exclude_names=existing_n, region=region)
                             verified.extend(extra)
                         return {"ok": True, "leads": verified[:count], "grounded": False, "model": model_name, "checked": len(leads_dicts)}
                 break
@@ -839,7 +854,7 @@ Return ONLY valid JSON matching:
                 break
 
     # Attempt 3: Ultra-fast Serper.dev Google Places fallback (100% real local SMBs in <2s)
-    serper_leads = _generate_leads_via_serper_places(clean_v, count=count, exclude_names=exclude_names)
+    serper_leads = _generate_leads_via_serper_places(clean_v, count=count, exclude_names=exclude_names, region=region)
     if serper_leads:
         return {"ok": True, "leads": serper_leads, "grounded": True, "model": "serper-places", "checked": len(serper_leads)}
 
