@@ -432,6 +432,111 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
     return _heuristic_score_and_draft(candidates)
 
 
+def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict[str, Any]]:
+    """
+    Use Serper.dev Google Search API (`SERPER_API_KEY`) to discover real, recent Reddit threads
+    across B2B subreddits, deduplicate in MySQL, and score/draft replies via Gemini
+    (with automatic smart keyword heuristic fallback if Gemini hits quota).
+    """
+    serper_key = (os.environ.get("SERPER_API_KEY") or "").strip()
+    if not serper_key:
+        return None
+
+    serper_queries = [
+        (
+            "Property & Small Business",
+            'site:reddit.com/r/smallbusiness OR site:reddit.com/r/PropertyManagement OR site:reddit.com/r/landlord ("auto-renew" OR "auto renew" OR "evergreen" OR "cancellation notice" OR "notice period")',
+        ),
+        (
+            "Trades & MSP/IT",
+            'site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing OR site:reddit.com/r/msp ("Cintas" OR "UniFirst" OR "ServiceTitan" OR "copier lease" OR "auto-renew" OR "locked in")',
+        ),
+        (
+            "Clinics, Restaurants & Firms",
+            'site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/restaurateur OR site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting ("auto-renew" OR "evergreen" OR "vendor contract" OR "cancellation notice" OR "IDEXX" OR "Mindbody")',
+        ),
+    ]
+
+    candidates_by_id: Dict[str, Dict[str, Any]] = {}
+    for theme_name, q_str in serper_queries:
+        try:
+            body = json.dumps({"q": q_str, "num": 10, "tbs": "qdr:y"}).encode("utf-8")
+            req = urllib.request.Request(
+                "https://google.serper.dev/search",
+                data=body,
+                method="POST",
+                headers={
+                    "X-API-KEY": serper_key,
+                    "Content-Type": "application/json",
+                    "User-Agent": USER_AGENT,
+                },
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            for item in (data.get("organic") or []):
+                url = str(item.get("link") or "").strip()
+                pid = _extract_reddit_post_id(url)
+                if not pid or pid in candidates_by_id:
+                    continue
+                sub = _extract_subreddit_from_url(url)
+                vid = SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
+                title = str(item.get("title") or "").strip()
+                title = re.sub(r"\s*:\s*r/[A-Za-z0-9_]+\s*$", "", title).strip()
+                snippet = str(item.get("snippet") or "").strip()
+                candidates_by_id[pid] = {
+                    "reddit_post_id": pid,
+                    "subreddit": sub[:80],
+                    "vertical_id": vid,
+                    "title": title[:500],
+                    "post_url": url[:500],
+                    "author": "",
+                    "post_excerpt": snippet[:1200],
+                    "matched_keyword": theme_name[:100],
+                    "posted_at": None,
+                }
+        except Exception as exc:
+            logger.warning(f"Serper.dev Reddit search failed for {theme_name}: {exc}")
+            continue
+
+    all_candidates = list(candidates_by_id.values())
+    existing_ids = get_existing_reddit_post_ids([c["reddit_post_id"] for c in all_candidates])
+    new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
+
+    saved_count = 0
+    for i in range(0, min(len(new_candidates), 36), 12):
+        batch = new_candidates[i:i + 12]
+        scores_map = _score_and_draft_with_gemini(batch)
+        for c in batch:
+            sdata = scores_map.get(c["reddit_post_id"])
+            if not sdata or int(sdata.get("relevance_score") or 0) < min_save_score:
+                continue
+            if upsert_reddit_lead(
+                reddit_post_id=c["reddit_post_id"],
+                subreddit=c["subreddit"],
+                title=c["title"],
+                post_url=c["post_url"],
+                vertical_id=c.get("vertical_id") or "",
+                author=c.get("author") or "",
+                post_excerpt=c.get("post_excerpt") or "",
+                matched_keyword=c.get("matched_keyword") or "",
+                relevance_score=int(sdata.get("relevance_score") or 0),
+                pain_summary=sdata.get("pain_summary") or "",
+                draft_reply=sdata.get("draft_reply") or "",
+                posted_at=c.get("posted_at"),
+            ):
+                saved_count += 1
+
+    return {
+        "ok": True,
+        "mode": "serper_dev",
+        "subreddits_scanned": len(MONITORED_SUBREDDITS),
+        "posts_fetched": len(all_candidates),
+        "duplicates_skipped": len(existing_ids),
+        "new_scored": len(new_candidates),
+        "leads_saved": saved_count,
+    }
+
+
 def scan_reddit_communities(
     max_subreddits: int = 8,
     min_save_score: int = 55,
@@ -487,7 +592,12 @@ def scan_reddit_communities(
                 "leads_saved": saved_count,
             }
 
-    # Default / Cloud-safe path: Gemini with Google Search Grounding (never blocked by Reddit cloud-IP 403/429)
+    # Tier 2: Serper.dev Google Search API (independent of Reddit IP blocks & Gemini quota)
+    serper_res = _discover_reddit_leads_via_serper(min_save_score=min_save_score)
+    if serper_res is not None:
+        return serper_res
+
+    # Tier 3: Gemini with Google Search Grounding
     return _discover_reddit_leads_via_gemini_search(min_save_score=min_save_score)
 
 
