@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Vendor Contract Cancellation Guides & Notice Windows | TermPatrol{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Dark Navy Header -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-14 sm:py-18">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
+      <div class="inline-flex items-center px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+        Free SMB Resource Directory
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Vendor Contract <span class="text-amber-300">Cancellation Guides</span>
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
+        Typical notice windows, evergreen auto-renewal traps, and ready-to-send non-renewal letter templates for the 15 most common small-business vendors.
+      </p>
+
+      <!-- Live Search Input -->
+      <div class="max-w-lg mx-auto pt-3">
+        <input
+          id="vendor-guide-search"
+          type="text"
+          oninput="filterVendorGuides()"
+          placeholder="Search vendor (e.g., Cintas, Stericycle, Toast, Otis)..."
+          class="w-full px-5 py-3.5 rounded-full bg-white text-slate-900 placeholder-slate-400 text-sm font-medium shadow-xl focus:outline-none focus:ring-2 focus:ring-amber-400" />
+      </div>
+    </div>
+  </section>
+
+  <!-- Directory Grid -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-14 sm:py-16">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+
+      <!-- Quick Callout Banner to Free Clause Checker -->
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+        <div class="space-y-1">
+          <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Have your PDF handy?</div>
+          <div class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Check your exact signed contract in 10 seconds</div>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            Vendor terms vary by contract version. Drop your PDF into our free Clause Checker (no login, zero files stored).
+          </p>
+        </div>
+        <a
+          href="/check-contract"
+          class="shrink-0 inline-flex items-center space-x-2 px-6 py-3 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm transition">
+          <span>Open Free Clause Checker</span>
+          <span>&rarr;</span>
+        </a>
+      </div>
+
+      <!-- Cards Grid -->
+      <div id="vendor-guides-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {% for g in guides %}
+        <a
+          href="/cancel/{{ g.slug }}"
+          data-search="{{ (g.vendor_name ~ ' ' ~ g.category ~ ' ' ~ g.typical_notice_window)|lower }}"
+          class="vendor-guide-card group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500 p-6 shadow-sm hover:shadow-xl transition flex flex-col justify-between space-y-5">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 truncate">{{ g.category }}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 {% if g.risk_level == 'High' %}bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300{% else %}bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300{% endif %}">
+                {{ g.risk_level }} Risk
+              </span>
+            </div>
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+              How to Cancel {{ g.vendor_name }}
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
+              {{ g.summary }}
+            </p>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-500 font-medium">Typical Notice:</span>
+              <span class="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[60%] text-right">{{ g.typical_notice_window.split('(')[0].strip() }}</span>
+            </div>
+            <div class="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center space-x-1 pt-1">
+              <span>View Checklist &amp; Letter Template</span>
+              <span>&rarr;</span>
+            </div>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<script>
+  function filterVendorGuides() {
+    const q = (document.getElementById('vendor-guide-search').value || '').toLowerCase().trim();
+    document.querySelectorAll('.vendor-guide-card').forEach(card => {
+      const hay = card.getAttribute('data-search') || '';
+      card.classList.toggle('hidden', q && !hay.includes(q));
+    });
+  }
+</script>
+{% endblock %}

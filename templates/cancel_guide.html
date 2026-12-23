@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}How to Cancel {{ guide.vendor_name }} Contract ({{ guide.typical_notice_window.split('(')[0].strip() }}) | TermPatrol{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Structured Data (FAQPage JSON-LD for Google Rich Results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {% for faq in guide.faqs %}
+      {
+        "@type": "Question",
+        "name": {{ faq.q|tojson }},
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": {{ faq.a|tojson }}
+        }
+      }{% if not loop.last %},{% endif %}
+      {% endfor %}
+    ]
+  }
+  </script>
+
+  <!-- Hero Band -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-12 sm:py-16">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+      <div class="flex items-center space-x-2 text-xs text-indigo-200 font-semibold">
+        <a href="/cancel" class="hover:text-white transition">&larr; All Vendor Cancellation Guides</a>
+        <span>/</span>
+        <span class="text-amber-300">{{ guide.category }}</span>
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        How to Cancel a <span class="text-amber-300">{{ guide.vendor_name }}</span> Contract Without Getting Auto-Renewed
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-3xl leading-relaxed">
+        {{ guide.summary }}
+      </p>
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+        <a
+          href="/check-contract?vendor={{ guide.vendor_name|urlencode }}"
+          class="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition">
+          <span>Check Your {{ guide.vendor_name }} PDF Free</span>
+          <span>&rarr;</span>
+        </a>
+        <a
+          href="/auth/login?vertical={{ guide.vertical_id }}"
+          class="inline-flex items-center justify-center px-6 py-3 rounded-full font-bold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/25 transition">
+          Track Your Renewal Deadline Automatically
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Content Body -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-12 sm:py-16">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+
+      <!-- Snapshot Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Typical Term</div>
+          <div class="text-base font-extrabold text-slate-900 dark:text-white mt-1">{{ guide.typical_term }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-900/60 p-5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Typical Notice Window</div>
+          <div class="text-base font-extrabold text-rose-700 dark:text-rose-300 mt-1">{{ guide.typical_notice_window }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:col-span-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Typical Cancellation Method</div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white mt-1">{{ guide.cancellation_method }}</div>
+        </div>
+      </div>
+
+      <!-- Watch-Outs & Steps 2-Column -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Clause Traps -->
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-7 space-y-4 shadow-sm">
+          <div class="flex items-center space-x-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Watch Out For</span>
+            <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Common {{ guide.vendor_name }} Clause Traps</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            <strong>Auto-renewal risk:</strong> {{ guide.typical_auto_renew }}
+          </p>
+          <ul class="space-y-3 text-sm text-slate-700 dark:text-slate-300">
+            {% for item in guide.watch_outs %}
+            <li class="flex items-start space-x-2.5">
+              <span class="text-rose-500 font-bold mt-0.5">&bull;</span>
+              <span>{{ item }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <!-- Step-by-Step Checklist -->
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-7 space-y-4 shadow-sm">
+          <div class="flex items-center space-x-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Checklist</span>
+            <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Step-by-Step Cancellation Plan</h2>
+          </div>
+          <ol class="space-y-3 text-sm text-slate-700 dark:text-slate-300">
+            {% for step in guide.steps %}
+            <li class="flex items-start space-x-3">
+              <span class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">{{ loop.index }}</span>
+              <span>{{ step }}</span>
+            </li>
+            {% endfor %}
+          </ol>
+        </div>
+      </div>
+
+      <!-- Copy-Paste Non-Renewal Letter Template -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-4 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Free Template</div>
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Copy-Paste {{ guide.vendor_name }} Non-Renewal Notice Letter</h2>
+          </div>
+          <button
+            type="button"
+            id="copy-letter-btn"
+            onclick="copyNoticeTemplate()"
+            class="inline-flex items-center justify-center px-5 py-2.5 rounded-full text-xs font-bold bg-[#0e2269] hover:bg-indigo-700 text-white transition shrink-0">
+            Copy Letter Template
+          </button>
+        </div>
+        <pre id="notice-letter-text" class="whitespace-pre-wrap font-mono text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 text-slate-800 dark:text-slate-200 leading-relaxed">{{ guide.notice_template }}</pre>
+      </div>
+
+      <!-- FAQs -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5 shadow-sm">
+        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Frequently Asked Questions</h2>
+        <div class="space-y-4">
+          {% for faq in guide.faqs %}
+          <div class="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-4 last:pb-0 space-y-1">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">{{ faq.q }}</h3>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{{ faq.a }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Bottom Conversion Banner -->
+      <div class="rounded-3xl bg-gradient-to-r from-[#0a1a56] via-[#1c2f8a] to-[#4c3bd6] text-white p-7 sm:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+        <div class="space-y-2 max-w-xl">
+          <h2 class="text-2xl font-extrabold">Never miss a {{ guide.vendor_name }} cutoff again</h2>
+          <p class="text-sm text-indigo-100/90 leading-relaxed">
+            TermPatrol connects read-only to Gmail or Microsoft 365, extracts every vendor renewal deadline in 2 minutes, and sends 30/60/90-day alerts automatically. Free forever up to 5 contracts.
+          </p>
+        </div>
+        <a
+          href="/auth/login?vertical={{ guide.vertical_id }}"
+          class="shrink-0 inline-flex items-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg transition">
+          <span>Start Free Forever</span>
+          <span>&rarr;</span>
+        </a>
+      </div>
+
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+        <strong>Note:</strong> Contract terms, notice periods, and mailing addresses vary by agreement version, region, and negotiated addenda. This guide is general educational information—not legal advice. Always verify your own executed PDF before sending notice.
+      </p>
+
+    </div>
+  </section>
+
+</main>
+
+<script>
+  function copyNoticeTemplate() {
+    const txt = document.getElementById('notice-letter-text').textContent || '';
+    navigator.clipboard.writeText(txt).then(() => {
+      const btn = document.getElementById('copy-letter-btn');
+      btn.textContent = '✓ Copied to Clipboard';
+      setTimeout(() => { btn.textContent = 'Copy Letter Template'; }, 2200);
+    });
+  }
+</script>
+{% endblock %}

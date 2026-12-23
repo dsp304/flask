@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+
+{% block title %}Free Contract Clause Checker · Catch Auto-Renewals in 10 Seconds | TermPatrol{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Hero Header -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-14 sm:py-18">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
+      <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+        <span>Free Instant Tool &middot; No Sign-Up Required</span>
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Free Vendor Contract <span class="text-amber-300">Clause Checker</span>
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
+        Drop any vendor contract (PDF, DOCX, or pasted text). In seconds, TermPatrol extracts your renewal date, auto-renewal trap, notice cutoff, and cancellation instructions—processed strictly in memory with zero files saved.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-1 text-xs text-indigo-200 font-medium">
+        <span>&check; Zero files stored on disk or DB</span>
+        <span>&check; No email or credit card required</span>
+        <span>&check; Supports PDF, DOCX &amp; pasted clauses</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Upload & Results Workspace -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-12 sm:py-16">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+
+      <!-- Mode Switcher + Upload Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 sm:p-8 space-y-6">
+
+        <!-- Tab Toggle: File Upload vs Paste Text -->
+        <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div class="inline-flex rounded-full bg-slate-100 dark:bg-slate-800 p-1">
+            <button
+              type="button"
+              id="tab-btn-file"
+              onclick="switchCheckerMode('file')"
+              class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-[#0e2269] text-white shadow-sm transition">
+              Upload Contract (PDF / DOCX)
+            </button>
+            <button
+              type="button"
+              id="tab-btn-text"
+              onclick="switchCheckerMode('text')"
+              class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+              Paste Contract Text
+            </button>
+          </div>
+          {% if prefill_vendor %}
+          <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            Checking: {{ prefill_vendor }}
+          </span>
+          {% endif %}
+        </div>
+
+        <!-- Mode 1: File Drop Zone -->
+        <div id="checker-file-panel" class="space-y-4">
+          <label
+            id="drop-zone"
+            for="contract-file-input"
+            class="flex flex-col items-center justify-center w-full min-h-[210px] rounded-2xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20 hover:bg-indigo-50/80 dark:hover:bg-indigo-950/40 cursor-pointer transition p-6 text-center space-y-3">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md">
+              <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <div class="space-y-1">
+              <p class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Click to choose a contract file or drag &amp; drop here
+              </p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                PDF, DOCX, or TXT &middot; Max 10 MB &middot; Processed in RAM and immediately discarded
+              </p>
+            </div>
+            <div id="selected-file-pill" class="hidden px-3.5 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-xs font-bold"></div>
+            <input id="contract-file-input" type="file" accept=".pdf,.docx,.txt" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Mode 2: Paste Text Panel -->
+        <div id="checker-text-panel" class="hidden space-y-2">
+          <label for="contract-paste-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+            Paste the Renewal, Term, or Termination Section
+          </label>
+          <textarea
+            id="contract-paste-input"
+            rows="7"
+            placeholder="Example: This Agreement shall remain in effect for an initial term of 36 months and shall automatically renew for successive 36-month periods unless Customer provides written notice by Certified Mail at least 90 days prior to expiration..."
+            class="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <!-- Submit Button + Error Alert -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <button
+            type="button"
+            id="run-check-btn"
+            onclick="runClauseCheck()"
+            class="inline-flex items-center justify-center space-x-2 px-8 py-3.5 rounded-full font-extrabold text-sm sm:text-base bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-400/20 transition">
+            <span id="run-check-btn-text">Check Contract Clauses Free</span>
+            <span>&rarr;</span>
+          </button>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Private by design: we never store your uploaded document or share it with third parties.
+          </p>
+        </div>
+
+        <div id="checker-error-box" class="hidden p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-sm text-rose-700 dark:text-rose-200 font-medium"></div>
+
+        <!-- Loading Indicator -->
+        <div id="checker-loading-box" class="hidden p-6 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex items-center space-x-4">
+          <svg class="animate-spin h-6 w-6 text-indigo-600 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+          </svg>
+          <div>
+            <div class="text-sm font-bold text-slate-900 dark:text-white">Reading document in memory&hellip;</div>
+            <div class="text-xs text-slate-600 dark:text-slate-400">Checking renewal dates, evergreen clauses, notice windows, and cancellation steps.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RESULTS REPORT CARD -->
+      <div id="checker-results-card" class="hidden bg-white dark:bg-slate-900 rounded-3xl border-2 border-indigo-200 dark:border-indigo-900 shadow-2xl overflow-hidden">
+        <!-- Top Risk Header -->
+        <div id="result-header-bar" class="px-6 py-5 bg-[#0e2269] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Instant Clause Breakdown</div>
+            <h2 id="res-vendor-name" class="text-xl sm:text-2xl font-extrabold mt-0.5">Vendor Agreement</h2>
+          </div>
+          <span id="res-risk-badge" class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 self-start sm:self-center">
+            Risk Level
+          </span>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          <!-- Key Metrics Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Renewal / Expiry</div>
+              <div id="res-expiry" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-1">—</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Notice Period</div>
+              <div id="res-notice" class="text-base sm:text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">—</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Cancel Cutoff</div>
+              <div id="res-cutoff" class="text-base sm:text-lg font-extrabold text-rose-700 dark:text-rose-300 mt-1">—</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Auto-Renewal</div>
+              <div id="res-autorenew" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-1">—</div>
+            </div>
+          </div>
+
+          <!-- How to Cancel / Make Changes -->
+          <div class="p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+              Cancellation &amp; Notice Instructions
+            </div>
+            <p id="res-how-to-change" class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed"></p>
+          </div>
+
+          <!-- Key Risk Flags -->
+          <div class="space-y-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Key Clause Findings</div>
+            <ul id="res-risk-flags" class="space-y-2 text-sm text-slate-700 dark:text-slate-300"></ul>
+          </div>
+
+          <!-- Verbatim Evidence Quote -->
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border-l-4 border-indigo-600 space-y-1">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Clause Excerpt From Document</div>
+            <p id="res-evidence" class="text-xs sm:text-sm italic text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+          </div>
+
+          <!-- Conversion Banner -->
+          <div class="rounded-2xl bg-gradient-to-r from-[#0a1a56] to-[#243996] text-white p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="text-sm sm:text-base font-extrabold">Want automatic alerts before this cutoff hits?</div>
+              <p class="text-xs sm:text-sm text-indigo-100/90">
+                Connect Gmail or Outlook in 2 minutes—monitor your first 5 vendor contracts free forever.
+              </p>
+            </div>
+            <a
+              href="/auth/login"
+              class="shrink-0 inline-flex items-center space-x-2 px-6 py-3 rounded-full font-extrabold text-xs sm:text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition">
+              <span>Track Free Forever</span>
+              <span>&rarr;</span>
+            </a>
+          </div>
+
+          <!-- Beta As-Is Disclaimer -->
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            <strong>Disclaimer:</strong> TermPatrol is pre-release beta software provided &ldquo;as-is&rdquo; for informational convenience only and does not constitute legal advice. Automated AI extraction can miss clauses or misread dates; always verify binding deadlines directly against your executed agreement. See our <a href="/terms" class="underline hover:text-indigo-600">Beta Terms of Use</a>.
+          </p>
+        </div>
+      </div>
+
+      <!-- Cross-link to Vendor Cancellation Directory -->
+      <div class="text-center pt-2">
+        <p class="text-sm text-slate-600 dark:text-slate-400">
+          Looking for cancellation rules for a specific vendor like Cintas, Stericycle, or Waste Management?
+          <a href="/cancel" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Browse our 15 Vendor Cancellation Guides &rarr;</a>
+        </p>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<script>
+  let checkerMode = 'file';
+  let selectedFile = null;
+
+  function switchCheckerMode(mode) {
+    checkerMode = mode;
+    const fPanel = document.getElementById('checker-file-panel');
+    const tPanel = document.getElementById('checker-text-panel');
+    const fBtn = document.getElementById('tab-btn-file');
+    const tBtn = document.getElementById('tab-btn-text');
+
+    if (mode === 'file') {
+      fPanel.classList.remove('hidden');
+      tPanel.classList.add('hidden');
+      fBtn.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-[#0e2269] text-white shadow-sm transition';
+      tBtn.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+    } else {
+      fPanel.classList.add('hidden');
+      tPanel.classList.remove('hidden');
+      tBtn.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-[#0e2269] text-white shadow-sm transition';
+      fBtn.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('contract-file-input');
+    const dropZone = document.getElementById('drop-zone');
+    const pill = document.getElementById('selected-file-pill');
+
+    function setFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      pill.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+      pill.classList.remove('hidden');
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', function(e) {
+        if (e.target.files && e.target.files[0]) setFile(e.target.files[0]);
+      });
+    }
+
+    if (dropZone) {
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, function(e) {
+          e.preventDefault();
+          dropZone.classList.add('border-indigo-600', 'bg-indigo-100/60');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, function(e) {
+          e.preventDefault();
+          dropZone.classList.remove('border-indigo-600', 'bg-indigo-100/60');
+        });
+      });
+      dropZone.addEventListener('drop', function(e) {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          setFile(e.dataTransfer.files[0]);
+        }
+      });
+    }
+  });
+
+  async function runClauseCheck() {
+    const errBox = document.getElementById('checker-error-box');
+    const loadingBox = document.getElementById('checker-loading-box');
+    const resCard = document.getElementById('checker-results-card');
+    const btn = document.getElementById('run-check-btn');
+
+    errBox.classList.add('hidden');
+    errBox.textContent = '';
+
+    const formData = new FormData();
+    if (checkerMode === 'file') {
+      if (!selectedFile) {
+        errBox.textContent = 'Please select a PDF, DOCX, or TXT contract file first (or switch to Paste Contract Text).';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      formData.append('file', selectedFile);
+    } else {
+      const txt = (document.getElementById('contract-paste-input').value || '').trim();
+      if (txt.length < 40) {
+        errBox.textContent = 'Please paste at least a paragraph of contract text (40+ characters) so we can analyze the renewal terms.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      formData.append('text', txt);
+    }
+
+    btn.disabled = true;
+    btn.classList.add('opacity-60', 'cursor-not-allowed');
+    loadingBox.classList.remove('hidden');
+    resCard.classList.add('hidden');
+
+    try {
+      const resp = await fetch('/api/public/check-contract', { method: 'POST', body: formData });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Could not analyze this document. Please try again.');
+      }
+
+      const r = data.result || {};
+      document.getElementById('res-vendor-name').textContent = r.vendor_name || 'Vendor Agreement';
+
+      const risk = (r.risk_level || 'Standard').toUpperCase();
+      const riskBadge = document.getElementById('res-risk-badge');
+      riskBadge.textContent = `${risk} RENEWAL RISK`;
+      if (risk === 'HIGH') {
+        riskBadge.className = 'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500 text-white self-start sm:self-center';
+      } else if (risk === 'MEDIUM') {
+        riskBadge.className = 'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 self-start sm:self-center';
+      } else {
+        riskBadge.className = 'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-400 text-slate-950 self-start sm:self-center';
+      }
+
+      document.getElementById('res-expiry').textContent = r.expiration_or_renewal_date || 'Not stated in text';
+      document.getElementById('res-notice').textContent = r.notice_period_days ? `${r.notice_period_days} days` : 'Verify in PDF';
+      document.getElementById('res-cutoff').textContent = r.calculated_cancellation_deadline || (r.notice_period_days ? `${r.notice_period_days}d before expiry` : 'Verify in PDF');
+      document.getElementById('res-autorenew').textContent = r.auto_renewal_term_months ? `Yes (${r.auto_renewal_term_months} mo)` : (r.auto_renewal_detected ? 'Yes (Detected)' : 'Not detected');
+      document.getElementById('res-how-to-change').textContent = r.how_to_change_summary || 'Check the Termination & Notices clause of your agreement for exact written notice instructions.';
+      document.getElementById('res-evidence').textContent = r.source_evidence_quote ? `"${r.source_evidence_quote}"` : 'No single verbatim renewal sentence extracted.';
+
+      const flagsList = document.getElementById('res-risk-flags');
+      flagsList.innerHTML = '';
+      (r.key_risk_flags || ['No major red flags extracted — always double-check your signed agreement.']).forEach(flag => {
+        const li = document.createElement('li');
+        li.className = 'flex items-start space-x-2';
+        li.innerHTML = `<span class="text-indigo-600 dark:text-indigo-400 font-bold mt-0.5">&bull;</span><span></span>`;
+        li.querySelector('span:last-child').textContent = flag;
+        flagsList.appendChild(li);
+      });
+
+      resCard.classList.remove('hidden');
+      setTimeout(() => resCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    } catch (e) {
+      errBox.textContent = e.message || 'Unexpected error analyzing document.';
+      errBox.classList.remove('hidden');
+    } finally {
+      loadingBox.classList.add('hidden');
+      btn.disabled = false;
+      btn.classList.remove('opacity-60', 'cursor-not-allowed');
+    }
+  }
+</script>
+{% endblock %}

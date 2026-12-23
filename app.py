@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import hmac
 import json
 import hashlib
@@ -9,7 +10,7 @@ import logging
 import urllib.parse
 import urllib.request
 import urllib.error
-from typing import Optional
+from typing import Optional, Dict, List
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, date, timezone, timedelta
@@ -720,6 +721,185 @@ def privacy_page():
 def terms_page():
     """Terms of Use page."""
     return render_template("terms.html", active_nav="terms")
+
+
+# ---------------------------------------------------------------------------
+# Public Lead-Magnet Tools & SEO Vendor Cancellation Directory
+# ---------------------------------------------------------------------------
+_PUBLIC_CHECK_RATE_LIMIT: Dict[str, List[float]] = {}
+
+
+def _check_public_clause_rate_limit(ip: str, limit: int = 8, window_sec: int = 3600) -> bool:
+    """Allow up to `limit` free clause checks per IP per hour (in-memory only)."""
+    now = time.time()
+    hits = [t for t in _PUBLIC_CHECK_RATE_LIMIT.get(ip, []) if now - t < window_sec]
+    if len(hits) >= limit:
+        _PUBLIC_CHECK_RATE_LIMIT[ip] = hits
+        return False
+    hits.append(now)
+    _PUBLIC_CHECK_RATE_LIMIT[ip] = hits
+    return True
+
+
+@app.route("/check-contract", methods=["GET"])
+def public_clause_checker_page():
+    """Free, no-login 1-PDF Contract Clause Checker lead magnet."""
+    prefill_vendor = (request.args.get("vendor") or "").strip()[:80]
+    return render_template(
+        "clause_checker.html",
+        active_nav="clause_checker",
+        prefill_vendor=prefill_vendor,
+    )
+
+
+@app.route("/api/public/check-contract", methods=["POST"])
+def api_public_check_contract():
+    """
+    Analyze a single uploaded contract (PDF/DOCX/TXT) or pasted text strictly in memory.
+    Zero files or raw contract bodies are written to disk or database.
+    """
+    from parser import extract_text_from_pdf, extract_text_from_docx
+    from cancellation_guides import analyze_contract_text_fallback
+
+    client_ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "unknown").split(",")[0].strip()
+    if not _check_public_clause_rate_limit(client_ip):
+        return jsonify({
+            "ok": False,
+            "error": "Free hourly check limit reached for this network. Sign up free to scan unlimited contracts from your inbox."
+        }), 429
+
+    raw_text = ""
+    filename = ""
+
+    uploaded = request.files.get("file")
+    if uploaded and uploaded.filename:
+        filename = uploaded.filename.strip()
+        lower_name = filename.lower()
+        if not lower_name.endswith((".pdf", ".docx", ".txt")):
+            return jsonify({"ok": False, "error": "Unsupported file type. Please upload a PDF, DOCX, or TXT file."}), 400
+
+        file_bytes = uploaded.read(10 * 1024 * 1024 + 1)  # 10 MB cap
+        if len(file_bytes) > 10 * 1024 * 1024:
+            return jsonify({"ok": False, "error": "File exceeds the 10 MB limit. Try pasting the renewal/termination clause instead."}), 400
+
+        if lower_name.endswith(".pdf"):
+            raw_text = extract_text_from_pdf(file_bytes, max_pages=25)
+        elif lower_name.endswith(".docx"):
+            raw_text = extract_text_from_docx(file_bytes)
+        else:
+            raw_text = file_bytes.decode("utf-8", errors="ignore")
+    else:
+        raw_text = (request.form.get("text") or "").strip()
+
+    if not raw_text or len(raw_text.strip()) < 30:
+        return jsonify({
+            "ok": False,
+            "error": "Could not read enough text from this file (it may be a scanned image PDF). Try pasting the renewal & termination clause text directly."
+        }), 400
+
+    # Trim to 18,000 chars to keep Gemini fast and economical
+    trimmed_text = raw_text.strip()[:18000]
+
+    result_dict = None
+    try:
+        from extractor import extract_contract_from_text
+        extracted = extract_contract_from_text(trimmed_text, vertical_id="general_b2b")
+        auto_months = extracted.auto_renewal_term_months
+        notice_days = extracted.notice_period_days
+        flags = list(extracted.key_risk_flags or [])
+        how_to = extracted.how_to_change_summary or ""
+        auto_detected = bool(auto_months) or any(
+            kw in (f"{how_to} {' '.join(flags)} {extracted.source_evidence_quote or ''}".lower())
+            for kw in ("auto-renew", "auto renew", "automatically renew", "evergreen", "successive")
+        )
+        risk_level = (
+            "High"
+            if (auto_detected and ((notice_days and notice_days >= 60) or "certified mail" in how_to.lower() or "liquidated" in " ".join(flags).lower()))
+            else ("Medium" if (auto_detected or notice_days) else "Standard")
+        )
+        result_dict = {
+            "vendor_name": extracted.vendor_name or filename or "Vendor Agreement",
+            "contract_title": extracted.contract_title or filename or "Vendor Agreement",
+            "category": extracted.category or "Vendor Contract",
+            "expiration_or_renewal_date": extracted.expiration_or_renewal_date,
+            "notice_period_days": notice_days,
+            "calculated_cancellation_deadline": extracted.calculated_cancellation_deadline,
+            "auto_renewal_term_months": auto_months,
+            "auto_renewal_detected": auto_detected,
+            "annual_spend_estimate": extracted.annual_spend_estimate,
+            "currency": extracted.currency or "USD",
+            "price_escalation_summary": extracted.price_escalation_summary,
+            "how_to_change_summary": how_to,
+            "key_risk_flags": flags,
+            "source_evidence_quote": extracted.source_evidence_quote or "",
+            "risk_level": risk_level,
+            "confidence_score": extracted.confidence_score,
+            "analysis_mode": "ai",
+        }
+    except Exception as e:
+        logger.warning(f"Public clause checker falling back to keyword analyzer: {e}")
+        result_dict = analyze_contract_text_fallback(trimmed_text, filename=filename)
+
+    return jsonify({"ok": True, "result": result_dict}), 200
+
+
+@app.route("/cancel", methods=["GET"])
+def cancel_directory_page():
+    """SEO Vendor Cancellation Directory."""
+    from cancellation_guides import VENDOR_GUIDES
+    return render_template("cancel_directory.html", active_nav="cancel", guides=VENDOR_GUIDES)
+
+
+@app.route("/cancel/<slug>", methods=["GET"])
+def cancel_guide_detail_page(slug: str):
+    """Individual SEO Vendor Cancellation Guide."""
+    from cancellation_guides import get_vendor_guide
+    guide = get_vendor_guide(slug)
+    if not guide:
+        return redirect("/cancel", code=302)
+    return render_template("cancel_guide.html", active_nav="cancel", guide=guide)
+
+
+@app.route("/robots.txt", methods=["GET"])
+def robots_txt():
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin\n"
+        "Disallow: /api/\n"
+        "Sitemap: https://termpatrol.com/sitemap.xml\n"
+    )
+    return Response(body, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml", methods=["GET"])
+def sitemap_xml():
+    from cancellation_guides import VENDOR_GUIDES
+    base_url = "https://termpatrol.com"
+    urls = [
+        f"{base_url}/",
+        f"{base_url}/check-contract",
+        f"{base_url}/cancel",
+        f"{base_url}/demo",
+        f"{base_url}/privacy",
+        f"{base_url}/terms",
+        f"{base_url}/contact",
+    ]
+    for vid, vcfg in VERTICAL_CONFIGS.items():
+        rp = vcfg.get("route_path")
+        if rp and rp != "/" and f"{base_url}{rp}" not in urls:
+            urls.append(f"{base_url}{rp}")
+    for g in VENDOR_GUIDES:
+        urls.append(f"{base_url}/cancel/{g['slug']}")
+
+    xml_items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+    xml_body = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{xml_items}"
+        "</urlset>"
+    )
+    return Response(xml_body, mimetype="application/xml")
 
 
 def _resolve_contact_recipient(topic: str) -> str:

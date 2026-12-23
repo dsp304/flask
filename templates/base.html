@@ -113,10 +113,11 @@
         </div>
         {% else %}
         <!-- Desktop SaaS Navigation Links -->
-        <nav aria-label="Primary navigation" class="hidden md:flex items-center space-x-7 text-sm font-semibold text-slate-600 dark:text-slate-300">
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center space-x-6 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <a href="/#features" class="hover:text-indigo-600 dark:hover:text-white transition">Features</a>
+          <a href="/check-contract" class="hover:text-indigo-600 dark:hover:text-white transition {% if active_nav == 'clause_checker' %}text-indigo-600 dark:text-indigo-400{% endif %}">Clause Checker</a>
+          <a href="/cancel" class="hover:text-indigo-600 dark:hover:text-white transition {% if active_nav == 'cancel' %}text-indigo-600 dark:text-indigo-400{% endif %}">Cancel Guides</a>
           <a href="/#industries" class="hover:text-indigo-600 dark:hover:text-white transition">Industries</a>
-          <a href="/#why-termpatrol" class="hover:text-indigo-600 dark:hover:text-white transition">Why TermPatrol</a>
           <a href="/#pricing" class="hover:text-indigo-600 dark:hover:text-white transition">Pricing</a>
           <a href="/demo" class="hover:text-indigo-600 dark:hover:text-white transition">Live Demo</a>
         </nav>
@@ -147,10 +148,11 @@
       {% if not session.get('user_email') %}
       <div id="mobile-public-nav" class="hidden md:hidden pb-3 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1 text-sm">
         <a href="/#features" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Features</a>
+        <a href="/check-contract" class="block px-3 py-2 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800">Free Clause Checker</a>
+        <a href="/cancel" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Vendor Cancel Guides</a>
         <a href="/#industries" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Industries</a>
-        <a href="/#why-termpatrol" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Why TermPatrol</a>
         <a href="/#pricing" onclick="document.getElementById('mobile-public-nav').classList.add('hidden')" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Pricing</a>
-        <a href="/demo" class="block px-3 py-2 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800">Live Demo</a>
+        <a href="/demo" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Live Demo</a>
         <a href="/auth/login{% if vertical_id %}?vertical={{ vertical_id }}{% endif %}" class="block px-3 py-2 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Sign In</a>
       </div>
       {% endif %}
