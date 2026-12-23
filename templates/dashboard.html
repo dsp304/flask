@@ -5,21 +5,23 @@
 {% block content %}
 <div class="space-y-8">
 
-  <!-- Workspace Header & Quick Stats -->
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-      
-      <!-- Left: Title, Workspace Switcher, and Actions -->
-      <div class="space-y-3">
+  <!-- Workspace Header & Quick Stats (Clean Executive SaaS Layout) -->
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+
+    <!-- Row 1: Workspace Identity (Left) + Clean Action Cluster (Right) -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+
+      <!-- Left: Title, Switcher, Vertical Pill & Subtle Status Line -->
+      <div class="space-y-2 min-w-0">
         <div class="flex flex-wrap items-center gap-2.5">
-          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 class="text-2xl sm:text-[1.7rem] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
             {{ current_workspace.name }}
           </h1>
 
-          <!-- Workspace Switcher Dropdown (Only show if user has multiple real workspaces and not in demo) -->
+          <!-- Workspace Switcher Dropdown -->
           {% if all_workspaces and all_workspaces|length > 1 and not is_demo and current_workspace.id != 'ws_default' and current_workspace.name != 'Demo Workspace' %}
           <form method="GET" action="/dashboard" class="inline-block m-0">
-            <select name="workspace_id" onchange="this.form.submit()" class="text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+            <select name="workspace_id" onchange="this.form.submit()" class="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 dark:text-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 cursor-pointer">
               {% for ws in all_workspaces %}
                 <option value="{{ ws.id }}" {% if current_workspace and current_workspace.id == ws.id %}selected{% endif %}>
                   {{ ws.name }}
@@ -29,132 +31,221 @@
           </form>
           {% endif %}
 
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
             {{ vertical_info.display_name }}
           </span>
         </div>
-        
-        <p class="text-sm text-slate-600 dark:text-slate-400">
-          Alerts sent <strong>{{ vertical_info.default_alert_lead_days }} days</strong> before notice cutoff.
-        </p>
 
-        <!-- Action Buttons: Show Email Setup, Edit Workspace & New Workspace (Hidden for Demo Workspace / Demo Mode) -->
-        {% if not is_demo and current_workspace.id != 'ws_default' and current_workspace.name != 'Demo Workspace' %}
-        <div class="pt-1 flex flex-wrap items-center gap-2.5">
-          <!-- Email Forwarding Setup & Verification status button -->
-          <a 
+        <!-- Single-Line Subtitle + Inline Forwarding Status Pill -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <span>Alerts sent <strong class="text-slate-700 dark:text-slate-200">{{ vertical_info.default_alert_lead_days }} days</strong> before notice cutoff</span>
+
+          {% if not is_demo and current_workspace.id != 'ws_default' and current_workspace.name != 'Demo Workspace' %}
+          <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">&bull;</span>
+          <a
             id="dashboard-forwarding-status-btn"
-            href="/workspaces/{{ current_workspace.id }}/email-setup" 
-            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold {% if run_bg_forwarding_check %}bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700{% elif is_forwarding_verified %}bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800{% else %}bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800{% endif %} shadow-sm transition">
-            <svg class="w-3.5 h-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
+            href="/workspaces/{{ current_workspace.id }}/email-setup"
+            class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold {% if run_bg_forwarding_check %}bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700{% elif is_forwarding_verified %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80 hover:bg-emerald-100{% else %}bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100{% endif %} transition">
+            <span class="w-1.5 h-1.5 rounded-full {% if run_bg_forwarding_check %}bg-slate-400{% elif is_forwarding_verified %}bg-emerald-500{% else %}bg-amber-500{% endif %}"></span>
             <span id="dashboard-forwarding-status-label">
               {% if run_bg_forwarding_check %}
                 Verifying Email Forwarding...
               {% elif is_forwarding_verified %}
-                &check; Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})
+                Email Forwarding Verified ({{ forwarding_records|length }}/{{ forwarding_records|length }})
               {% else %}
-                ⚠️ Complete Email Forwarding Setup
+                Complete Email Forwarding Setup
               {% endif %}
             </span>
           </a>
-
-          <!-- Edit Workspace button -->
-          <button 
-            type="button" 
-            onclick="openEditWorkspaceModal()" 
-            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shadow-sm transition">
-            <svg class="w-3.5 h-3.5 mr-1.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Edit Workspace
-          </button>
-
-          <!-- New Workspace button -->
-          <a 
-            href="/onboarding" 
-            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shadow-sm transition">
-            <svg class="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-            </svg>
-            New Workspace
-          </a>
-
-          <!-- Refresh button -->
-          <a 
-            href="/workspaces/refresh?workspace_id={{ current_workspace.id }}" 
-            class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-sm transition"
-            title="Refresh Data">
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span>Refresh</span>
-          </a>
-
-          <!-- Transparent 2-Year Email Scanner button -->
-          <button 
-            type="button" 
-            onclick="openTransparentScanner('{{ session.user_email or 'user@workspace.com' }}', false, false)" 
-            class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-sm transition"
-            title="Transparently scan mailbox for past 2 years of vendor contracts">
-            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
-            </svg>
-            <span>Scan Past 2 Years</span>
-          </button>
-
-          <!-- Manual PDF Contract Upload button -->
-          <button
-            type="button"
-            onclick="openManualPdfModal()"
-            class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
-            title="Upload contract PDF or DOCX files directly into this workspace">
-            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-            <span>Upload Contract PDF</span>
-          </button>
-
-          <!-- Upload Last 3 Months of Credit Card Statements button -->
-          <button
-            type="button"
-            onclick="openCcStatementsModal()"
-            class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-sm transition"
-            title="Upload last 3 months of credit card statements to discover recurring vendor contracts">
-            <svg class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-            </svg>
-            <span>Upload CC Statements (3 Mo)</span>
-          </button>
+          {% endif %}
         </div>
-        {% endif %}
       </div>
 
-      <!-- Right: Summary Metrics -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 md:min-w-[340px]">
-        <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Spend</div>
-          <div class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-1">
+      <!-- Right: Clean Primary Action Cluster (3 Crisp Controls Instead of 7 Cluttered Buttons) -->
+      {% if not is_demo and current_workspace.id != 'ws_default' and current_workspace.name != 'Demo Workspace' %}
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+
+        <!-- 1. Primary "+ Add Contracts" Dropdown Menu (Houses PDF Upload, 3-Mo CC Statements & 2-Year Inbox Scan) -->
+        <div class="relative" id="add-contracts-dropdown-wrap">
+          <button
+            type="button"
+            onclick="toggleDashboardDropdown('add-contracts-menu')"
+            class="inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Add Contracts</span>
+            <svg class="w-3.5 h-3.5 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <div
+            id="add-contracts-menu"
+            class="hidden absolute left-0 lg:left-auto lg:right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-2 z-30">
+            <div class="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Choose Ingestion Method
+            </div>
+
+            <button
+              type="button"
+              onclick="closeAllDashboardDropdowns(); openManualPdfModal();"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-start space-x-3 transition">
+              <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Upload Contract PDF / DOCX</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Extract clauses directly · Duplicates auto-skipped</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onclick="closeAllDashboardDropdowns(); openCcStatementsModal();"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-start space-x-3 transition">
+              <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                </svg>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Upload Credit Card Statements (3 Mo)</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Find recurring vendors &amp; accept manually</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onclick="closeAllDashboardDropdowns(); openTransparentScanner('{{ session.user_email or 'user@workspace.com' }}', false, false);"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-start space-x-3 transition">
+              <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Scan Connected Mailbox (Past 2 Years)</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Pull historical agreements from Gmail / Outlook</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Secondary "Workspace" Dropdown Menu (Edit, New Workspace, Email Setup) -->
+        <div class="relative" id="workspace-manage-dropdown-wrap">
+          <button
+            type="button"
+            onclick="toggleDashboardDropdown('workspace-manage-menu')"
+            class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 shadow-sm transition">
+            <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Workspace</span>
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <div
+            id="workspace-manage-menu"
+            class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 z-30 text-xs">
+            <button
+              type="button"
+              onclick="closeAllDashboardDropdowns(); openEditWorkspaceModal();"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold flex items-center space-x-2.5 transition">
+              <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span>Edit Workspace</span>
+            </button>
+            <a
+              href="/workspaces/{{ current_workspace.id }}/email-setup"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold flex items-center space-x-2.5 transition">
+              <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              <span>Email Forwarding Setup</span>
+            </a>
+            <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+            <a
+              href="/onboarding"
+              class="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold flex items-center space-x-2.5 transition">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>New Workspace</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- 3. Compact Refresh Icon Button -->
+        <a
+          href="/workspaces/refresh?workspace_id={{ current_workspace.id }}"
+          title="Refresh workspace data"
+          aria-label="Refresh workspace data"
+          class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </a>
+
+      </div>
+      {% endif %}
+
+    </div>
+
+    <!-- Row 2: Full-Width 3-Column KPI Strip (Spacious, Zero Text Overflow) -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-slate-100 dark:border-slate-800">
+
+      <!-- KPI 1: Active Annual Spend -->
+      <div class="bg-slate-50/80 dark:bg-slate-800/40 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Annual Spend</div>
+          <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums truncate">
             ${{ "{:,.0f}".format(total_spend) }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">{{ active_contracts|length }} active contracts</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ active_contracts|length }} active contract{% if active_contracts|length != 1 %}s{% endif %}</div>
         </div>
+        <div class="w-10 h-10 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+      </div>
 
-        <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Needs Review</div>
-          <div class="text-xl sm:text-2xl font-bold {% if review_contracts %}text-amber-600 dark:text-amber-400{% else %}text-slate-900 dark:text-white{% endif %} mt-1">
+      <!-- KPI 2: Needs Review -->
+      <div class="bg-slate-50/80 dark:bg-slate-800/40 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Needs Review</div>
+          <div class="text-2xl sm:text-3xl font-extrabold {% if review_contracts %}text-amber-600 dark:text-amber-400{% else %}text-slate-900 dark:text-white{% endif %} mt-1 tabular-nums">
             {{ review_contracts|length }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Low confidence / flags</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Low confidence or flagged</div>
         </div>
+        <div class="w-10 h-10 rounded-xl {% if review_contracts %}bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400{% else %}bg-slate-200/70 dark:bg-slate-800 text-slate-500{% endif %} flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+        </div>
+      </div>
 
-        <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 col-span-2 sm:col-span-1">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Upcoming Deadlines</div>
-          <div class="text-xl sm:text-2xl font-bold {% if critical_deadlines > 0 %}text-rose-600 dark:text-rose-400{% else %}text-slate-900 dark:text-white{% endif %} mt-1">
+      <!-- KPI 3: Upcoming Deadlines -->
+      <div class="bg-slate-50/80 dark:bg-slate-800/40 px-5 py-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Upcoming Deadlines</div>
+          <div class="text-2xl sm:text-3xl font-extrabold {% if critical_deadlines > 0 %}text-rose-600 dark:text-rose-400{% else %}text-slate-900 dark:text-white{% endif %} mt-1 tabular-nums">
             {{ critical_deadlines }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Next 45 days</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Action needed in next 45 days</div>
+        </div>
+        <div class="w-10 h-10 rounded-xl {% if critical_deadlines > 0 %}bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400{% else %}bg-emerald-100/80 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400{% endif %} flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
         </div>
       </div>
 
@@ -2686,6 +2777,28 @@
 <script>
   const CURRENT_WS_ID = {{ current_workspace.id|tojson }};
   let ccAcceptedTotal = 0;
+
+  // --- Header Dropdown Menus ("+ Add Contracts" & "Workspace") ---
+  function closeAllDashboardDropdowns() {
+    ['add-contracts-menu', 'workspace-manage-menu'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+  }
+  function toggleDashboardDropdown(menuId) {
+    const target = document.getElementById(menuId);
+    if (!target) return;
+    const isHidden = target.classList.contains('hidden');
+    closeAllDashboardDropdowns();
+    if (isHidden) target.classList.remove('hidden');
+  }
+  document.addEventListener('click', function(e) {
+    const wrap1 = document.getElementById('add-contracts-dropdown-wrap');
+    const wrap2 = document.getElementById('workspace-manage-dropdown-wrap');
+    if ((!wrap1 || !wrap1.contains(e.target)) && (!wrap2 || !wrap2.contains(e.target))) {
+      closeAllDashboardDropdowns();
+    }
+  });
 
   // --- Manual PDF Upload Modal ---
   function openManualPdfModal() {
