@@ -636,6 +636,701 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
             }
         ]
     },
+    # -------------------------------------------------------------------------
+    # Canadian High-Intent SMB Vendor Cancellation Guides (17 Guides)
+    # -------------------------------------------------------------------------
+    {
+        "slug": "rogers-business",
+        "vendor_name": "Rogers Business",
+        "category": "Canadian Business Telecom, Internet & VoIP",
+        "vertical_id": "msp_it",
+        "typical_term": "24 to 36 months",
+        "typical_auto_renew": "Business wireline, fiber, and phone bundles often auto-renew or jump to high month-to-month rack rates if not renegotiated or canceled in writing.",
+        "typical_notice_window": "30 to 60 days prior to expiration (varies by Business Service Agreement)",
+        "cancellation_method": "Written notice via Rogers Business Support / Account Manager + port-out coordination",
+        "risk_level": "High",
+        "summary": "Canadian businesses on Rogers Business fiber, internet, mobility, or VoIP bundles frequently face steep early cancellation fees (ECFs) and automatic rate increases at contract maturity. Coordinating your written notice and number port-out avoids service drops and extra billing cycles.",
+        "watch_outs": [
+            "Early Cancellation Fees (ECFs) on multi-year fiber or business internet contracts can equal 50%–100% of remaining monthly fees.",
+            "Canceling a phone line before porting your business numbers to a new carrier can permanently lose your published phone numbers.",
+            "Separate expiration dates for Business Internet vs. Business Mobility vs. Business Phone add-ons.",
+            "Modem/router equipment must be returned promptly to avoid unreturned hardware charges."
+        ],
+        "steps": [
+            "Review your Rogers Business Service Agreement and latest invoice to confirm the exact end date for each service (Internet, Mobility, VoIP).",
+            "If switching phone providers, initiate the number port-out with your new carrier FIRST before canceling the Rogers voice lines.",
+            "Submit written Notice of Non-Renewal / Cancellation at least 30–60 days before expiration and save your interaction/case ID.",
+            "Return all Rogers-owned modems or gateways via tracked courier/drop-off and keep the serial number return receipt."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Rogers Business – Account Management & Cancellations\n"
+            "Account Number: [Your Rogers Business Account #]\n"
+            "Business Name & Service Address: [Your Business Name & Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Rogers Business Services\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Rogers Business [Internet / Phone / Mobility] service agreement under Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt in writing to [Your Email Address] along with equipment return instructions and final billing date.\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Should I cancel Rogers Business phone before porting my number?",
+                "a": "Never cancel first. Keep the line active until your new provider completes the number port; canceling early can release your business number."
+            },
+            {
+                "q": "Does Rogers Business charge early termination fees on 3-year fiber contracts?",
+                "a": "Yes. Multi-year Canadian commercial telecom agreements typically carry liquidated damages or early cancellation fees if terminated before maturity."
+            }
+        ]
+    },
+    {
+        "slug": "bell-business",
+        "vendor_name": "Bell Business (Bell Canada)",
+        "category": "Canadian Business Telecom, Internet & VoIP",
+        "vertical_id": "msp_it",
+        "typical_term": "36 months",
+        "typical_auto_renew": "Many Bell Business fiber and Total Connect agreements auto-renew for successive 12–36 month periods or revert to much higher standard tariff rates.",
+        "typical_notice_window": "30 to 60 days prior to expiration",
+        "cancellation_method": "Written non-renewal notice to Bell Business Account Management / designated legal notice address",
+        "risk_level": "High",
+        "summary": "Bell Canada commercial fiber, Total Connect VoIP, and business mobility contracts often carry 36-month commitments with strict written notice windows and early termination charges. Tracking your exact contract end date gives you leverage to renegotiate or switch cleanly.",
+        "watch_outs": [
+            "Liquidated damages on early cancellation of Bell Business Fiber or Total Connect seats.",
+            "Separate service schedules for internet circuits, static IPs, VoIP handsets, and mobility lines.",
+            "Unreturned Bell Business modems, switches, or VoIP handsets billed at full replacement cost."
+        ],
+        "steps": [
+            "Pull your Bell Business Master Services Agreement and individual Service Schedules to verify exact maturity dates.",
+            "Coordinate any telephone number port-outs with your new carrier before disconnecting Bell voice lines.",
+            "Send written Notice of Non-Renewal at least 45–60 days before the term ends and obtain a written Bell reference number.",
+            "Return all leased Bell hardware with tracking and check the next 1–2 billing cycles for residual charges."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Bell Canada – Bell Business Customer Care & Contract Administration\n"
+            "Account / Billing Number: [Your Bell Account #]\n"
+            "Business Name & Address: [Your Business Name & Service Address]\n\n"
+            "Re: Written Notice of Non-Renewal – Bell Business Agreement\n\n"
+            "Please accept this letter as formal written notice that [Your Business Name] elects not to renew our Bell Business service schedule(s) under Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please send written confirmation, hardware return instructions, and final invoice details to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "How much notice does Bell Business require to avoid auto-renewal?",
+                "a": "Most Bell Business commercial agreements require 30 to 60 days' written notice prior to the end of the term. Check your signed Service Schedule for the exact cutoff."
+            }
+        ]
+    },
+    {
+        "slug": "telus-business",
+        "vendor_name": "TELUS Business",
+        "category": "Canadian Business Telecom, Internet & VoIP",
+        "vertical_id": "msp_it",
+        "typical_term": "24 to 36 months",
+        "typical_auto_renew": "Business Connect, PureFibre, and commercial mobility plans frequently auto-renew or step up to full non-discounted rates upon expiration.",
+        "typical_notice_window": "30 to 60 days prior to expiration",
+        "cancellation_method": "Written notice via TELUS Business support / Account Manager (with port-out coordination for voice)",
+        "risk_level": "Medium",
+        "summary": "TELUS Business agreements across Western Canada and Ontario often bundle PureFibre internet, TELUS Business Connect VoIP, and mobile devices under staggered end dates. Reviewing every schedule 60 days early prevents unwanted renewals and device balance surprises.",
+        "watch_outs": [
+            "Remaining device financing or Easy Payment balances become due immediately upon early cancellation.",
+            "TELUS Business Connect (powered by RingCentral) may have a separate renewal cycle from your internet circuit.",
+            "Promotional multi-year credits expire automatically if not renewed or canceled on time."
+        ],
+        "steps": [
+            "Check your TELUS Business portal and original Service Agreement for each service's exact end date.",
+            "Port any active phone numbers to your new carrier before requesting cancellation.",
+            "Submit written non-renewal notice at least 30–60 days before expiration and record your confirmation number.",
+            "Return any TELUS-owned modems or network hardware via the provided return shipping label."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: TELUS Business – Account Management & Cancellations\n"
+            "Account Number: [Your TELUS Account #]\n"
+            "Business Name & Address: [Your Business Name & Address]\n\n"
+            "Re: Notice of Non-Renewal – TELUS Business Services\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our TELUS Business services under Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and provide hardware return instructions in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Are TELUS Business Internet and TELUS Business Connect canceled together?",
+                "a": "Often they sit on separate service schedules. Specify every account and service ID explicitly in your written non-renewal notice."
+            }
+        ]
+    },
+    {
+        "slug": "ringcentral-canada",
+        "vendor_name": "RingCentral Canada",
+        "category": "Canadian Business Telecom, Internet & VoIP",
+        "vertical_id": "msp_it",
+        "typical_term": "12 to 36 months",
+        "typical_auto_renew": "Notorious for automatic 12- to 36-month renewals if written notice is not submitted at least 30 days prior to expiration.",
+        "typical_notice_window": "30 to 60 days prior to renewal date",
+        "cancellation_method": "Written notice via RingCentral Account Support / designated legal notice email before the cutoff",
+        "risk_level": "High",
+        "summary": "Small offices across Canada using RingCentral VoIP frequently get locked into another full multi-year commitment by missing the 30-day advance notice window. Always confirm your renewal cutoff and port out your phone numbers before canceling.",
+        "watch_outs": [
+            "Strict 30-day (sometimes 60-day) advance written notice window—missing by 1 day can renew the entire multi-year term.",
+            "Phone number porting takes 7–14 business days; do not cancel the account until porting completes.",
+            "Leased desk phones or add-on fax/toll-free numbers may carry separate charges."
+        ],
+        "steps": [
+            "Check your RingCentral Admin Portal and signed Order Form for the exact Contract End Date and notice requirement.",
+            "Submit written non-renewal notice at least 45 days before expiration and request written confirmation with a ticket ID.",
+            "Initiate porting of all business and toll-free numbers to your new VoIP provider before the termination date.",
+            "Verify final invoice and removal of recurring credit card billing once porting completes."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: RingCentral, Inc. – Account Cancellations & Legal Notices\n"
+            "Account / Main Company Number: [Your RingCentral Account # / Phone #]\n"
+            "Company Name: [Your Business Name]\n\n"
+            "Re: Formal Notice of Non-Renewal – RingCentral Agreement\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our RingCentral subscription and associated lines upon expiration of the current term on [Expiration Date].\n\n"
+            "Please keep our numbers active solely to complete outbound porting and confirm non-renewal in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Can I cancel RingCentral Canada mid-term without penalty?",
+                "a": "Usually no—multi-year RingCentral agreements typically require paying the remaining balance of the term unless you cancel cleanly at renewal with timely notice."
+            }
+        ]
+    },
+    {
+        "slug": "moneris",
+        "vendor_name": "Moneris",
+        "category": "Canadian Payment Processing & POS",
+        "vertical_id": "restaurants",
+        "typical_term": "36 months",
+        "typical_auto_renew": "Merchant processing agreements commonly auto-renew for successive 12- to 36-month terms unless written notice is received on time.",
+        "typical_notice_window": "30 to 90 days prior to expiration (check your Merchant Agreement)",
+        "cancellation_method": "Written notice to Moneris Merchant Services + physical return of rented POS terminals",
+        "risk_level": "High",
+        "summary": "As Canada's largest payment processor, Moneris is used by thousands of clinics, restaurants, and retail shops. Missing the non-renewal window—or forgetting to return rented terminals—can trigger early termination fees and steep unreturned-equipment charges.",
+        "watch_outs": [
+            "Under Canada's Code of Conduct for the Payment Card Industry, certain fee increases give you a 90-day right to cancel without penalty—watch your merchant statements for rate-change notices.",
+            "Early termination fees can apply per merchant ID (MID) if canceled before the 3-year term matures.",
+            "Rented debit/credit terminals must be returned via Moneris's RMA process to stop monthly terminal rental fees and avoid $300–$800+ non-return charges."
+        ],
+        "steps": [
+            "Locate your Moneris Merchant Agreement and confirm your Merchant ID (MID), start date, and notice window.",
+            "Check recent Moneris statements for any rate-increase notice (which may allow penalty-free cancellation under the Canadian Payment Card Code of Conduct).",
+            "Send written Notice of Non-Renewal / Account Closure well ahead of your cutoff and request a Return Authorization for all rented terminals.",
+            "Ship terminals back with tracked delivery, save the receipt, and verify your final merchant statement shows a $0 balance."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Moneris Solutions Corporation – Merchant Account Closures\n"
+            "Merchant ID (MID): [Your Moneris MID]\n"
+            "Business Legal / DBA Name: [Your Business Name & Address]\n\n"
+            "Re: Formal Notice of Non-Renewal & Account Closure\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Moneris Merchant Agreement (MID: [Your MID]) upon expiration on [Expiration Date].\n\n"
+            "Please send written confirmation of account closure and terminal return (RMA) instructions to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Owner / Authorized Signatory]"
+        ),
+        "faqs": [
+            {
+                "q": "Can I cancel Moneris without penalty if they raise my processing rates?",
+                "a": "Under Canada's Code of Conduct for the Credit and Debit Card Industry, merchants generally have 90 days after receiving notice of a fee increase or new fee to cancel without early termination penalty. Check your statement notices carefully."
+            }
+        ]
+    },
+    {
+        "slug": "global-payments-canada",
+        "vendor_name": "Global Payments Canada",
+        "category": "Canadian Payment Processing & POS",
+        "vertical_id": "restaurants",
+        "typical_term": "36 months",
+        "typical_auto_renew": "Standard commercial merchant agreements often auto-renew for successive 1- to 3-year terms unless written notice is sent in advance.",
+        "typical_notice_window": "60 to 90 days prior to expiration",
+        "cancellation_method": "Written notice via email/Certified Mail to Global Payments Canada + terminal return",
+        "risk_level": "High",
+        "summary": "Global Payments Canada merchant agreements frequently pair 3-year processing terms with automatic renewals and separate hardware rental schedules. Sending written non-renewal notice 60–90 days early protects you from another multi-year lock-in.",
+        "watch_outs": [
+            "Early termination / liquidated damages fees if closed outside the renewal window (unless triggered by an unaccepted fee increase).",
+            "Separate hardware lease or rental contract that continues billing if equipment is not returned with tracking.",
+            "Monthly PCI non-compliance or statement fees continuing if account closure isn't confirmed in writing."
+        ],
+        "steps": [
+            "Review your Global Payments Merchant Application & Terms for the exact expiration date and notice period.",
+            "Submit written Notice of Non-Renewal at least 60–90 days before maturity and request a written closure reference number.",
+            "Return all leased/rented POS terminals using tracked shipping and keep proof of delivery.",
+            "Monitor your business bank account for 60 days post-closure to confirm monthly debits have stopped."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Global Payments Direct, Inc. (Canada) – Merchant Cancellations\n"
+            "Merchant ID (MID): [Your Merchant ID]\n"
+            "Business Name: [Your Business Name & Address]\n\n"
+            "Re: Written Notice of Non-Renewal – Merchant Processing Agreement\n\n"
+            "Please accept this letter as formal written notice that [Your Business Name] elects not to renew our Merchant Agreement (MID: [Your MID]) upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and provide terminal return instructions in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Does closing my Global Payments merchant account cancel my terminal lease?",
+                "a": "Not if the terminal was financed through a separate leasing company. Check whether your hardware is rented from Global Payments or leased via a third-party lessor."
+            }
+        ]
+    },
+    {
+        "slug": "clover-canada",
+        "vendor_name": "Clover Canada (Fiserv)",
+        "category": "Canadian Payment Processing & POS",
+        "vertical_id": "restaurants",
+        "typical_term": "36 to 48 months",
+        "typical_auto_renew": "Merchant processing and Clover SaaS plans commonly auto-renew annually; bundled third-party hardware leases are typically non-cancelable during the initial term.",
+        "typical_notice_window": "30 to 60 days prior to expiration",
+        "cancellation_method": "Written notice to your ISO/Fiserv merchant processor AND separate notice to any hardware leasing company",
+        "risk_level": "High",
+        "summary": "Canadian restaurants, salons, and retail shops using Clover often discover they signed two separate agreements: a Fiserv/ISO merchant processing contract and a 36–48 month non-cancelable Clover hardware lease.",
+        "watch_outs": [
+            "Clover hardware is frequently locked to the specific processor/ISO that sold it and cannot simply be reprogrammed for a new processor.",
+            "Third-party equipment leases (e.g., First Data Global Leasing) continue billing even if you cancel payment processing.",
+            "Monthly Clover Software / App Market subscriptions must be canceled alongside the merchant account."
+        ],
+        "steps": [
+            "Confirm whether you bought your Clover hardware outright, rented it, or signed a separate 36–48 month equipment lease.",
+            "Check both your Merchant Processing Agreement and your Equipment Lease for exact end dates and notice windows.",
+            "Send written non-renewal notices to BOTH the payment processor/ISO and the equipment leasing company.",
+            "Export your sales, tax, and customer reports from the Clover dashboard before deactivation."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Fiserv / Clover Canada Merchant Services [& Equipment Lessor if applicable]\n"
+            "Merchant ID (MID): [Your MID]   |   Lease # (if any): [Lease #]\n"
+            "Business Name: [Your Business Name & Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Clover POS & Merchant Account\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Clover software, merchant processing agreement, and associated schedules upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and equipment return instructions in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Can I reuse my Clover terminal with another Canadian payment processor?",
+                "a": "Generally no. Clover hardware is typically encrypted and locked to the original processor/ISO, so plan replacement hardware before switching."
+            }
+        ]
+    },
+    {
+        "slug": "lightspeed-commerce",
+        "vendor_name": "Lightspeed Commerce",
+        "category": "Canadian Payment Processing & POS",
+        "vertical_id": "restaurants",
+        "typical_term": "12 to 24 months",
+        "typical_auto_renew": "Annual Lightspeed Retail and Restaurant subscriptions typically auto-renew for another full 12 months unless notice is submitted in time.",
+        "typical_notice_window": "30 to 60 days prior to renewal date",
+        "cancellation_method": "Written non-renewal request via Lightspeed Support / Account Manager from the account owner",
+        "risk_level": "Medium",
+        "summary": "Montreal-based Lightspeed powers thousands of Canadian restaurants, golf courses, and retail boutiques. Annual SaaS plans and Lightspeed Payments commitments require advance written notice to prevent automatic 12-month renewals.",
+        "watch_outs": [
+            "Missing the 30-day renewal window can lock in another full annual SaaS subscription.",
+            "Lightspeed Payments rate commitments or subsidized hardware agreements may carry early exit fees if terminated mid-term.",
+            "Add-on modules (Accounting, eCom, Loyalty, Advanced Insights) should be listed explicitly in your cancellation notice."
+        ],
+        "steps": [
+            "Check your Lightspeed billing portal and signed Order Form for your exact renewal date and notice period.",
+            "Submit written non-renewal notice at least 45 days before expiration and save your support ticket confirmation.",
+            "Export your inventory catalog, customer database, gift card balances, and sales history before the final day.",
+            "Verify that all Lightspeed Payments and add-on module subscriptions are included in the written closure confirmation."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Lightspeed Commerce Inc. – Account Management & Cancellations\n"
+            "Account ID: [Your Lightspeed Account ID]\n"
+            "Business Name: [Your Business Name]\n\n"
+            "Re: Written Notice of Non-Renewal – Lightspeed Subscription\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Lightspeed POS subscription and all associated add-on modules upon expiration of the current term on [Expiration Date].\n\n"
+            "Please confirm receipt and final billing date in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Owner / Authorized Contact]"
+        ),
+        "faqs": [
+            {
+                "q": "How far ahead should I notify Lightspeed before my annual renewal?",
+                "a": "Aim to submit written non-renewal notice at least 35–45 days before your renewal date (most agreements require at least 30 days' prior written notice)."
+            }
+        ]
+    },
+    {
+        "slug": "gfl-environmental",
+        "vendor_name": "GFL Environmental",
+        "category": "Canadian Commercial Waste & Uniforms",
+        "vertical_id": "property_mgmt",
+        "typical_term": "36 to 60 months",
+        "typical_auto_renew": "Commercial hauling contracts frequently auto-renew for successive 36–60 month terms unless written notice is sent inside the exact window.",
+        "typical_notice_window": "90 to 180 days prior to expiration (check your Service Agreement)",
+        "cancellation_method": "Written notice via Registered / Certified Mail to the GFL branch and legal notice address on your contract",
+        "risk_level": "High",
+        "summary": "Headquartered in the GTA and operating across Canada, GFL Environmental commercial waste and recycling contracts commonly feature multi-year evergreen clauses, strict 90–180 day notice windows, and liquidated damages.",
+        "watch_outs": [
+            "Strict notice window (often 'not more than 180 days and not less than 90 days' prior to expiration).",
+            "Liquidated damages commonly equal to 6 months of average monthly service charges for early cancellation.",
+            "Environmental, fuel, and administrative surcharges that can increase total monthly billing significantly over the term.",
+            "Container removal fees billed upon contract termination."
+        ],
+        "steps": [
+            "Locate your signed GFL Commercial Service Agreement (including any agreements inherited from acquired local haulers).",
+            "Confirm the exact expiration date and the earliest/latest dates allowed for your written Notice of Non-Renewal.",
+            "Send your signed non-renewal letter via Canada Post Registered Mail (signature required) strictly inside the stated window.",
+            "Request written confirmation of final pickup and bin removal date so you can coordinate your replacement hauler."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail – Signature Required\n\n"
+            "To: GFL Environmental Inc. – Local Branch Manager & Contract Administration\n"
+            "Customer / Account Number: [Your GFL Account #]\n"
+            "Service Location: [Your Property / Business Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Commercial Waste Service Agreement\n\n"
+            "Pursuant to our Commercial Service Agreement, [Your Business Name] hereby provides timely written notice of non-renewal effective at the end of our current term on [Expiration Date].\n\n"
+            "Please confirm receipt of this notice in writing to [Your Email Address] and coordinate container removal.\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "My old local waste hauler was bought by GFL—which contract rules apply?",
+                "a": "Your original signed agreement usually remains in force unless you signed a new GFL amendment. Check the original notice window and send Registered Mail to both the local GFL branch and head office."
+            }
+        ]
+    },
+    {
+        "slug": "canadian-linen",
+        "vendor_name": "Canadian Linen & Uniform Service (Alsco Canada)",
+        "category": "Canadian Commercial Waste & Uniforms",
+        "vertical_id": "restaurants",
+        "typical_term": "36 to 60 months",
+        "typical_auto_renew": "Standard agreements commonly auto-renew for another full 36–60 month term if written notice is not received in time.",
+        "typical_notice_window": "60 to 120 days prior to expiration",
+        "cancellation_method": "Written notice via Registered / Certified Mail to the local branch and corporate office listed on the agreement",
+        "risk_level": "High",
+        "summary": "Canadian Linen & Uniform Service (Alsco Canada) supplies uniforms, floor mats, and kitchen linens to Canadian restaurants, auto shops, and clinics under multi-year evergreen agreements with strict written notice windows.",
+        "watch_outs": [
+            "Full 3- to 5-year automatic renewal if written notice arrives after the cutoff.",
+            "Liquidated damages formulas for early exit before term maturity.",
+            "Garment and linen replacement charges at contract closeout if returned items are not counted and signed for by the driver."
+        ],
+        "steps": [
+            "Pull your signed Canadian Linen / Alsco Service Agreement to confirm the exact expiration date and notice window.",
+            "Send written Notice of Non-Renewal via Canada Post Registered Mail (signature required) inside the required window.",
+            "Obtain written confirmation of your final service date.",
+            "Count every uniform, towel, and floor mat returned on the final pickup and get a signed driver receipt."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail – Signature Required\n\n"
+            "To: Canadian Linen & Uniform Service (Alsco Canada) – Branch Manager & Legal\n"
+            "Account Number: [Your Account #]\n"
+            "Service Location: [Your Business Name & Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Linen & Uniform Service Agreement\n\n"
+            "Please accept this letter as formal written notice that [Your Business Name] elects not to renew our Service Agreement upon expiration of the current term on [Expiration Date].\n\n"
+            "Please confirm receipt in writing to [Your Email Address] and coordinate final inventory count and pickup.\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Can I cancel Canadian Linen by emailing my sales rep?",
+                "a": "Email alone may not satisfy the contract's legal notice clause. Always send formal written notice via Canada Post Registered Mail to the address listed in your agreement."
+            }
+        ]
+    },
+    {
+        "slug": "ecolab-canada",
+        "vendor_name": "Ecolab Canada",
+        "category": "Canadian Commercial Waste & Uniforms",
+        "vertical_id": "restaurants",
+        "typical_term": "12 to 36 months",
+        "typical_auto_renew": "Commercial dishmachine leases, sanitation programs, and pest-elimination agreements frequently auto-renew annually unless canceled in writing.",
+        "typical_notice_window": "30 to 60 days prior to expiration",
+        "cancellation_method": "Written notice to Ecolab Canada Customer Service / Account Rep + scheduled equipment removal",
+        "risk_level": "Medium",
+        "summary": "Canadian restaurants, hotels, motels, and care facilities rely on Ecolab for dishmachine rentals, chemical dispensers, and pest control—often across separate agreements with automatic renewals and equipment retrieval rules.",
+        "watch_outs": [
+            "Separate agreements for Dishmachine Lease vs. Chemical Supply vs. Ecolab Pest Elimination.",
+            "Dishmachine de-installation and pickup must be scheduled with Ecolab technicians to stop monthly rental billing.",
+            "Minimum monthly chemical purchase commitments in some commercial leases."
+        ],
+        "steps": [
+            "Identify every active Ecolab agreement (dishmachine rental, sanitation chemicals, pest control) and its end date.",
+            "Send written Notice of Non-Renewal at least 45–60 days before expiration covering each specific account/agreement number.",
+            "Schedule Ecolab's technician for equipment de-installation and pickup, and obtain a signed removal receipt.",
+            "Confirm replacement dishmachine installation timing so your kitchen has zero downtime."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Ecolab Co. (Canada) – Contract Administration & Territory Manager\n"
+            "Customer / Account Number: [Your Ecolab Account #]\n"
+            "Location: [Your Restaurant / Facility Name & Address]\n\n"
+            "Re: Notice of Non-Renewal & Equipment Pickup Request\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Ecolab [Dishmachine Rental / Sanitation / Pest Elimination] agreement(s) under Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and schedule equipment removal by contacting [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Does canceling my Ecolab dishmachine rental also cancel Ecolab pest control?",
+                "a": "No—dishmachine leases and Ecolab Pest Elimination are typically separate divisions and agreements. Reference each account number explicitly in your notice."
+            }
+        ]
+    },
+    {
+        "slug": "telus-business-security",
+        "vendor_name": "TELUS Business Security (formerly ADT Canada)",
+        "category": "Canadian Security & Monitoring",
+        "vertical_id": "property_mgmt",
+        "typical_term": "36 to 60 months",
+        "typical_auto_renew": "Legacy ADT Canada and TELUS Business Security monitoring agreements commonly auto-renew annually or for multi-year periods if written notice is missed.",
+        "typical_notice_window": "30 to 60 days prior to expiration",
+        "cancellation_method": "Written notice via Registered Mail / TELUS Business Security Cancellations (account verification required)",
+        "risk_level": "High",
+        "summary": "Following TELUS's acquisition of ADT Canada, thousands of Canadian offices, clinics, and commercial properties hold 36–60 month alarm and fire monitoring agreements with steep early buyouts and automatic renewals.",
+        "watch_outs": [
+            "Early termination buyouts often equal 75%–90% of remaining monthly monitoring fees.",
+            "Separate contracts for burglary monitoring, ULC fire-panel monitoring, and video surveillance.",
+            "Insurance policies often require uninterrupted ULC/central-station monitoring—line up your new provider before disconnect."
+        ],
+        "steps": [
+            "Locate your original ADT Canada or TELUS Business Security agreement to verify the exact end date and renewal clause.",
+            "Confirm whether fire monitoring and intrusion monitoring share the same contract number.",
+            "Send written Notice of Non-Renewal at least 45–60 days before expiration via Registered Mail and email/portal ticket.",
+            "Activate your replacement monitoring service prior to the final termination date to avoid any insurance compliance gap."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail – Signature Required\n\n"
+            "To: TELUS Business Security (formerly ADT Canada) – Account Cancellations\n"
+            "Account / Site Number: [Your Account #]\n"
+            "Monitored Premises: [Your Business Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Commercial Security Monitoring Agreement\n\n"
+            "Please accept this letter as formal written notice that [Your Business Name] elects not to renew our Commercial Security Monitoring Agreement for Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and final billing date in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "My original contract says ADT Canada—who do I send my cancellation notice to?",
+                "a": "ADT Canada was acquired by TELUS. Send your written non-renewal notice to TELUS Business Security using your current account number on your monthly invoice."
+            }
+        ]
+    },
+    {
+        "slug": "gardaworld-paladin",
+        "vendor_name": "GardaWorld / Paladin Security",
+        "category": "Canadian Security & Monitoring",
+        "vertical_id": "property_mgmt",
+        "typical_term": "12 to 36 months",
+        "typical_auto_renew": "Commercial guard, mobile patrol, and alarm-response agreements commonly auto-renew for successive 12-month terms without timely written notice.",
+        "typical_notice_window": "60 to 90 days prior to expiration",
+        "cancellation_method": "Written notice via Registered Mail or email to the designated contract notice contact",
+        "risk_level": "Medium",
+        "summary": "Canadian commercial plazas, condo corporations, and property managers frequently use GardaWorld or Paladin Security for mobile patrols and on-site guards under 1–3 year agreements with 60–90 day non-renewal clauses.",
+        "watch_outs": [
+            "Annual minimum-wage / statutory holiday rate pass-through escalations.",
+            "Key-holding and access-card return procedures required at termination.",
+            "Non-solicitation clauses restricting hiring assigned security guards directly."
+        ],
+        "steps": [
+            "Review your Security Services Agreement for the exact notice window (commonly 60–90 days) and notice address.",
+            "Send formal written Notice of Non-Renewal via Registered Mail and email your account manager.",
+            "Schedule return of all site keys, fobs, and access codes on the final shift with a signed handover sheet.",
+            "Verify final invoice hours and holiday/overtime adjustments before closing the vendor account."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail\n\n"
+            "To: [GardaWorld Security Services / Paladin Security] – Branch & Contract Administration\n"
+            "Client / Site ID: [Your Client ID]\n"
+            "Property Address: [Your Property Address]\n\n"
+            "Re: Notice of Non-Renewal – Commercial Security Services Agreement\n\n"
+            "In accordance with our Security Services Agreement, [Your Company / Condo Corp Name] hereby provides formal written notice of non-renewal effective upon expiration of the current term on [Expiration Date].\n\n"
+            "Please confirm receipt in writing to [Your Email Address] and coordinate site key/fob return.\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Property Manager / Director]"
+        ),
+        "faqs": [
+            {
+                "q": "How much notice is usually needed to switch commercial security guard providers in Canada?",
+                "a": "Most Canadian commercial security guard and patrol contracts require 60 to 90 days' advance written notice prior to the term end date."
+            }
+        ]
+    },
+    {
+        "slug": "ricoh-xerox-canada",
+        "vendor_name": "Ricoh Canada / Xerox Canada",
+        "category": "Canadian Office Equipment & Leasing",
+        "vertical_id": "accounting_cpa",
+        "typical_term": "36 to 60 months",
+        "typical_auto_renew": "Office copier leases frequently auto-renew for 12-month periods unless a formal Letter of Intent is mailed to the leasing finance company inside the notice window.",
+        "typical_notice_window": "60 to 120 days prior to lease maturity",
+        "cancellation_method": "Written Letter of Intent via Registered Mail to BOTH the leasing finance company and the maintenance/toner dealer",
+        "risk_level": "High",
+        "summary": "Canadian law firms, CPA offices, and clinics routinely get caught by the two-contract copier trap: notifying your Ricoh or Xerox sales rep does NOT cancel the underlying 60-month finance lease.",
+        "watch_outs": [
+            "Two separate contracts: hardware finance lease (e.g., Ricoh Canada Financial Services, Xerox Financial Services, RCAP, or DLL) AND the local service/toner click-charge agreement.",
+            "Strict 60–120 day 'End of Term Letter of Intent' window—missing it triggers an automatic 12-month lease extension.",
+            "End-of-lease return shipping, hard-drive wipe/data sanitization, and inspection fees."
+        ],
+        "steps": [
+            "Locate both your Equipment Lease Agreement and your Maintenance/Supplies Agreement.",
+            "Calendar your exact Letter of Intent window (typically 60–120 days before maturity).",
+            "Send formal written Non-Renewal / Return Intent letters via Canada Post Registered Mail to BOTH the finance lessor and the service vendor.",
+            "Request written return authorization, wipe the copier hard drive before pickup, and keep the signed Bill of Lading."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail – Signature Required\n\n"
+            "To: [Ricoh Canada Financial Services / Xerox Financial Services / Leasing Company]\n"
+            "Lease Agreement Number: [Your Lease #]\n"
+            "Equipment Model & Serial #: [Model & Serial #]\n\n"
+            "Re: Formal Letter of Intent – Lease Non-Renewal & Equipment Return\n\n"
+            "Pursuant to our Equipment Lease Agreement #[Your Lease #], [Your Business Name] hereby gives formal written notice of our intent NOT to renew the lease upon expiration on [Expiration Date] and to return the equipment.\n\n"
+            "Please send written confirmation and return shipping instructions to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Why did my copier lease renew after I emailed my account rep?",
+                "a": "In Canada, copier leases are usually held by a separate financial services entity that requires formal written notice (often Registered Mail) inside a 60–120 day window."
+            }
+        ]
+    },
+    {
+        "slug": "adp-canada",
+        "vendor_name": "ADP Canada",
+        "category": "Canadian Payroll & HR Software",
+        "vertical_id": "accounting_cpa",
+        "typical_term": "12 to 36 months",
+        "typical_auto_renew": "Commercial payroll and HR agreements (TeamPay / Workforce Now) commonly auto-renew annually unless written notice is provided ahead of cutoff.",
+        "typical_notice_window": "30 to 90 days prior to expiration (check your Master Services Agreement)",
+        "cancellation_method": "Written notice sent to ADP Canada Legal / Account Management per the Notices clause",
+        "risk_level": "Medium",
+        "summary": "Canadian businesses running payroll on ADP Canada should time any switch carefully around calendar year-end (T4 / ROE filings) and send written non-renewal notice 60–90 days before the contract anniversary.",
+        "watch_outs": [
+            "Switching mid-year requires careful Year-to-Date (YTD) CPP/EI/tax balance migration and clarifying who files year-end T4s and RL-1s.",
+            "Multi-year Workforce Now contracts often require 60–90 days' written notice to avoid automatic renewal.",
+            "Separate fees for year-end tax filing packages if canceled right before December/January."
+        ],
+        "steps": [
+            "Review your ADP Canada Services Agreement to confirm the exact renewal date and required notice window.",
+            "Download all historical payroll registers, ROEs, T4 summaries, and employee profiles before termination.",
+            "Send formal written Notice of Non-Renewal at least 60–90 days before expiration and confirm who is responsible for year-end CRA/T4 filings.",
+            "Verify pre-authorized debit (PAD) authorization is terminated after your final payroll run settles."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: ADP Canada Co. – Client Services & Contract Administration\n"
+            "Client / Company Code: [Your ADP Company Code]\n"
+            "Business Name: [Your Business Name]\n\n"
+            "Re: Written Notice of Non-Renewal – ADP Canada Payroll Services\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our ADP Canada Services Agreement (Company Code: [Code]) upon expiration of our current term on [Expiration Date].\n\n"
+            "Please confirm receipt, final payroll processing date, and year-end T4/ROE responsibilities in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "What is the cleanest time of year to cancel ADP Canada?",
+                "a": "Starting a new payroll provider on January 1 (after year-end T4s are finalized) is cleanest—just make sure your written non-renewal notice meets your contract's 30–90 day cutoff."
+            }
+        ]
+    },
+    {
+        "slug": "rcap-econolease",
+        "vendor_name": "RCAP Leasing / Econolease",
+        "category": "Canadian Office Equipment & Leasing",
+        "vertical_id": "dental_medical",
+        "typical_term": "36 to 60 months",
+        "typical_auto_renew": "Commercial equipment leases frequently auto-renew month-to-month or for 12-month periods unless a formal End-of-Term notice is sent on time.",
+        "typical_notice_window": "60 to 120 days prior to lease maturity",
+        "cancellation_method": "Written End-of-Term Notice (Buyout or Return) via Registered Mail to the lessor",
+        "risk_level": "High",
+        "summary": "RCAP Leasing and Econolease are two of Canada's largest commercial equipment financiers behind dental chairs, restaurant kitchen gear, POS terminals, and office copiers. Missing the End-of-Term notice window can keep monthly lease payments running well past the original term.",
+        "watch_outs": [
+            "Commercial equipment leases in Canada are typically 'hell or high water' (non-cancelable during the initial term), even if the equipment vendor goes out of business.",
+            "If you have a Fair Market Value (FMV) or $10 buyout option, failing to notify the lessor 60–120 days before maturity can trigger automatic renewal billing.",
+            "Loss & Damage Waiver (equipment insurance) charges often appear monthly unless you provide a Certificate of Insurance (COI) naming the lessor as loss payee."
+        ],
+        "steps": [
+            "Pull your signed RCAP Leasing or Econolease contract and check your Maturity Date, Buyout Option ($10 vs. FMV), and Notice Window.",
+            "Decide at least 120 days before maturity whether you will exercise your purchase buyout or return the equipment.",
+            "Send formal written End-of-Term Notice via Canada Post Registered Mail inside the required window.",
+            "Request a formal Payout / Bill of Sale letter (if buying out) or Return Authorization (if returning) and keep it permanently."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n"
+            "Via Canada Post Registered Mail – Signature Required\n\n"
+            "To: [RCAP Leasing Inc. / Econolease Financial Services] – End of Term Department\n"
+            "Lease Agreement Number: [Your Lease #]\n"
+            "Lessee Business Name: [Your Business Name & Address]\n\n"
+            "Re: Formal End-of-Term Notice – Lease #[Your Lease #]\n\n"
+            "Pursuant to Lease Agreement #[Your Lease #] maturing on [Maturity Date], [Your Business Name] hereby provides timely written notice that we elect NOT to renew the lease and intend to [exercise our end-of-term purchase buyout / return the leased equipment].\n\n"
+            "Please send written confirmation and exact payout or return instructions to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Your Title]"
+        ),
+        "faqs": [
+            {
+                "q": "Why am I still being charged after making all 60 payments on my Canadian equipment lease?",
+                "a": "Many commercial leases automatically extend into renewal billing unless the lessee submits written End-of-Term notice (buyout or return) 60–120 days before maturity."
+            }
+        ]
+    },
+    {
+        "slug": "yellow-pages-canada",
+        "vendor_name": "Yellow Pages Canada (YP)",
+        "category": "Canadian Digital Ads & Directory",
+        "vertical_id": "home_services",
+        "typical_term": "12 months",
+        "typical_auto_renew": "YP digital advertising, website, and directory packages commonly auto-renew for another full 12-month term unless canceled in writing before the cutoff.",
+        "typical_notice_window": "30 to 60 days prior to expiration (check your Advertising Order)",
+        "cancellation_method": "Written notice via email/Registered Mail to Yellow Pages Customer Care before the renewal cutoff",
+        "risk_level": "High",
+        "summary": "Canadian tradespeople, clinics, salons, and local shops frequently get locked into another 12 months of Yellow Pages (YP) digital advertising or hosted websites after missing a 30–60 day written notice window.",
+        "watch_outs": [
+            "Automatic 12-month renewal across bundled digital products (YP listings, SEM/Google Ads management, and hosted websites).",
+            "If YP registered your domain name or hosts your website, transfer your domain out BEFORE canceling so your site doesn't go offline.",
+            "Verbal requests to sales reps during renewal calls may not stop auto-renewal without written confirmation."
+        ],
+        "steps": [
+            "Check your Yellow Pages Advertising Order and latest invoice for your exact contract end date and bundled products.",
+            "If YP controls your business domain or website, secure your domain transfer/EPP code first.",
+            "Send written Notice of Non-Renewal at least 45–60 days before expiration and request a written cancellation confirmation email.",
+            "Verify recurring credit card or pre-authorized bank debits stop after your final billing cycle."
+        ],
+        "notice_template": (
+            "Date: [Today's Date]\n\n"
+            "To: Yellow Pages Digital & Media Solutions Limited – Customer Care & Cancellations\n"
+            "Account / Customer ID: [Your YP Account #]\n"
+            "Business Name: [Your Business Name & Address]\n\n"
+            "Re: Formal Notice of Non-Renewal – Advertising & Digital Services\n\n"
+            "Please accept this written notice that [Your Business Name] elects not to renew our Yellow Pages advertising, directory, and digital service agreements under Account #[Your Account #] upon expiration on [Expiration Date].\n\n"
+            "Please confirm receipt and final billing date in writing to [Your Email Address].\n\n"
+            "Sincerely,\n"
+            "[Your Name], [Owner / Authorized Contact]"
+        ),
+        "faqs": [
+            {
+                "q": "Will canceling Yellow Pages Canada take down my business website?",
+                "a": "Only if YP built or hosts your site/domain. Confirm who owns your domain registrar account and back up your site before your cancellation takes effect."
+            }
+        ]
+    },
 ]
 
 VENDOR_GUIDES_BY_SLUG: Dict[str, Dict[str, Any]] = {g["slug"]: g for g in VENDOR_GUIDES}
