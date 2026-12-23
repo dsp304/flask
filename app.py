@@ -2383,6 +2383,369 @@ def api_workspace_email_setup_status(workspace_id: str):
     }), 200
 
 
+@app.route("/api/workspaces/<workspace_id>/upload-contract-pdf", methods=["POST"])
+def api_workspace_upload_contract_pdf(workspace_id: str):
+    """
+    Manual PDF/DOCX contract ingestion inside a logged-in user's workspace.
+    - Processes files strictly in memory (zero raw files written to disk or DB).
+    - Prevents duplicate contracts by fingerprint hash AND workspace vendor/title/date matching.
+    """
+    from parser import extract_text_from_pdf, extract_text_from_docx
+    from extractor import extract_contract_from_text
+    from cancellation_guides import analyze_contract_text_fallback
+    from db import find_duplicate_contract_in_workspace, insert_contract, check_duplicate_fingerprint
+
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"ok": False, "error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"ok": False, "error": "Access denied to workspace"}), 403
+
+    ws = get_workspace(clean_ws)
+    vertical_id = (ws or {}).get("vertical_id") or "general_b2b"
+
+    files = request.files.getlist("files")
+    if not files:
+        single = request.files.get("file")
+        if single and single.filename:
+            files = [single]
+    files = [f for f in files if f and f.filename]
+
+    if not files:
+        return jsonify({"ok": False, "error": "Please select at least one PDF or DOCX contract file."}), 400
+    if len(files) > 10:
+        return jsonify({"ok": False, "error": "Please upload up to 10 contract files at a time."}), 400
+
+    ingested = []
+    duplicates = []
+    errors = []
+
+    for f in files:
+        fname = f.filename.strip()
+        low = fname.lower()
+        if not low.endswith((".pdf", ".docx", ".txt")):
+            errors.append({"filename": fname, "error": "Unsupported file type (use PDF, DOCX, or TXT)."})
+            continue
+
+        raw_bytes = f.read(10 * 1024 * 1024 + 1)
+        if len(raw_bytes) > 10 * 1024 * 1024:
+            errors.append({"filename": fname, "error": "File exceeds 10 MB limit."})
+            continue
+
+        if low.endswith(".pdf"):
+            extracted_text = extract_text_from_pdf(raw_bytes, max_pages=40)
+        elif low.endswith(".docx"):
+            extracted_text = extract_text_from_docx(raw_bytes)
+        else:
+            extracted_text = raw_bytes.decode("utf-8", errors="ignore")
+
+        if not extracted_text or len(extracted_text.strip()) < 30:
+            errors.append({"filename": fname, "error": "Could not read text from this file (it may be a scanned image PDF)."})
+            continue
+
+        trimmed = extracted_text.strip()[:22000]
+        content_hash = hashlib.sha256(trimmed.encode("utf-8")).hexdigest()
+        fp_hash = hashlib.sha256(f"{clean_ws}|manual_pdf|{content_hash}".encode("utf-8")).hexdigest()
+
+        # Fast duplicate check on identical uploaded document
+        if check_duplicate_fingerprint(clean_ws, fp_hash):
+            duplicates.append({
+                "filename": fname,
+                "vendor_name": fname,
+                "reason": "This exact contract document has already been uploaded to this workspace.",
+            })
+            continue
+
+        # Extract structured contract metadata (Gemini with smart fallback)
+        extraction_obj = None
+        try:
+            extraction_obj = extract_contract_from_text(trimmed, vertical_id=vertical_id)
+            ext_dict = extraction_obj.model_dump()
+        except Exception as e:
+            logger.warning(f"Manual PDF upload falling back to keyword analyzer for {fname}: {e}")
+            ext_dict = analyze_contract_text_fallback(trimmed, filename=fname)
+            ext_dict["is_valid_contract_or_renewal"] = True
+            ext_dict["is_marketing_or_newsletter"] = False
+            ext_dict["is_cancellation_or_termination"] = False
+
+        vendor_name = (ext_dict.get("vendor_name") or "").strip() or fname
+        contract_title = (ext_dict.get("contract_title") or "").strip() or fname
+        exp_date = ext_dict.get("expiration_or_renewal_date")
+
+        # Duplicate check against existing workspace contracts (vendor + title/expiry)
+        dup_existing = find_duplicate_contract_in_workspace(
+            workspace_id=clean_ws,
+            vendor_name=vendor_name,
+            contract_title=contract_title,
+            expiration_date=exp_date,
+            fingerprint_hash=fp_hash,
+            strict_vendor_match=False,
+        )
+        if dup_existing:
+            duplicates.append({
+                "filename": fname,
+                "vendor_name": vendor_name,
+                "existing_id": dup_existing.get("id"),
+                "reason": f"Duplicate skipped: '{dup_existing.get('vendor_name')}' ({dup_existing.get('contract_title')}) is already tracked in this workspace.",
+            })
+            continue
+
+        conf = float(ext_dict.get("confidence_score") or 0.7)
+        status = "active" if conf >= 0.85 else "review_needed"
+
+        try:
+            rec = insert_contract(
+                workspace_id=clean_ws,
+                fingerprint_hash=fp_hash,
+                status=status,
+                extraction=extraction_obj if extraction_obj is not None else ext_dict,
+                raw_content="",
+                sender_email=user_email,
+                email_subject=f"Manual PDF Upload: {fname}",
+                attachment_filename=fname,
+                how_to_change_summary=ext_dict.get("how_to_change_summary"),
+            )
+            if rec.get("skipped_rejected"):
+                duplicates.append({
+                    "filename": fname,
+                    "vendor_name": vendor_name,
+                    "reason": "Previously marked as rejected/non-contract in this workspace.",
+                })
+                continue
+
+            ingested.append({
+                "id": rec.get("id"),
+                "filename": fname,
+                "vendor_name": vendor_name,
+                "contract_title": contract_title,
+                "expiration_or_renewal_date": exp_date,
+                "notice_period_days": ext_dict.get("notice_period_days"),
+                "annual_spend_estimate": ext_dict.get("annual_spend_estimate"),
+                "status": rec.get("status") or status,
+            })
+        except Exception as e:
+            logger.exception(f"Failed inserting manual PDF contract {fname}: {e}")
+            errors.append({"filename": fname, "error": f"Database error saving contract: {e}"})
+
+    return jsonify({
+        "ok": True,
+        "ingested": ingested,
+        "duplicates": duplicates,
+        "errors": errors,
+    }), 200
+
+
+@app.route("/api/workspaces/<workspace_id>/upload-cc-statements", methods=["POST"])
+def api_workspace_upload_cc_statements(workspace_id: str):
+    """
+    Upload up to 3 months of credit card statements (PDF or CSV) in memory.
+    Extracts recurring B2B vendor contracts and bypasses confidence scoring so
+    the user can manually review, complete missing details, and accept each contract.
+    """
+    from parser import extract_text_from_pdf
+    from extractor import extract_recurring_contracts_from_cc_statements
+    from db import find_duplicate_contract_in_workspace
+
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"ok": False, "error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"ok": False, "error": "Access denied to workspace"}), 403
+
+    ws = get_workspace(clean_ws)
+    vertical_id = (ws or {}).get("vertical_id") or "general_b2b"
+    vertical_cfg = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
+
+    files = request.files.getlist("files")
+    if not files:
+        single = request.files.get("file")
+        if single and single.filename:
+            files = [single]
+    files = [f for f in files if f and f.filename]
+
+    if not files:
+        return jsonify({"ok": False, "error": "Please upload 1 to 3 credit card statement files (PDF or CSV)."}), 400
+    if len(files) > 3:
+        return jsonify({"ok": False, "error": "Please upload at most 3 monthly credit card statements at a time."}), 400
+
+    parts = []
+    processed_names = []
+    for idx, f in enumerate(files, start=1):
+        fname = f.filename.strip()
+        low = fname.lower()
+        if not low.endswith((".pdf", ".csv", ".txt")):
+            return jsonify({"ok": False, "error": f"Unsupported file '{fname}'. Please upload PDF or CSV statements."}), 400
+
+        raw_bytes = f.read(10 * 1024 * 1024 + 1)
+        if len(raw_bytes) > 10 * 1024 * 1024:
+            return jsonify({"ok": False, "error": f"File '{fname}' exceeds the 10 MB limit."}), 400
+
+        if low.endswith(".pdf"):
+            txt = extract_text_from_pdf(raw_bytes, max_pages=30)
+        else:
+            txt = raw_bytes.decode("utf-8", errors="ignore")
+
+        if txt and len(txt.strip()) >= 20:
+            parts.append(f"=== Statement {idx}: {fname} ===\n{txt.strip()[:12000]}")
+            processed_names.append(fname)
+
+    if not parts:
+        return jsonify({
+            "ok": False,
+            "error": "Could not extract readable transactions from the uploaded statement(s). If using scanned PDFs, try exporting a CSV or text PDF from your card portal."
+        }), 400
+
+    combined_statements = "\n\n".join(parts)
+    candidates = extract_recurring_contracts_from_cc_statements(combined_statements, vertical_id=vertical_id)
+
+    # Annotate each candidate with whether a matching vendor contract already exists in the workspace
+    annotated = []
+    for c in candidates:
+        dup = find_duplicate_contract_in_workspace(
+            workspace_id=clean_ws,
+            vendor_name=c.get("vendor_name"),
+            contract_title=c.get("suggested_title"),
+            strict_vendor_match=True,
+        )
+        c["already_in_workspace"] = dup is not None
+        c["existing_match_title"] = (f"{dup.get('vendor_name')} — {dup.get('contract_title')}") if dup else None
+        annotated.append(c)
+
+    return jsonify({
+        "ok": True,
+        "statements_processed": len(processed_names),
+        "statement_names": processed_names,
+        "candidates": annotated,
+        "categories": vertical_cfg.get("categories") or ["Vendor Services"],
+    }), 200
+
+
+@app.route("/api/workspaces/<workspace_id>/accept-cc-contract", methods=["POST"])
+def api_workspace_accept_cc_contract(workspace_id: str):
+    """
+    Accept a user-verified contract extracted from credit card statements.
+    - Bypasses confidence scoring (saved directly as 'active' after manual user acceptance).
+    - Checks for duplicate contracts in the workspace before accepting.
+    """
+    from db import find_duplicate_contract_in_workspace, insert_contract
+
+    user_email = session.get("user_email")
+    if not user_email:
+        return jsonify({"ok": False, "error": "Authentication required"}), 401
+
+    clean_ws = workspace_id.strip().lower()
+    if not can_user_access_workspace(user_email, clean_ws):
+        return jsonify({"ok": False, "error": "Access denied to workspace"}), 403
+
+    payload = request.get_json(silent=True) or {}
+    vendor_name = (payload.get("vendor_name") or "").strip()
+    contract_title = (payload.get("contract_title") or "").strip()
+    category = (payload.get("category") or "Vendor Services").strip()
+    exp_date_str = (payload.get("expiration_or_renewal_date") or "").strip() or None
+    currency = (payload.get("currency") or "USD").strip().upper()[:3] or "USD"
+    how_to_change = (payload.get("how_to_change_summary") or "").strip() or None
+    evidence = (payload.get("statement_evidence") or "Extracted from uploaded credit card statements and verified manually.").strip()
+
+    if not vendor_name or not contract_title:
+        return jsonify({"ok": False, "error": "Vendor name and contract title are required."}), 400
+
+    try:
+        annual_spend = float(payload.get("annual_spend_estimate")) if payload.get("annual_spend_estimate") not in (None, "") else None
+    except (ValueError, TypeError):
+        annual_spend = None
+
+    try:
+        notice_days = int(payload.get("notice_period_days")) if payload.get("notice_period_days") not in (None, "") else None
+    except (ValueError, TypeError):
+        notice_days = None
+
+    try:
+        auto_renew_months = int(payload.get("auto_renewal_term_months")) if payload.get("auto_renewal_term_months") not in (None, "") else None
+    except (ValueError, TypeError):
+        auto_renew_months = None
+
+    # Calculate cancellation deadline from expiration_or_renewal_date - notice_period_days
+    calc_deadline = None
+    if exp_date_str and notice_days is not None and notice_days >= 0:
+        try:
+            exp_dt = datetime.strptime(exp_date_str[:10], "%Y-%m-%d").date()
+            calc_deadline = (exp_dt - timedelta(days=notice_days)).isoformat()
+        except ValueError:
+            pass
+
+    fp_hash = hashlib.sha256(
+        f"{clean_ws}|cc_statement|{vendor_name.lower()}|{contract_title.lower()}|{exp_date_str or ''}".encode("utf-8")
+    ).hexdigest()
+
+    # Check if a duplicate contract already exists in this workspace before accepting
+    dup_existing = find_duplicate_contract_in_workspace(
+        workspace_id=clean_ws,
+        vendor_name=vendor_name,
+        contract_title=contract_title,
+        expiration_date=exp_date_str,
+        fingerprint_hash=fp_hash,
+        strict_vendor_match=True,
+    )
+    if dup_existing:
+        return jsonify({
+            "ok": False,
+            "duplicate": True,
+            "error": f"Duplicate contract detected: '{dup_existing.get('vendor_name')}' ({dup_existing.get('contract_title')}) is already tracked in this workspace.",
+            "existing_id": dup_existing.get("id"),
+        }), 409
+
+    extraction_dict = {
+        "is_valid_contract_or_renewal": True,
+        "is_marketing_or_newsletter": False,
+        "is_cancellation_or_termination": False,
+        "vendor_name": vendor_name,
+        "contract_title": contract_title,
+        "category": category,
+        "expiration_or_renewal_date": exp_date_str,
+        "notice_period_days": notice_days,
+        "calculated_cancellation_deadline": calc_deadline,
+        "auto_renewal_term_months": auto_renew_months,
+        "annual_spend_estimate": annual_spend,
+        "currency": currency,
+        "price_escalation_summary": None,
+        "how_to_change_summary": how_to_change,
+        "coi_or_compliance_expiry": None,
+        "key_risk_flags": ["Added manually from credit card statement review"],
+        "source_evidence_quote": evidence[:350],
+        "confidence_score": 1.0,
+    }
+
+    try:
+        rec = insert_contract(
+            workspace_id=clean_ws,
+            fingerprint_hash=fp_hash,
+            status="active",
+            extraction=extraction_dict,
+            raw_content="",
+            sender_email=user_email,
+            email_subject=f"Credit Card Statement Import: {vendor_name}",
+            attachment_filename=None,
+            how_to_change_summary=how_to_change,
+        )
+        return jsonify({
+            "ok": True,
+            "contract": {
+                "id": rec.get("id"),
+                "vendor_name": vendor_name,
+                "contract_title": contract_title,
+                "calculated_cancellation_deadline": calc_deadline,
+                "status": "active",
+            },
+        }), 200
+    except Exception as e:
+        logger.exception(f"Error saving accepted CC contract {vendor_name}: {e}")
+        return jsonify({"ok": False, "error": f"Failed to save contract: {e}"}), 500
+
+
 @app.route("/workspaces/<workspace_id>/email-setup/add-email", methods=["POST"])
 def email_setup_add_member_email(workspace_id: str):
     """Add an additional forwarding email from the Email Setup page."""

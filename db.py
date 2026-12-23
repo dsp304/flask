@@ -2149,6 +2149,83 @@ def check_duplicate_fingerprint(workspace_id: str, fingerprint_hash: str) -> boo
         return False
 
 
+def find_duplicate_contract_in_workspace(
+    workspace_id: str,
+    vendor_name: Optional[str],
+    contract_title: Optional[str] = None,
+    expiration_date: Optional[str] = None,
+    fingerprint_hash: Optional[str] = None,
+    strict_vendor_match: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """
+    Check whether a contract already exists in `workspace_id` (excluding cancelled/rejected):
+      1. Exact fingerprint_hash match.
+      2. Semantic match via find_existing_contract_id (same normalized vendor + similar title/agreement).
+      3. Normalized vendor match when expiration_date matches OR strict_vendor_match=True (e.g., CC statements).
+    Returns a summary dict of the existing contract if found, else None.
+    """
+    try:
+        with engine.connect() as conn:
+            if fingerprint_hash:
+                fp_row = conn.execute(
+                    text("""
+                        SELECT id, vendor_name, contract_title, status, expiration_or_renewal_date
+                        FROM contracts
+                        WHERE workspace_id = :workspace_id AND fingerprint_hash = :fp
+                        LIMIT 1
+                    """),
+                    {"workspace_id": workspace_id, "fp": fingerprint_hash},
+                ).mappings().first()
+                if fp_row:
+                    return dict(fp_row)
+
+            if not vendor_name or not str(vendor_name).strip():
+                return None
+
+            existing_id = find_existing_contract_id(
+                workspace_id=workspace_id,
+                vendor_name=vendor_name,
+                contract_title=contract_title,
+            )
+            if existing_id:
+                ex_row = conn.execute(
+                    text("""
+                        SELECT id, vendor_name, contract_title, status, expiration_or_renewal_date
+                        FROM contracts
+                        WHERE id = :cid
+                        LIMIT 1
+                    """),
+                    {"cid": existing_id},
+                ).mappings().first()
+                if ex_row:
+                    return dict(ex_row)
+
+            norm_v = _normalize_vendor_for_match(vendor_name)
+            clean_exp = sanitize_date_str(expiration_date)
+            if norm_v and len(norm_v) >= 2 and (strict_vendor_match or clean_exp):
+                rows = conn.execute(
+                    text("""
+                        SELECT id, vendor_name, contract_title, status, expiration_or_renewal_date
+                        FROM contracts
+                        WHERE workspace_id = :workspace_id
+                          AND status NOT IN ('cancelled', 'rejected')
+                        ORDER BY id DESC
+                    """),
+                    {"workspace_id": workspace_id},
+                ).mappings().all()
+                for r in rows:
+                    rv_norm = _normalize_vendor_for_match(r.get("vendor_name") or "")
+                    if rv_norm == norm_v or (len(norm_v) >= 4 and (norm_v in rv_norm or rv_norm in norm_v)):
+                        if strict_vendor_match:
+                            return dict(r)
+                        r_exp = str(r.get("expiration_or_renewal_date") or "")[:10]
+                        if clean_exp and r_exp == clean_exp:
+                            return dict(r)
+    except Exception as e:
+        logger.warning(f"Error checking duplicate contract in workspace {workspace_id}: {e}")
+    return None
+
+
 def sanitize_date_str(val: Optional[str]) -> Optional[str]:
     """Ensure date is a clean YYYY-MM-DD or None for MySQL DATE column."""
     if not val:

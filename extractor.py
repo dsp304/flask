@@ -140,3 +140,140 @@ ALLOWED CATEGORIES: {config['categories']}
                 time.sleep(1.5 * (attempt + 1))
                 continue
             raise last_err
+
+
+class CCRecurringVendor(BaseModel):
+    vendor_name: str = Field(description="Clean normalized B2B vendor or software brand name (e.g., 'Cintas', 'Stericycle', 'Adobe', 'Rogers Business').")
+    suggested_title: str = Field(description="Short descriptive contract/subscription title (e.g., 'Uniform & Linen Service', 'Creative Cloud Subscription').")
+    category: str = Field(description="Best matching category from ALLOWED CATEGORIES.")
+    billing_frequency: str = Field(default="Monthly", description="One of: Monthly, Quarterly, Annual, Unknown.")
+    typical_charge_amount: Optional[float] = Field(None, description="Typical single charge amount on the statement.")
+    estimated_annual_spend: Optional[float] = Field(None, description="Estimated annualized spend in dollars.")
+    currency: str = Field(default="USD", description="3-letter currency code (USD or CAD).")
+    months_seen: int = Field(default=1, description="How many billing cycles / charges were observed across the statements.")
+    last_charge_date: Optional[str] = Field(None, description="Most recent charge date in YYYY-MM-DD format if visible.")
+    statement_evidence: str = Field(default="", description="Short verbatim merchant line(s) from the credit card statement.")
+
+
+class CCStatementExtractionResult(BaseModel):
+    contracts: List[CCRecurringVendor] = Field(default_factory=list, description="Deduplicated list of recurring B2B vendor contracts and subscriptions found in the statements.")
+
+
+def _fallback_extract_cc_vendors(raw_text: str, default_category: str = "Vendor Services") -> List[dict]:
+    """
+    Deterministic recurring-charge detector used when Gemini is unavailable or rate-limited.
+    Looks for repeated merchant descriptions or known SaaS/B2B billing lines with dollar amounts.
+    """
+    import re
+    from collections import defaultdict
+
+    ignore_words = (
+        "payment thank you", "autopay", "interest charge", "balance", "subtotal", "total",
+        "credit limit", "minimum payment", "previous balance", "new balance", "starbucks",
+        "tim hortons", "mcdonald", "uber eats", "doordash", "shell ", "esso ", "chevron",
+        "exxon", "walmart", "costco", "grocery", "supermarket", "restaurant", "cafe ", "coffee",
+    )
+    known_b2b_hints = (
+        "cintas", "stericycle", "shred", "aramark", "vestis", "waste", "republic",
+        "pitney", "konica", "xerox", "ricoh", "adt", "toast", "mindbody", "schein",
+        "dentrix", "otis", "iron mountain", "kaseya", "datto", "servicetitan", "adobe",
+        "microsoft", "google workspace", "intuit", "quickbooks", "xero", "ringcentral",
+        "zoom", "slack", "dropbox", "docusign", "shopify", "square", "stripe", "rogers",
+        "bell ", "telus", "comcast", "verizon", "at&t", "godaddy", "cloudflare", "aws",
+        "hubspot", "salesforce", "mailchimp", "zendesk", "canva", "linkedin", "indeed",
+    )
+
+    merchant_hits = defaultdict(list)
+    line_pattern = re.compile(r"([A-Za-z][A-Za-z0-9\s\.\-\*&'/]{3,48}?)\s+\$?\s*(\d{1,5}(?:,\d{3})*\.\d{2})\b")
+
+    for line in (raw_text or "").splitlines():
+        clean_line = " ".join(line.split())
+        if len(clean_line) < 8:
+            continue
+        low = clean_line.lower()
+        if any(iw in low for iw in ignore_words):
+            continue
+        m = line_pattern.search(clean_line)
+        if not m:
+            continue
+        merch_raw = re.sub(r"\b\d{2,}\b", "", m.group(1)).strip(" -*#/")
+        if len(merch_raw) < 3:
+            continue
+        try:
+            amt = float(m.group(2).replace(",", ""))
+        except ValueError:
+            continue
+        if amt < 10 or amt > 50000:
+            continue
+        key = re.sub(r"[^a-z0-9]+", " ", merch_raw.lower()).strip()
+        if len(key) < 3:
+            continue
+        merchant_hits[key].append((merch_raw, amt, clean_line[:140]))
+
+    results = []
+    for key, entries in merchant_hits.items():
+        is_known = any(h in key for h in known_b2b_hints)
+        if len(entries) >= 2 or is_known:
+            sample_name = entries[0][0].title()
+            avg_amt = round(sum(e[1] for e in entries) / len(entries), 2)
+            results.append({
+                "vendor_name": sample_name[:60],
+                "suggested_title": f"{sample_name[:42]} Recurring Service",
+                "category": default_category,
+                "billing_frequency": "Monthly",
+                "typical_charge_amount": avg_amt,
+                "estimated_annual_spend": round(avg_amt * 12, 2),
+                "currency": "CAD" if "cad" in (raw_text or "").lower() else "USD",
+                "months_seen": len(entries),
+                "last_charge_date": None,
+                "statement_evidence": entries[0][2],
+            })
+
+    results.sort(key=lambda x: (x["months_seen"], x["estimated_annual_spend"] or 0), reverse=True)
+    return results[:25]
+
+
+def extract_recurring_contracts_from_cc_statements(raw_text: str, vertical_id: str = "general_b2b") -> List[dict]:
+    """
+    Extract recurring B2B vendor contracts & subscriptions from 1–3 months of credit card statements.
+    Bypasses confidence filtering: returns all detected recurring B2B vendors for manual user acceptance.
+    Falls back to deterministic recurring-charge extraction if Gemini is unavailable.
+    """
+    config = VERTICAL_CONFIGS.get(vertical_id, VERTICAL_CONFIGS["general_b2b"])
+    allowed_cats = config.get("categories") or ["Vendor Services"]
+    default_cat = allowed_cats[0]
+
+    system_prompt = f"""
+You are a B2B spend analyst for TermPatrol. You are given up to 3 months of business credit card statements (PDF text or CSV).
+Identify EVERY recurring B2B vendor service, software/SaaS subscription, equipment lease, telecom/internet plan, security/alarm monitoring, waste/linen/facility service, insurance policy, or ongoing vendor contract.
+
+RULES:
+1. CONSOLIDATE BY VENDOR: If the same vendor appears in Month 1, Month 2, and Month 3, output ONE entry with months_seen=3 and typical_charge_amount equal to the monthly charge.
+2. EXCLUDE ONE-OFF / PERSONAL PURCHASES: Ignore restaurants/coffee/dining, gas stations, flights/hotels, parking, grocery stores, one-off retail/hardware store runs, credit card payments, interest, and bank fees.
+3. INCLUDE RECURRING B2B VENDORS EVEN IF SEEN ONLY ONCE IF OBVIOUSLY A SUBSCRIPTION OR ANNUAL CONTRACT (e.g. annual software, insurance, equipment maintenance, Cintas, Stericycle, Toast, Mindbody, Adobe, Microsoft 365, Google Workspace, QuickBooks, etc.).
+4. ESTIMATE ANNUAL SPEND: Monthly charge * 12, Quarterly * 4, Annual * 1.
+5. CLEAN NAMES: Normalize merchant descriptors like "INTUIT *QBOOKS ONLINE" -> "Intuit QuickBooks", "CINTAS CORP #412" -> "Cintas".
+6. CURRENCY: Detect CAD vs USD from the statement text.
+
+ALLOWED CATEGORIES: {allowed_cats}
+"""
+
+    trimmed = (raw_text or "").strip()[:36000]
+    try:
+        client = get_genai_client()
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=f"Extract recurring B2B vendor contracts and subscriptions from these credit card statements:\n\n{trimmed}",
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                response_mime_type="application/json",
+                response_schema=CCStatementExtractionResult,
+                temperature=0.1,
+            ),
+        )
+        parsed = response.parsed
+        if parsed and parsed.contracts:
+            return [c.model_dump() for c in parsed.contracts]
+        return []
+    except Exception:
+        return _fallback_extract_cc_vendors(trimmed, default_category=default_cat)
