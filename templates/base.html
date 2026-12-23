@@ -217,5 +217,42 @@
   </footer>
   {% endblock %}
 
+  {% if not request.path.startswith('/admin') %}
+  <!-- Crisp Live Chat Widget (Active on Public & Workspace Pages · Mon–Fri 9 AM–6 PM EST) -->
+  <script type="text/javascript">
+    window.$crisp = [];
+    window.CRISP_WEBSITE_ID = "4b6c6ba0-7f9d-4ab4-8dcc-d80f49859f32";
+    (function () {
+      var d = document;
+      var s = d.createElement("script");
+      s.src = "https://client.crisp.chat/l.js";
+      s.async = 1;
+      d.getElementsByTagName("head")[0].appendChild(s);
+    })();
+    {% if session.get('user_email') %}
+    window.$crisp.push(["set", "user:email", [{{ session.get('user_email')|tojson }}]]);
+    {% if session.get('user_name') %}
+    window.$crisp.push(["set", "user:nickname", [{{ session.get('user_name')|tojson }}]]);
+    {% endif %}
+    {% endif %}
+    try {
+      var estParts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Toronto",
+        weekday: "short",
+        hour: "numeric",
+        hour12: false
+      }).formatToParts(new Date());
+      var wd = (estParts.find(function(p) { return p.type === "weekday"; }) || {}).value || "";
+      var hr = parseInt((estParts.find(function(p) { return p.type === "hour"; }) || {}).value || "0", 10);
+      var isBusinessHours = (["Mon", "Tue", "Wed", "Thu", "Fri"].indexOf(wd) !== -1) && (hr >= 9 && hr < 18);
+      window.$crisp.push(["set", "session:data", [[
+        ["page", window.location.pathname],
+        ["live_hours", "Mon-Fri 9AM-6PM EST"],
+        ["status_est", isBusinessHours ? "Within Business Hours" : "After Hours"]
+      ]]]);
+    } catch (e) {}
+  </script>
+  {% endif %}
+
 </body>
 </html>
