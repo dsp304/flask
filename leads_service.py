@@ -347,7 +347,43 @@ def draft_and_review_outreach_email(
         ),
     }
     fb_ex = fallback_examples.get(clean_v, fallback_examples["general_b2b"])
-    fb_subject = f"Quick question for {{business_name}} about vendor renewals"
+    fallback_subjects = {
+        "dental_medical": "Clinic waste & lab renewals?",
+        "vet_clinics": "Vet lab & supply renewals?",
+        "opticians": "Lab & equipment renewal dates?",
+        "pharmacies": "Pharmacy vendor renewal cutoffs?",
+        "rehab_therapy": "Clinic software & linen renewals?",
+        "salons_spas": "Booking & linen renewal cutoffs?",
+        "property_mgmt": "90-day elevator & waste cutoffs?",
+        "real_estate_brokerages": "Copier & MLS renewal cutoffs?",
+        "home_services": "Fleet & software renewal cutoffs?",
+        "logistics_mfg": "Freight & equipment renewals?",
+        "restaurants": "Linen, POS & waste renewals?",
+        "motels_bnbs": "Linen & booking renewal cutoffs?",
+        "gyms_playgrounds": "Equipment & software renewals?",
+        "kids_daycare": "Daycare vendor renewal cutoffs?",
+        "learning_centers": "Software & lease renewal dates?",
+        "nonprofits_worship": "Copier & cleaning renewals?",
+        "funeral_homes": "Facility & fleet renewal dates?",
+        "law_offices": "Copier & storage renewal cutoffs?",
+        "accounting_cpa": "Tax software & copier renewals?",
+        "msp_it": "Vendor cutoffs at {business_name}?",
+        "auto_dealerships": "Shop uniform & DMS renewals?",
+        "print_photo": "Printer lease renewal cutoffs?",
+    }
+    fb_subject = fallback_subjects.get(clean_v, "Quiet renewals at {business_name}?")
+
+    def _format_outreach_subject(raw_subj: str, default_subj: str) -> str:
+        s = re.sub(r"\s+", " ", (raw_subj or "").strip()).strip("\"'` ")
+        s = re.sub(r"[!.]+$", "", s).strip()
+        if not s:
+            s = default_subj
+        # Guarantee first alphabetic character (outside {placeholder}) is uppercase
+        if s and s[0].isalpha():
+            s = s[0].upper() + s[1:]
+        return s[:72]
+
+    fb_subject = _format_outreach_subject(fb_subject, "Quiet vendor renewals?")
     fb_body = (
         f"Hi {{business_name}} Team,\n\n"
         "Quick question — how does your office currently keep track of vendor cancellation dates so agreements don't quietly renew without your approval?\n\n"
@@ -364,9 +400,16 @@ Write a concise, friendly cold outreach email for businesses in the "{v_name}" i
 Target categories: {cats}
 Sample businesses selected: {sample_names or v_name}
 
-Keep the personalization placeholder {{business_name}} intact so we can send to multiple selected leads. Avoid overly formal C-suite titles like "Chief Operating Officer" — address them casually as "Hi {{business_name}} Team," or "Hi there,".
-Keep it spam-safe: plain conversational tone, no ALL CAPS, no exclamation marks, no hype or spam-trigger words (like "free", "guarantee", "act now", "limited time", "100%", "buy now"), at most 1 link (https://termpatrol.com), and end with a polite one-line opt-out ("If this isn't relevant for you, just reply 'no thanks' and I won't follow up.").
-Sign off from "TermPatrol Team" / "hello@termpatrol.com".
+SUBJECT LINE RULES:
+- Keep the subject SHORT, catchy, and curiosity-driven: 3 to 6 words max (under 45 characters).
+- Always capitalize the first letter of the subject (clean sentence case, e.g. "Caught by a 60-day renewal?" or "{fb_subject}").
+- Never write boring or wordy subjects like "Quick question for {{business_name}} about vendor renewals".
+- No ALL CAPS, no exclamation marks, and no spam-trigger words.
+
+BODY RULES:
+- Keep the personalization placeholder {{business_name}} intact so we can send to multiple selected leads. Avoid overly formal C-suite titles like "Chief Operating Officer" — address them casually as "Hi {{business_name}} Team," or "Hi there,".
+- Keep it spam-safe: plain conversational tone, no ALL CAPS, no exclamation marks, no hype or spam-trigger words (like "free", "guarantee", "act now", "limited time", "100%", "buy now"), at most 1 link (https://termpatrol.com), and end with a polite one-line opt-out ("If this isn't relevant for you, just reply 'no thanks' and I won't follow up.").
+- Sign off from "TermPatrol Team" / "hello@termpatrol.com".
 
 Return JSON ONLY:
 {{
@@ -376,7 +419,7 @@ Return JSON ONLY:
 
     try:
         draft_data = _call_json(draft_prompt)
-        initial_subject = str(draft_data.get("subject") or f"Quick question for {{business_name}} on vendor renewals").strip()
+        initial_subject = _format_outreach_subject(str(draft_data.get("subject") or ""), fb_subject)
         initial_body = str(draft_data.get("body") or "").strip()
         if not initial_body:
             raise ValueError("Empty initial draft")
@@ -389,6 +432,7 @@ Return JSON ONLY:
             "reviewed_subject": fb_subject,
             "reviewed_body": fb_body,
             "review_notes": [
+                "Used short, catchy sentence-case subject line (3-6 words, first letter uppercase).",
                 "Used layman's terms tailored for office managers (AI fallback mode).",
                 "Included 2 vertical examples covering both major agreements and smaller everyday supply/service contracts.",
                 "Applied spam-safety checks (no hype words, single link, polite opt-out line included).",
@@ -400,11 +444,12 @@ Return JSON ONLY:
 The recipients are busy, non-technical **office managers** in the "{v_name}" industry.
 
 Review and rewrite the draft below to strictly satisfy ALL of these rules:
-1. **Layman's Terms Only**: Remove any technical or legal jargon (avoid terms like "SaaS", "API", "AI extraction", "automation pipeline", "evergreen clause", "metadata", "onboarding workflow"). Explain how TermPatrol works in simple, everyday words (e.g., forward vendor emails or let TermPatrol watch your inbox, and it puts a reminder on your calendar before a deadline passes).
-2. **Include 2 Concrete Vertical Examples**: Show 2 practical examples of how TermPatrol helps in "{v_name}".
-3. **Include Smaller Contracts Too (Not Just Huge Ones)**: Make sure the examples cover BOTH larger agreements AND smaller everyday contracts like supplies or routine services ({ex_hint}).
-4. **Casual Small-Business Greeting**: Keep {{business_name}} intact and use a friendly, casual greeting like "Hi {{business_name}} Team," (never formal titles like "Chief Operating Officer"). Keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
-5. **Spam-Filter Safety & Polite Opt-Out**: Remove any spam-trigger words or sales hype (e.g., "free", "guarantee", "act now", "limited time", "100%", "risk-free", "buy now", ALL CAPS, or exclamation marks). Keep at most 1 link (https://termpatrol.com). Always include a polite one-line opt-out right before the sign-off: "If this isn't relevant for you, just reply 'no thanks' and I won't follow up."
+1. **Short, Catchy Subject (First Letter Uppercase)**: Make `reviewed_subject` punchy, intriguing, and **3 to 6 words max** (under 45 characters). Capitalize the first letter (sentence case, e.g. "{fb_subject}" or "Caught by a 60-day renewal?"). Cut any boring filler like "Quick question about...". No ALL CAPS or exclamation marks.
+2. **Layman's Terms Only**: Remove any technical or legal jargon (avoid terms like "SaaS", "API", "AI extraction", "automation pipeline", "evergreen clause", "metadata", "onboarding workflow"). Explain how TermPatrol works in simple, everyday words (e.g., forward vendor emails or let TermPatrol watch your inbox, and it puts a reminder on your calendar before a deadline passes).
+3. **Include 2 Concrete Vertical Examples**: Show 2 practical examples of how TermPatrol helps in "{v_name}".
+4. **Include Smaller Contracts Too (Not Just Huge Ones)**: Make sure the examples cover BOTH larger agreements AND smaller everyday contracts like supplies or routine services ({ex_hint}).
+5. **Casual Small-Business Greeting**: Keep {{business_name}} intact and use a friendly, casual greeting like "Hi {{business_name}} Team," (never formal titles like "Chief Operating Officer"). Keep the tone warm and concise (under 170 words), and end with a simple invitation to reply to hello@termpatrol.com.
+6. **Spam-Filter Safety & Polite Opt-Out**: Remove any spam-trigger words or sales hype (e.g., "free", "guarantee", "act now", "limited time", "100%", "risk-free", "buy now", ALL CAPS, or exclamation marks). Keep at most 1 link (https://termpatrol.com). Always include a polite one-line opt-out right before the sign-off: "If this isn't relevant for you, just reply 'no thanks' and I won't follow up."
 
 FIRST DRAFT SUBJECT: {initial_subject}
 FIRST DRAFT BODY:
@@ -422,7 +467,7 @@ Return JSON ONLY:
 
     try:
         rev_data = _call_json(review_prompt)
-        rev_subj = str(rev_data.get("reviewed_subject") or initial_subject).strip()
+        rev_subj = _format_outreach_subject(str(rev_data.get("reviewed_subject") or ""), initial_subject)
         rev_body = str(rev_data.get("reviewed_body") or initial_body).strip()
         notes = rev_data.get("review_notes") or []
         if not isinstance(notes, list):
