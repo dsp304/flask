@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}TermPatrol vs. ContractSafe, Contract Hound &amp; Trackado | Affordable SMB Contract Tracking{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Structured Data (FAQPage JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How much does TermPatrol cost compared to ContractSafe, Contract Hound, and Trackado?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "TermPatrol is Free Forever for up to 5 contracts and $49/month flat for unlimited contracts, workspaces, and team emails. By comparison, ContractSafe typically starts around $375–$450+/month, Contract Hound starts at $95/month for 50 contracts, and Trackado scales from $39/month to $159–$369/month for growing teams."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What makes TermPatrol different from traditional contract repositories?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Traditional repositories require you to manually hunt down and upload every contract. TermPatrol offers three fast discovery methods: a 24-month read-only Gmail/Microsoft 365 inbox scan (with zero raw emails stored), 3-month credit card statement upload to catch recurring vendors, and instant PDF/DOCX AI clause extraction."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Dark Navy Hero -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-14 sm:py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
+      <div class="inline-flex items-center px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+        Honest Side-by-Side Comparison
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight max-w-4xl mx-auto">
+        TermPatrol vs. <span class="text-amber-300">ContractSafe, Contract Hound &amp; Trackado</span>
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
+        Enterprise contract platforms charge $375–$1,000+/month for legal redlining teams. See how TermPatrol delivers automated renewal protection for small &amp; mid-sized businesses at a fraction of the cost.
+      </p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
+        <a href="/auth/login" class="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg transition">
+          <span>Start Free Forever (5 Contracts)</span>
+          <span>&rarr;</span>
+        </a>
+        <a href="/check-contract" class="w-full sm:w-auto inline-flex items-center justify-center px-7 py-3.5 rounded-full font-bold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/25 transition">
+          Try Free 1-PDF Clause Checker
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full Comparison Matrix -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-14 sm:py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[720px]">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800">
+                <th class="p-5 text-xs font-bold uppercase tracking-wider text-slate-500 w-1/4">Feature / Pricing</th>
+                <th class="p-5 bg-indigo-50/90 dark:bg-indigo-950/60 border-x-2 border-indigo-500/40 w-[19%]">
+                  <div class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-600 text-white mb-1">Best for SMBs</div>
+                  <div class="text-base font-extrabold text-indigo-950 dark:text-white">TermPatrol</div>
+                  <div class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">$0 / $49/mo flat</div>
+                </th>
+                {% for comp in competitors %}
+                <th class="p-5 w-[18.6%]">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">{{ comp.tagline }}</div>
+                  <a href="/compare/{{ comp.slug }}" class="text-base font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 transition">{{ comp.name }}</a>
+                  <div class="text-xs font-semibold text-slate-500 mt-0.5">{{ comp.starting_price }}</div>
+                </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800 text-xs sm:text-sm">
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">Free Forever Tier</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Up to 5 contracts ($0)</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.free_tier }}</td>
+                {% endfor %}
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">Unlimited Contracts Pricing</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-indigo-700 dark:text-indigo-300">$49/mo flat (no annual lock-in)</td>
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">Tiered by contract volume ($450–$895+/mo)</td>
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">Scales per 50 contracts ($95–$190+/mo)</td>
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">Tiered plans ($159–$369/mo for teams)</td>
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">24-Month Auto Inbox Scan (Gmail / M365)</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Included (read-only, 0 emails stored)</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-500 dark:text-slate-400">{{ comp.inbox_auto_scan }}</td>
+                {% endfor %}
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">3-Month Credit Card Statement Discovery</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Included (catches lost PDFs)</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-500 dark:text-slate-400">{{ comp.cc_statement_discovery }}</td>
+                {% endfor %}
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">AI Clause &amp; Notice Cutoff Extraction</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Included on Free &amp; Pro</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.ai_extraction }}</td>
+                {% endfor %}
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">Step-by-Step Cancellation Playbooks</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Certified mail &amp; notice steps</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-500 dark:text-slate-400">{{ comp.cancellation_playbooks }}</td>
+                {% endfor %}
+              </tr>
+              <tr>
+                <td class="p-4 sm:p-5 font-bold text-slate-800 dark:text-slate-200">Time to First Value</td>
+                <td class="p-4 sm:p-5 bg-indigo-50/40 dark:bg-indigo-950/25 border-x-2 border-indigo-500/20 font-bold text-emerald-700 dark:text-emerald-400">Under 2 minutes (self-serve)</td>
+                {% for comp in competitors %}
+                <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.setup_time }}</td>
+                {% endfor %}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Deep-Dive Cards to Individual Competitor Pages -->
+      <div class="space-y-4">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-center">
+          Explore Individual Comparisons
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {% for comp in competitors %}
+          <a href="/compare/{{ comp.slug }}" class="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500 p-6 shadow-sm hover:shadow-xl transition flex flex-col justify-between space-y-4">
+            <div class="space-y-2.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Alternative Guide</div>
+              <h3 class="text-xl font-extrabold text-slate-900 dark:text-white group-hover:text-indigo-600 transition">
+                TermPatrol vs. {{ comp.name }}
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                {{ comp.annual_savings_note }}
+              </p>
+            </div>
+            <div class="text-xs font-bold text-indigo-600 dark:text-indigo-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+              Read full {{ comp.name }} comparison &rarr;
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Honest Note -->
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center max-w-3xl mx-auto leading-relaxed">
+        <strong>Transparency Note:</strong> Competitor pricing and feature summaries are based on publicly available information and may change over time. Always verify current pricing directly with each vendor. All product names and trademarks belong to their respective owners.
+      </p>
+
+    </div>
+  </section>
+
+</main>
+{% endblock %}

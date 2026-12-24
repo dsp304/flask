@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}TermPatrol vs. {{ comp.name }} ({{ comp.starting_price }} vs. $0–$49/mo) | Affordable {{ comp.name }} Alternative{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Structured Data (FAQPage JSON-LD for Google Rich Results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {% for faq in comp.faqs %}
+      {
+        "@type": "Question",
+        "name": {{ faq.q|tojson }},
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": {{ faq.a|tojson }}
+        }
+      }{% if not loop.last %},{% endif %}
+      {% endfor %}
+    ]
+  }
+  </script>
+
+  <!-- Hero Band -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-14 sm:py-18">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+      <div class="flex items-center space-x-2 text-xs text-indigo-200 font-semibold">
+        <a href="/compare" class="hover:text-white transition">&larr; All Comparisons</a>
+        <span>/</span>
+        <span class="text-amber-300">{{ comp.name }} Alternative</span>
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        TermPatrol vs. <span class="text-amber-300">{{ comp.name }}</span>
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-3xl leading-relaxed">
+        Looking for an affordable {{ comp.name }} alternative for a small or mid-sized business? Compare pricing, automatic contract discovery, and renewal alerts side by side.
+      </p>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+        <a href="/auth/login" class="inline-flex items-center justify-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg transition">
+          <span>Start Free Forever (5 Contracts)</span>
+          <span>&rarr;</span>
+        </a>
+        <a href="/check-contract" class="inline-flex items-center justify-center px-6 py-3.5 rounded-full font-bold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/25 transition">
+          Test 1 PDF Free (No Login)
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Body Content -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-14 sm:py-16">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+
+      <!-- Price Callout Strip -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-500 p-6 sm:p-7 shadow-lg space-y-2">
+          <div class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-indigo-600 text-white">TermPatrol</div>
+          <div class="text-3xl font-extrabold text-slate-900 dark:text-white">$0 <span class="text-base font-semibold text-slate-500">forever (5 contracts)</span></div>
+          <div class="text-sm font-bold text-indigo-600 dark:text-indigo-400">$49/month flat for unlimited contracts, workspaces &amp; team emails</div>
+          <p class="text-xs text-slate-600 dark:text-slate-400 pt-1">No sales call, no annual lock-in, cancel in 1 click.</p>
+        </div>
+
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-7 shadow-sm space-y-2">
+          <div class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{{ comp.name }}</div>
+          <div class="text-3xl font-extrabold text-slate-900 dark:text-white">{{ comp.starting_price }}</div>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed pt-1">{{ comp.price_detail }}</p>
+        </div>
+      </div>
+
+      <!-- Direct Side-by-Side Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
+              <th class="p-4 sm:p-5 font-bold text-slate-600 dark:text-slate-300">Capability</th>
+              <th class="p-4 sm:p-5 font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40">TermPatrol</th>
+              <th class="p-4 sm:p-5 font-bold text-slate-700 dark:text-slate-300">{{ comp.name }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800">
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">Free Forever Plan</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Up to 5 contracts ($0)</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.free_tier }}</td>
+            </tr>
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">24-Month Read-Only Inbox Scan</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Gmail &amp; Microsoft 365 (0 emails stored)</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.inbox_auto_scan }}</td>
+            </tr>
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">3-Month Credit Card Statement Discovery</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Detects recurring vendors automatically</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.cc_statement_discovery }}</td>
+            </tr>
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">AI Clause &amp; Notice Cutoff Extraction</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Included on Free &amp; Pro</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.ai_extraction }}</td>
+            </tr>
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">Step-by-Step Cancellation Playbooks</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">&check; Included + 32 vendor guides</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.cancellation_playbooks }}</td>
+            </tr>
+            <tr>
+              <td class="p-4 sm:p-5 font-semibold text-slate-800 dark:text-slate-200">Setup Time</td>
+              <td class="p-4 sm:p-5 bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-emerald-700 dark:text-emerald-400">Under 2 minutes (self-serve)</td>
+              <td class="p-4 sm:p-5 text-slate-600 dark:text-slate-400">{{ comp.setup_time }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Key Value Differences -->
+      <div class="space-y-4">
+        <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white">Why Small Businesses Choose TermPatrol Over {{ comp.name }}</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {% for diff in comp.key_differences %}
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-2 shadow-sm">
+            <h3 class="text-base font-extrabold text-slate-900 dark:text-white">{{ diff.title }}</h3>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{{ diff.detail }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Honest "Which One Is Right For You?" Box -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="rounded-3xl bg-indigo-50/70 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-900 p-6 space-y-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Choose TermPatrol If...</div>
+          <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">{{ comp.best_for_termpatrol }}</p>
+        </div>
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Choose {{ comp.name }} If...</div>
+          <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{{ comp.best_for_competitor }}</p>
+        </div>
+      </div>
+
+      <!-- FAQs -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5 shadow-sm">
+        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Frequently Asked Questions</h2>
+        <div class="space-y-4">
+          {% for faq in comp.faqs %}
+          <div class="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-4 last:pb-0 space-y-1">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">{{ faq.q }}</h3>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{{ faq.a }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Bottom CTA -->
+      <div class="rounded-3xl bg-gradient-to-r from-[#0a1a56] via-[#1c2f8a] to-[#4c3bd6] text-white p-7 sm:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+        <div class="space-y-1.5 max-w-xl">
+          <h2 class="text-2xl font-extrabold">Ready to stop overpaying for contract tracking?</h2>
+          <p class="text-sm text-indigo-100/90">{{ comp.annual_savings_note }}</p>
+        </div>
+        <a href="/auth/login" class="shrink-0 inline-flex items-center space-x-2 px-7 py-3.5 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg transition">
+          <span>Start Free Forever</span>
+          <span>&rarr;</span>
+        </a>
+      </div>
+
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+        <strong>Note:</strong> Pricing and features for {{ comp.name }} are summarized from publicly available information and may change. Verify current terms directly with {{ comp.name }}. All trademarks belong to their respective owners.
+      </p>
+
+    </div>
+  </section>
+
+</main>
+{% endblock %}

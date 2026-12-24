@@ -860,6 +860,23 @@ def cancel_guide_detail_page(slug: str):
     return render_template("cancel_guide.html", active_nav="cancel", guide=guide)
 
 
+@app.route("/compare", methods=["GET"])
+def compare_hub_page():
+    """SEO Comparison Hub: TermPatrol vs. ContractSafe, Contract Hound & Trackado."""
+    from comparisons import COMPETITORS
+    return render_template("compare_hub.html", active_nav="compare", competitors=COMPETITORS)
+
+
+@app.route("/compare/<slug>", methods=["GET"])
+def compare_detail_page(slug: str):
+    """Individual SEO Competitor Alternative Page (/compare/contractsafe, etc.)."""
+    from comparisons import get_competitor
+    comp = get_competitor(slug)
+    if not comp:
+        return redirect("/compare", code=302)
+    return render_template("compare_detail.html", active_nav="compare", comp=comp)
+
+
 @app.route("/robots.txt", methods=["GET"])
 def robots_txt():
     body = (
@@ -875,11 +892,13 @@ def robots_txt():
 @app.route("/sitemap.xml", methods=["GET"])
 def sitemap_xml():
     from cancellation_guides import VENDOR_GUIDES
+    from comparisons import COMPETITORS
     base_url = "https://termpatrol.com"
     urls = [
         f"{base_url}/",
         f"{base_url}/check-contract",
         f"{base_url}/cancel",
+        f"{base_url}/compare",
         f"{base_url}/demo",
         f"{base_url}/privacy",
         f"{base_url}/terms",
@@ -891,6 +910,8 @@ def sitemap_xml():
             urls.append(f"{base_url}{rp}")
     for g in VENDOR_GUIDES:
         urls.append(f"{base_url}/cancel/{g['slug']}")
+    for c in COMPETITORS:
+        urls.append(f"{base_url}/compare/{c['slug']}")
 
     xml_items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
     xml_body = (
