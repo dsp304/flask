@@ -30,7 +30,71 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "TermPatrol-XListener/1.0 (contact: hello@termpatrol.com)"
 GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 
-# Serper-free-tier-compatible queries (NO `site:` operator, which Serper free accounts block with HTTP 400)
+# Tavily API queries (Tier 1 when TAVILY_API_KEY is set — uses include_domains=["x.com","twitter.com"] for pure X posts)
+X_TAVILY_QUERIES: List[Tuple[str, str, str]] = [
+    (
+        "Weekly Auto-Renew Venting",
+        "auto-renewed OR auto renewed vendor contract OR SaaS subscription forgot to cancel",
+        "week",
+    ),
+    (
+        "Monthly SaaS & Vendor Lock-Ins",
+        "auto-renewal OR cancellation fee OR 50% remaining balance annual contract cancel",
+        "month",
+    ),
+    (
+        "60/90-Day Notice Cutoffs",
+        "60 days notice OR 90 days notice OR 30 days notice contract renewal missed window",
+        "month",
+    ),
+    (
+        "Evergreen & Stuck in Contract",
+        "evergreen clause OR stuck in a contract OR won't let us cancel vendor business",
+        "month",
+    ),
+    (
+        "Kaseya, ZoomInfo & DocuSign",
+        "Kaseya OR ZoomInfo OR DocuSign OR HubSpot OR Salesforce auto-renew cancel contract",
+        "month",
+    ),
+    (
+        "RingCentral, Adobe & VoIP",
+        "RingCentral OR Adobe OR Zendesk OR Vonage cancellation fee auto-renew contract",
+        "month",
+    ),
+    (
+        "Cintas, Aramark & Uniforms",
+        "Cintas OR Aramark OR UniFirst OR Vestis cancel contract auto-renew",
+        "year",
+    ),
+    (
+        "Stericycle, WM & GFL Waste",
+        "Stericycle OR Shred-it OR Waste Management OR Republic Services OR GFL cancel contract",
+        "year",
+    ),
+    (
+        "Copier & Postage Leases",
+        "copier lease OR Pitney Bowes OR Konica Minolta OR Ricoh OR Xerox auto-renew cancel",
+        "year",
+    ),
+    (
+        "Toast, Mindbody & ServiceTitan",
+        "Toast POS OR Mindbody OR ServiceTitan OR Lightspeed OR Clover cancel contract renewal",
+        "month",
+    ),
+    (
+        "Canadian Telecom & POS",
+        "Rogers Business OR Bell Business OR TELUS Business OR Moneris OR ADT cancel contract fee",
+        "month",
+    ),
+    (
+        "SMB Annual Billing Traps",
+        "charged us for another year OR forgot to cancel annual software vendor invoice",
+        "month",
+    ),
+]
+
+# Serper-free-tier-compatible fallback queries (used only if TAVILY_API_KEY is not set)
 X_SERPER_QUERIES: List[Tuple[str, str, str]] = [
     (
         "SaaS Auto-Renew Venting",
@@ -259,85 +323,129 @@ def regenerate_x_reply_for_lead(lead: Dict[str, Any]) -> str:
     return str(item.get("draft_reply") or "").strip()
 
 
-def scan_x_communities(min_save_score: int = 48) -> Dict[str, Any]:
+def scan_x_communities(min_save_score: int = 38) -> Dict[str, Any]:
     """
-    Search public X/Twitter posts via Serper.dev (`SERPER_API_KEY`) using rotating
-    freshness-first queries (`qdr:w` / `qdr:m`) + automatic page-2 fallback when page 1
-    is already seen, deduplicate in MySQL, score & draft peer-tone replies (<240 chars,
-    no links), and persist qualifying leads.
+    Search public X/Twitter posts via Tavily API (`TAVILY_API_KEY`, Tier 1 with
+    `include_domains=["x.com", "twitter.com"]`) or Serper.dev (`SERPER_API_KEY`, Tier 2),
+    deduplicate in MySQL, score & draft peer-tone replies (<240 chars, no links),
+    and persist qualifying leads.
     """
     import random
 
+    tavily_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
     serper_key = (os.environ.get("SERPER_API_KEY") or "").strip()
-    if not serper_key:
+    if not tavily_key and not serper_key:
         return {
             "ok": False,
-            "warning": "SERPER_API_KEY is not configured on Railway.",
+            "warning": "Neither TAVILY_API_KEY nor SERPER_API_KEY is configured on Railway.",
             "queries_run": 0,
             "posts_fetched": 0,
             "duplicates_skipped": 0,
             "leads_saved": 0,
         }
 
-    # Run all 12 Serper-compatible X queries (rotated order so page-2 fallback explores different topics each scan)
-    selected_queries = list(X_SERPER_QUERIES)
-    random.shuffle(selected_queries)
-
     candidates_by_id: Dict[str, Dict[str, Any]] = {}
+    queries_run = 0
+    search_mode = "tavily" if tavily_key else "serper_dev"
 
-    def _run_serper_x_query(topic_name: str, q_str: str, tbs: str, page: int = 1) -> int:
-        added = 0
-        try:
-            payload: Dict[str, Any] = {"q": q_str, "num": 10, "tbs": tbs}
-            if page > 1:
-                payload["page"] = page
-            body = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(
-                "https://google.serper.dev/search",
-                data=body,
-                method="POST",
-                headers={
-                    "X-API-KEY": serper_key,
-                    "Content-Type": "application/json",
-                    "User-Agent": USER_AGENT,
-                },
-            )
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-            for item in (data.get("organic") or []):
-                url = str(item.get("link") or "").strip()
-                pid, handle = _extract_x_post_id_and_handle(url)
-                if not pid or pid in candidates_by_id:
-                    continue
-                title = str(item.get("title") or "").strip()
-                snippet = str(item.get("snippet") or "").strip()
-                candidates_by_id[pid] = {
-                    "x_post_id": pid,
-                    "author_handle": handle,
-                    "title": title[:500] or f"Post by {handle}",
-                    "post_url": url[:500],
-                    "post_excerpt": snippet[:1200],
-                    "matched_topic": topic_name[:120],
+    if tavily_key:
+        # Always run the 2 freshest queries + 6 rotated vendor/topic queries (8 Tavily credits per scan)
+        pinned = [X_TAVILY_QUERIES[0], X_TAVILY_QUERIES[1]]
+        rest = list(X_TAVILY_QUERIES[2:])
+        random.shuffle(rest)
+        selected_tavily = pinned + rest[:6]
+
+        for topic_name, q_str, time_range in selected_tavily:
+            queries_run += 1
+            try:
+                payload = {
+                    "api_key": tavily_key,
+                    "query": q_str,
+                    "search_depth": "basic",
+                    "max_results": 15,
+                    "include_domains": ["x.com", "twitter.com"],
+                    "time_range": time_range,
                 }
-                added += 1
-        except Exception as exc:
-            logger.warning(f"Serper.dev X search failed for {topic_name} (p{page}): {exc}")
-        return added
+                req = urllib.request.Request(
+                    "https://api.tavily.com/search",
+                    data=json.dumps(payload).encode("utf-8"),
+                    method="POST",
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": USER_AGENT,
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=14) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                for item in (data.get("results") or []):
+                    url = str(item.get("url") or "").strip()
+                    pid, handle = _extract_x_post_id_and_handle(url)
+                    if not pid or pid in candidates_by_id:
+                        continue
+                    title = str(item.get("title") or "").strip()
+                    snippet = str(item.get("content") or "").strip()
+                    candidates_by_id[pid] = {
+                        "x_post_id": pid,
+                        "author_handle": handle,
+                        "title": title[:500] or f"Post by {handle}",
+                        "post_url": url[:500],
+                        "post_excerpt": snippet[:1200],
+                        "matched_topic": topic_name[:120],
+                    }
+            except Exception as exc:
+                logger.warning(f"Tavily X search failed for {topic_name}: {exc}")
+                continue
+    else:
+        # Fallback to Serper.dev plain queries
+        selected_queries = list(X_SERPER_QUERIES)
+        random.shuffle(selected_queries)
 
-    for topic_name, q_str, tbs in selected_queries:
-        _run_serper_x_query(topic_name, q_str, tbs, page=1)
+        def _run_serper_x_query(topic_name: str, q_str: str, tbs: str, page: int = 1) -> int:
+            added = 0
+            try:
+                payload: Dict[str, Any] = {"q": q_str, "num": 10, "tbs": tbs}
+                if page > 1:
+                    payload["page"] = page
+                body = json.dumps(payload).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://google.serper.dev/search",
+                    data=body,
+                    method="POST",
+                    headers={
+                        "X-API-KEY": serper_key,
+                        "Content-Type": "application/json",
+                        "User-Agent": USER_AGENT,
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                for item in (data.get("organic") or []):
+                    url = str(item.get("link") or "").strip()
+                    pid, handle = _extract_x_post_id_and_handle(url)
+                    if not pid or pid in candidates_by_id:
+                        continue
+                    title = str(item.get("title") or "").strip()
+                    snippet = str(item.get("snippet") or "").strip()
+                    candidates_by_id[pid] = {
+                        "x_post_id": pid,
+                        "author_handle": handle,
+                        "title": title[:500] or f"Post by {handle}",
+                        "post_url": url[:500],
+                        "post_excerpt": snippet[:1200],
+                        "matched_topic": topic_name[:120],
+                    }
+                    added += 1
+            except Exception as exc:
+                logger.warning(f"Serper.dev X search failed for {topic_name} (p{page}): {exc}")
+            return added
+
+        for topic_name, q_str, tbs in selected_queries:
+            queries_run += 1
+            _run_serper_x_query(topic_name, q_str, tbs, page=1)
 
     all_candidates = list(candidates_by_id.values())
     existing_ids = get_existing_x_post_ids([c["x_post_id"] for c in all_candidates])
     new_candidates = [c for c in all_candidates if c["x_post_id"] not in existing_ids]
-
-    # Automatic Page-2 pass if Page 1 returned fewer than 6 unseen X posts
-    if len(new_candidates) < 6:
-        for topic_name, q_str, tbs in selected_queries[:4]:
-            _run_serper_x_query(topic_name, q_str, tbs, page=2)
-        all_candidates = list(candidates_by_id.values())
-        existing_ids = get_existing_x_post_ids([c["x_post_id"] for c in all_candidates])
-        new_candidates = [c for c in all_candidates if c["x_post_id"] not in existing_ids]
 
     saved_count = 0
     for i in range(0, min(len(new_candidates), 60), 12):
@@ -362,7 +470,8 @@ def scan_x_communities(min_save_score: int = 48) -> Dict[str, Any]:
 
     return {
         "ok": True,
-        "queries_run": len(X_SERPER_QUERIES),
+        "mode": search_mode,
+        "queries_run": queries_run,
         "posts_fetched": len(all_candidates),
         "duplicates_skipped": len(existing_ids),
         "new_scored": len(new_candidates),
@@ -370,7 +479,7 @@ def scan_x_communities(min_save_score: int = 48) -> Dict[str, Any]:
     }
 
 
-def send_daily_x_digest(to_email: Optional[str] = None, min_score: int = 50) -> Dict[str, Any]:
+def send_daily_x_digest(to_email: Optional[str] = None, min_score: int = 42) -> Dict[str, Any]:
     """Send a Human-in-the-Loop (HITL) daily email digest of new high-scoring X posts via Resend."""
     recipient = (
         to_email
