@@ -42,15 +42,27 @@ logger = logging.getLogger(__name__)
 MONITORED_SUBREDDITS: List[Tuple[str, str]] = [
     ("PropertyManagement", "property_mgmt"),
     ("landlord", "property_mgmt"),
+    ("CommercialRealEstate", "property_mgmt"),
     ("smallbusiness", "home_services"),
+    ("CanadianSmallBusiness", "home_services"),
+    ("Entrepreneur", "home_services"),
+    ("sweatystartup", "home_services"),
     ("HVAC", "home_services"),
     ("Plumbing", "home_services"),
     ("Dentistry", "dental_medical"),
     ("Veterinary", "vet_clinics"),
+    ("optometry", "opticians"),
+    ("pharmacy", "pharmacies"),
+    ("physicaltherapy", "rehab_therapy"),
+    ("Chiropractic", "rehab_therapy"),
     ("msp", "msp_it"),
+    ("sysadmin", "msp_it"),
     ("restaurateur", "restaurants"),
+    ("KitchenConfidential", "restaurants"),
     ("LawFirm", "law_offices"),
     ("accounting", "accounting_cpa"),
+    ("Bookkeeping", "accounting_cpa"),
+    ("AutoMechanics", "auto_dealerships"),
 ]
 
 SUBREDDIT_TO_VERTICAL: Dict[str, str] = {sub.lower(): vid for sub, vid in MONITORED_SUBREDDITS}
@@ -481,47 +493,116 @@ def regenerate_reddit_reply_for_lead(lead: Dict[str, Any]) -> str:
     return str(item.get("draft_reply") or "").strip()
 
 
-def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict[str, Any]]:
+def _discover_reddit_leads_via_serper(min_save_score: int = 48) -> Optional[Dict[str, Any]]:
     """
-    Use Serper.dev Google Search API (`SERPER_API_KEY`) to discover real, recent Reddit threads
-    across B2B subreddits, deduplicate in MySQL, and score/draft replies via Gemini
-    (with automatic smart keyword heuristic fallback if Gemini hits quota).
+    Use Serper.dev Google Search API (`SERPER_API_KEY`) to discover fresh, unseen Reddit threads
+    across B2B & Canadian SMB subreddits using rotating freshness-first queries (`qdr:w` / `qdr:m`),
+    automatic page-2 fallback when page 1 is already seen, MySQL deduplication, and Gemini scoring
+    (with smart keyword heuristic fallback if Gemini hits quota).
     """
+    import random
+
     serper_key = (os.environ.get("SERPER_API_KEY") or "").strip()
     if not serper_key:
         return None
 
-    serper_queries = [
+    # Broad 16-query pool mixing natural-language venting + notorious B2B/SMB & Canadian vendors
+    serper_query_pool: List[Tuple[str, str, str]] = [
         (
-            "PropertyManagement",
-            'site:reddit.com/r/PropertyManagement ("auto-renew" OR "evergreen" OR "vendor contract" OR "notice period")',
+            "SmallBusiness Auto-Renew (Recent)",
+            'site:reddit.com/r/smallbusiness ("auto-renew" OR "auto-renewed" OR "forgot to cancel" OR "locked into another year" OR "notice period")',
+            "qdr:m",
         ),
         (
-            "MSP / IT",
-            'site:reddit.com/r/msp ("auto-renew" OR "evergreen" OR "stuck in a contract" OR "vendor cancellation")',
+            "PropertyMgmt & CRE Renewals",
+            '(site:reddit.com/r/PropertyManagement OR site:reddit.com/r/CommercialRealEstate OR site:reddit.com/r/landlord) ("auto-renew" OR "evergreen" OR "vendor contract" OR "60 days notice" OR "90 days notice")',
+            "qdr:m",
         ),
         (
-            "SmallBusiness",
-            'site:reddit.com/r/smallbusiness ("auto-renew" OR "evergreen clause" OR "missed renewal" OR "cancel vendor")',
+            "MSP & Sysadmin Vendor Traps",
+            '(site:reddit.com/r/msp OR site:reddit.com/r/sysadmin) ("auto-renew" OR "Kaseya" OR "Datto" OR "stuck in a contract" OR "cancellation notice" OR "won\'t let us cancel")',
+            "qdr:m",
         ),
         (
-            "SmallBusiness Vendors",
-            'site:reddit.com/r/smallbusiness ("Cintas" OR "UniFirst" OR "copier lease" OR "stuck in a contract" OR "notice period")',
+            "Uniform & Linen Traps (Cintas/Aramark)",
+            'site:reddit.com ("Cintas" OR "UniFirst" OR "Aramark" OR "Vestis" OR "Canadian Linen") ("cancel" OR "auto-renew" OR "contract" OR "liquidated damages")',
+            "qdr:m",
         ),
         (
-            "HVAC & Plumbing",
-            'site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing ("ServiceTitan" OR "Cintas" OR "UniFirst" OR "auto-renew" OR "contract")',
+            "Waste & Medical Waste (Stericycle/WM/GFL)",
+            'site:reddit.com ("Stericycle" OR "Shred-it" OR "Waste Management" OR "Republic Services" OR "GFL Environmental") ("cancel" OR "auto-renew" OR "contract" OR "notice")',
+            "qdr:m",
         ),
         (
-            "Clinics, Restaurants & Firms",
-            'site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/restaurateur OR site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting ("auto-renew" OR "evergreen" OR "vendor contract" OR "IDEXX" OR "Mindbody")',
+            "Copier & Postage Lease Traps",
+            'site:reddit.com ("copier lease" OR "Konica Minolta" OR "Ricoh" OR "Xerox" OR "Pitney Bowes" OR "RCAP") ("auto-renew" OR "cancel" OR "notice" OR "evergreen")',
+            "qdr:m",
+        ),
+        (
+            "Canadian SMB Telecom & POS",
+            '(site:reddit.com/r/CanadianSmallBusiness OR site:reddit.com/r/smallbusiness) ("Rogers Business" OR "Bell Business" OR "Moneris" OR "Clover" OR "Lightspeed" OR "Yellow Pages") ("cancel" OR "contract" OR "auto-renew")',
+            "qdr:y",
+        ),
+        (
+            "Clinics & Healthcare Vendors",
+            '(site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/optometry OR site:reddit.com/r/pharmacy OR site:reddit.com/r/physicaltherapy) ("auto-renew" OR "contract" OR "IDEXX" OR "Henry Schein" OR "Stericycle" OR "cancel")',
+            "qdr:m",
+        ),
+        (
+            "Restaurants & Hospitality Vendors",
+            '(site:reddit.com/r/restaurateur OR site:reddit.com/r/KitchenConfidential OR site:reddit.com/r/smallbusiness) ("Toast" OR "Ecolab" OR "Cintas" OR "linen contract" OR "POS contract") ("cancel" OR "auto-renew" OR "locked in")',
+            "qdr:m",
+        ),
+        (
+            "HVAC, Plumbing & Trades",
+            '(site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing OR site:reddit.com/r/sweatystartup) ("ServiceTitan" OR "Cintas" OR "auto-renew" OR "stuck in a contract" OR "cancel")',
+            "qdr:m",
+        ),
+        (
+            "Law, Accounting & Bookkeeping",
+            '(site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting OR site:reddit.com/r/Bookkeeping) ("auto-renew" OR "evergreen" OR "copier lease" OR "Iron Mountain" OR "ADP" OR "Thomson Reuters" OR "cancel")',
+            "qdr:m",
+        ),
+        (
+            "Salons, Gyms & Studios (Mindbody)",
+            'site:reddit.com ("Mindbody" OR "Vagaro" OR "Zenoti" OR "ADT Commercial") ("cancel" OR "auto-renew" OR "stuck in a contract" OR "notice")',
+            "qdr:m",
+        ),
+        (
+            "B2B SaaS & VoIP Lock-Ins",
+            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur) ("RingCentral" OR "ZoomInfo" OR "DocuSign" OR "HubSpot" OR "Adobe") ("auto-renew" OR "cancel" OR "locked in")',
+            "qdr:m",
+        ),
+        (
+            "Fresh Weekly Contract Venting",
+            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur OR site:reddit.com/r/msp OR site:reddit.com/r/PropertyManagement) ("60 days notice" OR "90 days notice" OR "missed the cancellation" OR "auto renewed")',
+            "qdr:w",
+        ),
+        (
+            "Elevator & Commercial Security",
+            'site:reddit.com ("Otis elevator" OR "Kone" OR "Schindler" OR "ADT Commercial" OR "TELUS Business Security") ("contract" OR "auto-renew" OR "cancel" OR "5 year")',
+            "qdr:y",
+        ),
+        (
+            "General SMB Vendor Renewal Pain",
+            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur) ("vendor contract" OR "service agreement") ("cancel" OR "auto-renew" OR "trapped" OR "termination fee")',
+            "qdr:m",
         ),
     ]
 
-    candidates_by_id: Dict[str, Dict[str, Any]] = {}
-    for theme_name, q_str in serper_queries:
+    # Pick 8 queries per run: always include the fresh weekly venting query + 7 rotated/shuffled queries
+    pinned = [serper_query_pool[13]]
+    rest = [q for i, q in enumerate(serper_query_pool) if i != 13]
+    random.shuffle(rest)
+    selected_queries = pinned + rest[:7]
+
+    def _run_serper_reddit_query(theme_name: str, q_str: str, tbs: str, page: int = 1) -> int:
+        added = 0
         try:
-            body = json.dumps({"q": q_str, "num": 10, "tbs": "qdr:y"}).encode("utf-8")
+            payload: Dict[str, Any] = {"q": q_str, "num": 20, "tbs": tbs}
+            if page > 1:
+                payload["page"] = page
+            body = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(
                 "https://google.serper.dev/search",
                 data=body,
@@ -555,13 +636,26 @@ def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict
                     "matched_keyword": theme_name[:100],
                     "posted_at": None,
                 }
+                added += 1
         except Exception as exc:
-            logger.warning(f"Serper.dev Reddit search failed for {theme_name}: {exc}")
-            continue
+            logger.warning(f"Serper.dev Reddit search failed for {theme_name} (p{page}): {exc}")
+        return added
+
+    candidates_by_id: Dict[str, Dict[str, Any]] = {}
+    for theme_name, q_str, tbs in selected_queries:
+        _run_serper_reddit_query(theme_name, q_str, tbs, page=1)
 
     all_candidates = list(candidates_by_id.values())
     existing_ids = get_existing_reddit_post_ids([c["reddit_post_id"] for c in all_candidates])
     new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
+
+    # Automatic Page-2 pass if Page 1 returned fewer than 6 brand-new unseen threads
+    if len(new_candidates) < 6:
+        for theme_name, q_str, tbs in selected_queries[:4]:
+            _run_serper_reddit_query(theme_name, q_str, tbs, page=2)
+        all_candidates = list(candidates_by_id.values())
+        existing_ids = get_existing_reddit_post_ids([c["reddit_post_id"] for c in all_candidates])
+        new_candidates = [c for c in all_candidates if c["reddit_post_id"] not in existing_ids]
 
     saved_count = 0
     for i in range(0, min(len(new_candidates), 60), 12):
@@ -600,7 +694,7 @@ def _discover_reddit_leads_via_serper(min_save_score: int = 55) -> Optional[Dict
 
 def scan_reddit_communities(
     max_subreddits: int = 8,
-    min_save_score: int = 55,
+    min_save_score: int = 48,
     time_filter: str = "month",
 ) -> Dict[str, Any]:
     """
@@ -662,7 +756,7 @@ def scan_reddit_communities(
     return _discover_reddit_leads_via_gemini_search(min_save_score=min_save_score)
 
 
-def send_daily_reddit_digest(to_email: Optional[str] = None, min_score: int = 60) -> Dict[str, Any]:
+def send_daily_reddit_digest(to_email: Optional[str] = None, min_score: int = 50) -> Dict[str, Any]:
     """
     Send a Human-in-the-Loop (HITL) daily email digest of new high-scoring Reddit leads
     with ready-to-post draft replies via Resend API.

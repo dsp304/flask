@@ -30,26 +30,66 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "TermPatrol-XListener/1.0 (contact: hello@termpatrol.com)"
 GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 
-X_SERPER_QUERIES: List[Tuple[str, str]] = [
+X_SERPER_QUERIES: List[Tuple[str, str, str]] = [
     (
-        "SaaS & Vendor Auto-Renewals",
-        'site:x.com ("auto-renewed" OR "auto renewed" OR "auto-renewal") ("vendor" OR "contract" OR "SaaS" OR "subscription")',
+        "SaaS Auto-Renew Venting",
+        '(site:x.com OR site:twitter.com) ("auto-renewed" OR "auto renewed" OR "charged us for another year" OR "forgot to cancel") ("SaaS" OR "vendor" OR "contract" OR "annual")',
+        "qdr:m",
     ),
     (
-        "Evergreen & Notice Windows",
-        'site:x.com ("evergreen clause" OR "cancellation notice" OR "notice period") ("contract" OR "vendor" OR "renewal")',
+        "60/90-Day Notice Traps",
+        '(site:x.com OR site:twitter.com) ("60 days notice" OR "90 days notice" OR "30 days notice" OR "cancellation window") ("contract" OR "renewal" OR "vendor")',
+        "qdr:m",
     ),
     (
-        "MSP & B2B SaaS Lock-Ins",
-        'site:x.com ("Kaseya" OR "ZoomInfo" OR "DocuSign" OR "HubSpot" OR "Salesforce") ("auto-renew" OR "auto renew" OR "locked in" OR "won\'t let us cancel")',
+        "Evergreen & Contract Lock-Ins",
+        '(site:x.com OR site:twitter.com) ("evergreen clause" OR "stuck in a contract" OR "won\'t let us cancel" OR "locked into another year") ("vendor" OR "business" OR "company" OR "software")',
+        "qdr:m",
     ),
     (
-        "SMB Vendor & Lease Traps",
-        'site:x.com ("Cintas" OR "UniFirst" OR "copier lease" OR "ServiceTitan" OR "Mindbody") ("contract" OR "auto-renew" OR "cancel" OR "locked in")',
+        "Kaseya, ZoomInfo & DocuSign",
+        '(site:x.com OR site:twitter.com) ("Kaseya" OR "ZoomInfo" OR "DocuSign" OR "HubSpot" OR "Salesforce") ("auto-renew" OR "auto renew" OR "cancel" OR "locked in" OR "renewal")',
+        "qdr:m",
     ),
     (
-        "Missed Renewal & Cancellation",
-        'site:x.com ("missed renewal" OR "stuck in a contract" OR "vendor cancellation") ("business" OR "company" OR "office" OR "team")',
+        "RingCentral, Adobe & VoIP/SaaS",
+        '(site:x.com OR site:twitter.com) ("RingCentral" OR "Adobe" OR "GoTo" OR "Vonage" OR "Zendesk") ("auto-renew" OR "cancel" OR "contract" OR "termination fee")',
+        "qdr:m",
+    ),
+    (
+        "Cintas, Aramark & Uniforms",
+        '(site:x.com OR site:twitter.com) ("Cintas" OR "UniFirst" OR "Aramark" OR "Vestis") ("contract" OR "cancel" OR "auto-renew" OR "locked in")',
+        "qdr:y",
+    ),
+    (
+        "Stericycle, WM & GFL Waste",
+        '(site:x.com OR site:twitter.com) ("Stericycle" OR "Shred-it" OR "Waste Management" OR "Republic Services" OR "GFL") ("contract" OR "cancel" OR "auto-renew" OR "price increase")',
+        "qdr:y",
+    ),
+    (
+        "Copier, Pitney Bowes & Leases",
+        '(site:x.com OR site:twitter.com) ("copier lease" OR "Pitney Bowes" OR "Konica Minolta" OR "Ricoh" OR "Xerox") ("cancel" OR "auto-renew" OR "contract" OR "lease")',
+        "qdr:y",
+    ),
+    (
+        "Toast, Mindbody & ServiceTitan",
+        '(site:x.com OR site:twitter.com) ("Toast POS" OR "Mindbody" OR "ServiceTitan" OR "Lightspeed" OR "Clover POS") ("contract" OR "cancel" OR "auto-renew" OR "locked in")',
+        "qdr:m",
+    ),
+    (
+        "Canadian Business Telecom & POS",
+        '(site:x.com OR site:twitter.com) ("Rogers Business" OR "Bell Business" OR "TELUS Business" OR "Moneris" OR "ADT") ("cancel" OR "contract" OR "cancellation fee")',
+        "qdr:m",
+    ),
+    (
+        "Fresh Weekly Renewal Venting",
+        '(site:x.com OR site:twitter.com) ("auto-renewed" OR "auto renewed" OR "missed the renewal") ("contract" OR "subscription" OR "invoice")',
+        "qdr:w",
+    ),
+    (
+        "SMB & Agency Vendor Billing",
+        '(site:x.com OR site:twitter.com) ("vendor contract" OR "annual contract") ("forgot to cancel" OR "auto-renew" OR "termination" OR "billing")',
+        "qdr:m",
     ),
 ]
 
@@ -92,10 +132,16 @@ def _heuristic_score_and_draft_x(candidates: List[Dict[str, Any]]) -> Dict[str, 
         "auto-renew", "auto renew", "auto-renewed", "auto renewed", "auto-renewal",
         "evergreen", "cancellation notice", "notice period", "missed renewal",
         "locked in", "stuck in a contract", "won't let us cancel", "vendor cancellation",
+        "forgot to cancel", "60 days notice", "90 days notice", "30 days notice",
+        "charged us for another year", "cancellation window", "termination fee",
     )
     vendor_traps = (
         "kaseya", "zoominfo", "docusign", "hubspot", "salesforce", "adobe",
-        "cintas", "unifirst", "copier lease", "servicetitan", "mindbody", "idexx",
+        "cintas", "unifirst", "aramark", "vestis", "stericycle", "shred-it",
+        "waste management", "republic services", "gfl", "pitney bowes",
+        "copier lease", "konica", "ricoh", "xerox", "servicetitan", "mindbody",
+        "idexx", "toast", "lightspeed", "clover", "moneris", "ringcentral",
+        "rogers business", "bell business", "telus business", "adt",
     )
     b2b_terms = ("vendor", "contract", "renewal", "saas", "b2b", "company", "business", "office", "billing", "invoice")
     consumer_noise = ("netflix", "spotify", "xbox", "playstation", "hulu", "tinder", "bumble", "planet fitness")
@@ -212,11 +258,15 @@ def regenerate_x_reply_for_lead(lead: Dict[str, Any]) -> str:
     return str(item.get("draft_reply") or "").strip()
 
 
-def scan_x_communities(min_save_score: int = 55) -> Dict[str, Any]:
+def scan_x_communities(min_save_score: int = 48) -> Dict[str, Any]:
     """
-    Search public X posts via Serper.dev (`SERPER_API_KEY`), deduplicate in MySQL,
-    score & draft peer-tone replies (<240 chars, no links), and persist qualifying leads.
+    Search public X/Twitter posts via Serper.dev (`SERPER_API_KEY`) using rotating
+    freshness-first queries (`qdr:w` / `qdr:m`) + automatic page-2 fallback when page 1
+    is already seen, deduplicate in MySQL, score & draft peer-tone replies (<240 chars,
+    no links), and persist qualifying leads.
     """
+    import random
+
     serper_key = (os.environ.get("SERPER_API_KEY") or "").strip()
     if not serper_key:
         return {
@@ -228,10 +278,21 @@ def scan_x_communities(min_save_score: int = 55) -> Dict[str, Any]:
             "leads_saved": 0,
         }
 
+    # Always include the fresh weekly venting query + 7 rotated/shuffled queries per run
+    pinned = [X_SERPER_QUERIES[10]]
+    rest = [q for i, q in enumerate(X_SERPER_QUERIES) if i != 10]
+    random.shuffle(rest)
+    selected_queries = pinned + rest[:7]
+
     candidates_by_id: Dict[str, Dict[str, Any]] = {}
-    for topic_name, q_str in X_SERPER_QUERIES:
+
+    def _run_serper_x_query(topic_name: str, q_str: str, tbs: str, page: int = 1) -> int:
+        added = 0
         try:
-            body = json.dumps({"q": q_str, "num": 10, "tbs": "qdr:y"}).encode("utf-8")
+            payload: Dict[str, Any] = {"q": q_str, "num": 20, "tbs": tbs}
+            if page > 1:
+                payload["page"] = page
+            body = json.dumps(payload).encode("utf-8")
             req = urllib.request.Request(
                 "https://google.serper.dev/search",
                 data=body,
@@ -259,13 +320,25 @@ def scan_x_communities(min_save_score: int = 55) -> Dict[str, Any]:
                     "post_excerpt": snippet[:1200],
                     "matched_topic": topic_name[:120],
                 }
+                added += 1
         except Exception as exc:
-            logger.warning(f"Serper.dev X search failed for {topic_name}: {exc}")
-            continue
+            logger.warning(f"Serper.dev X search failed for {topic_name} (p{page}): {exc}")
+        return added
+
+    for topic_name, q_str, tbs in selected_queries:
+        _run_serper_x_query(topic_name, q_str, tbs, page=1)
 
     all_candidates = list(candidates_by_id.values())
     existing_ids = get_existing_x_post_ids([c["x_post_id"] for c in all_candidates])
     new_candidates = [c for c in all_candidates if c["x_post_id"] not in existing_ids]
+
+    # Automatic Page-2 pass if Page 1 returned fewer than 6 unseen X posts
+    if len(new_candidates) < 6:
+        for topic_name, q_str, tbs in selected_queries[:4]:
+            _run_serper_x_query(topic_name, q_str, tbs, page=2)
+        all_candidates = list(candidates_by_id.values())
+        existing_ids = get_existing_x_post_ids([c["x_post_id"] for c in all_candidates])
+        new_candidates = [c for c in all_candidates if c["x_post_id"] not in existing_ids]
 
     saved_count = 0
     for i in range(0, min(len(new_candidates), 60), 12):
@@ -298,7 +371,7 @@ def scan_x_communities(min_save_score: int = 55) -> Dict[str, Any]:
     }
 
 
-def send_daily_x_digest(to_email: Optional[str] = None, min_score: int = 60) -> Dict[str, Any]:
+def send_daily_x_digest(to_email: Optional[str] = None, min_score: int = 50) -> Dict[str, Any]:
     """Send a Human-in-the-Loop (HITL) daily email digest of new high-scoring X posts via Resend."""
     recipient = (
         to_email
