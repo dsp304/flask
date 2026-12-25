@@ -30,65 +30,66 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "TermPatrol-XListener/1.0 (contact: hello@termpatrol.com)"
 GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 
+# Serper-free-tier-compatible queries (NO `site:` operator, which Serper free accounts block with HTTP 400)
 X_SERPER_QUERIES: List[Tuple[str, str, str]] = [
     (
         "SaaS Auto-Renew Venting",
-        '(site:x.com OR site:twitter.com) ("auto-renewed" OR "auto renewed" OR "charged us for another year" OR "forgot to cancel") ("SaaS" OR "vendor" OR "contract" OR "annual")',
-        "qdr:m",
+        "x.com status auto-renewed vendor contract cancel",
+        "qdr:y",
+    ),
+    (
+        "Twitter Auto-Renew Venting",
+        "twitter auto renewed vendor contract cancel SaaS",
+        "qdr:y",
     ),
     (
         "60/90-Day Notice Traps",
-        '(site:x.com OR site:twitter.com) ("60 days notice" OR "90 days notice" OR "30 days notice" OR "cancellation window") ("contract" OR "renewal" OR "vendor")',
-        "qdr:m",
+        "x.com 60 days notice OR 90 days notice contract renewal",
+        "qdr:y",
     ),
     (
         "Evergreen & Contract Lock-Ins",
-        '(site:x.com OR site:twitter.com) ("evergreen clause" OR "stuck in a contract" OR "won\'t let us cancel" OR "locked into another year") ("vendor" OR "business" OR "company" OR "software")',
-        "qdr:m",
+        "x.com status evergreen clause OR locked into another year vendor contract",
+        "qdr:y",
     ),
     (
         "Kaseya, ZoomInfo & DocuSign",
-        '(site:x.com OR site:twitter.com) ("Kaseya" OR "ZoomInfo" OR "DocuSign" OR "HubSpot" OR "Salesforce") ("auto-renew" OR "auto renew" OR "cancel" OR "locked in" OR "renewal")',
-        "qdr:m",
+        "x.com status Kaseya OR ZoomInfo OR DocuSign auto renew cancel",
+        "qdr:y",
     ),
     (
-        "RingCentral, Adobe & VoIP/SaaS",
-        '(site:x.com OR site:twitter.com) ("RingCentral" OR "Adobe" OR "GoTo" OR "Vonage" OR "Zendesk") ("auto-renew" OR "cancel" OR "contract" OR "termination fee")',
-        "qdr:m",
+        "RingCentral, HubSpot & Salesforce",
+        "x.com status RingCentral OR HubSpot OR Salesforce auto renew cancel",
+        "qdr:y",
     ),
     (
         "Cintas, Aramark & Uniforms",
-        '(site:x.com OR site:twitter.com) ("Cintas" OR "UniFirst" OR "Aramark" OR "Vestis") ("contract" OR "cancel" OR "auto-renew" OR "locked in")',
+        "x.com status Cintas OR Aramark OR UniFirst cancel contract",
         "qdr:y",
     ),
     (
         "Stericycle, WM & GFL Waste",
-        '(site:x.com OR site:twitter.com) ("Stericycle" OR "Shred-it" OR "Waste Management" OR "Republic Services" OR "GFL") ("contract" OR "cancel" OR "auto-renew" OR "price increase")',
+        "x.com status Stericycle OR Waste Management OR GFL cancel contract",
         "qdr:y",
     ),
     (
-        "Copier, Pitney Bowes & Leases",
-        '(site:x.com OR site:twitter.com) ("copier lease" OR "Pitney Bowes" OR "Konica Minolta" OR "Ricoh" OR "Xerox") ("cancel" OR "auto-renew" OR "contract" OR "lease")',
+        "Copier & Postage Leases",
+        "x.com status copier lease OR Pitney Bowes OR Konica Minolta cancel",
         "qdr:y",
     ),
     (
         "Toast, Mindbody & ServiceTitan",
-        '(site:x.com OR site:twitter.com) ("Toast POS" OR "Mindbody" OR "ServiceTitan" OR "Lightspeed" OR "Clover POS") ("contract" OR "cancel" OR "auto-renew" OR "locked in")',
-        "qdr:m",
+        "x.com status Toast POS OR Mindbody OR ServiceTitan cancel contract",
+        "qdr:y",
     ),
     (
-        "Canadian Business Telecom & POS",
-        '(site:x.com OR site:twitter.com) ("Rogers Business" OR "Bell Business" OR "TELUS Business" OR "Moneris" OR "ADT") ("cancel" OR "contract" OR "cancellation fee")',
-        "qdr:m",
+        "Canadian Telecom & POS",
+        "x.com status Rogers Business OR Bell Business OR Moneris cancel contract",
+        "qdr:y",
     ),
     (
-        "Fresh Weekly Renewal Venting",
-        '(site:x.com OR site:twitter.com) ("auto-renewed" OR "auto renewed" OR "missed the renewal") ("contract" OR "subscription" OR "invoice")',
-        "qdr:w",
-    ),
-    (
-        "SMB & Agency Vendor Billing",
-        '(site:x.com OR site:twitter.com) ("vendor contract" OR "annual contract") ("forgot to cancel" OR "auto-renew" OR "termination" OR "billing")',
+        "Recent Renewal Venting",
+        "x.com status auto renewed subscription forgot to cancel annual",
         "qdr:m",
     ),
 ]
@@ -278,18 +279,16 @@ def scan_x_communities(min_save_score: int = 48) -> Dict[str, Any]:
             "leads_saved": 0,
         }
 
-    # Always include the fresh weekly venting query + 7 rotated/shuffled queries per run
-    pinned = [X_SERPER_QUERIES[10]]
-    rest = [q for i, q in enumerate(X_SERPER_QUERIES) if i != 10]
-    random.shuffle(rest)
-    selected_queries = pinned + rest[:7]
+    # Run all 12 Serper-compatible X queries (rotated order so page-2 fallback explores different topics each scan)
+    selected_queries = list(X_SERPER_QUERIES)
+    random.shuffle(selected_queries)
 
     candidates_by_id: Dict[str, Dict[str, Any]] = {}
 
     def _run_serper_x_query(topic_name: str, q_str: str, tbs: str, page: int = 1) -> int:
         added = 0
         try:
-            payload: Dict[str, Any] = {"q": q_str, "num": 20, "tbs": tbs}
+            payload: Dict[str, Any] = {"q": q_str, "num": 10, "tbs": tbs}
             if page > 1:
                 payload["page"] = page
             body = json.dumps(payload).encode("utf-8")

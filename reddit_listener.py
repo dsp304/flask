@@ -506,100 +506,100 @@ def _discover_reddit_leads_via_serper(min_save_score: int = 48) -> Optional[Dict
     if not serper_key:
         return None
 
-    # Broad 16-query pool mixing natural-language venting + notorious B2B/SMB & Canadian vendors
+    # 16 Serper-free-tier-compatible plain queries (NO `site:` operator, which Serper free tier blocks with HTTP 400)
     serper_query_pool: List[Tuple[str, str, str]] = [
         (
-            "SmallBusiness Auto-Renew (Recent)",
-            'site:reddit.com/r/smallbusiness ("auto-renew" OR "auto-renewed" OR "forgot to cancel" OR "locked into another year" OR "notice period")',
+            "SmallBusiness Auto-Renew",
+            "reddit smallbusiness auto renew vendor contract cancel",
             "qdr:m",
         ),
         (
             "PropertyMgmt & CRE Renewals",
-            '(site:reddit.com/r/PropertyManagement OR site:reddit.com/r/CommercialRealEstate OR site:reddit.com/r/landlord) ("auto-renew" OR "evergreen" OR "vendor contract" OR "60 days notice" OR "90 days notice")',
+            "reddit PropertyManagement vendor contract auto renew notice period",
             "qdr:m",
         ),
         (
-            "MSP & Sysadmin Vendor Traps",
-            '(site:reddit.com/r/msp OR site:reddit.com/r/sysadmin) ("auto-renew" OR "Kaseya" OR "Datto" OR "stuck in a contract" OR "cancellation notice" OR "won\'t let us cancel")',
+            "MSP & Kaseya Lock-Ins",
+            "reddit msp auto renew contract cancel Kaseya OR Datto",
             "qdr:m",
         ),
         (
             "Uniform & Linen Traps (Cintas/Aramark)",
-            'site:reddit.com ("Cintas" OR "UniFirst" OR "Aramark" OR "Vestis" OR "Canadian Linen") ("cancel" OR "auto-renew" OR "contract" OR "liquidated damages")',
+            "reddit cintas OR aramark OR unifirst cancel contract auto renew",
             "qdr:m",
         ),
         (
             "Waste & Medical Waste (Stericycle/WM/GFL)",
-            'site:reddit.com ("Stericycle" OR "Shred-it" OR "Waste Management" OR "Republic Services" OR "GFL Environmental") ("cancel" OR "auto-renew" OR "contract" OR "notice")',
+            "reddit stericycle OR waste management OR GFL cancel contract auto renew",
             "qdr:m",
         ),
         (
             "Copier & Postage Lease Traps",
-            'site:reddit.com ("copier lease" OR "Konica Minolta" OR "Ricoh" OR "Xerox" OR "Pitney Bowes" OR "RCAP") ("auto-renew" OR "cancel" OR "notice" OR "evergreen")',
+            "reddit copier lease OR pitney bowes OR konica minolta auto renew cancel",
             "qdr:m",
         ),
         (
             "Canadian SMB Telecom & POS",
-            '(site:reddit.com/r/CanadianSmallBusiness OR site:reddit.com/r/smallbusiness) ("Rogers Business" OR "Bell Business" OR "Moneris" OR "Clover" OR "Lightspeed" OR "Yellow Pages") ("cancel" OR "contract" OR "auto-renew")',
+            "reddit CanadianSmallBusiness OR smallbusiness rogers business OR bell OR moneris cancel contract",
             "qdr:y",
         ),
         (
             "Clinics & Healthcare Vendors",
-            '(site:reddit.com/r/Dentistry OR site:reddit.com/r/Veterinary OR site:reddit.com/r/optometry OR site:reddit.com/r/pharmacy OR site:reddit.com/r/physicaltherapy) ("auto-renew" OR "contract" OR "IDEXX" OR "Henry Schein" OR "Stericycle" OR "cancel")',
+            "reddit dentistry OR veterinary vendor contract auto renew cancel stericycle OR idexx",
             "qdr:m",
         ),
         (
             "Restaurants & Hospitality Vendors",
-            '(site:reddit.com/r/restaurateur OR site:reddit.com/r/KitchenConfidential OR site:reddit.com/r/smallbusiness) ("Toast" OR "Ecolab" OR "Cintas" OR "linen contract" OR "POS contract") ("cancel" OR "auto-renew" OR "locked in")',
+            "reddit restaurateur OR smallbusiness toast pos OR ecolab OR linen contract cancel",
             "qdr:m",
         ),
         (
             "HVAC, Plumbing & Trades",
-            '(site:reddit.com/r/HVAC OR site:reddit.com/r/Plumbing OR site:reddit.com/r/sweatystartup) ("ServiceTitan" OR "Cintas" OR "auto-renew" OR "stuck in a contract" OR "cancel")',
+            "reddit HVAC OR plumbing servicetitan OR cintas contract cancel auto renew",
             "qdr:m",
         ),
         (
             "Law, Accounting & Bookkeeping",
-            '(site:reddit.com/r/LawFirm OR site:reddit.com/r/accounting OR site:reddit.com/r/Bookkeeping) ("auto-renew" OR "evergreen" OR "copier lease" OR "Iron Mountain" OR "ADP" OR "Thomson Reuters" OR "cancel")',
+            "reddit lawfirm OR accounting missed vendor auto renewal contract cancel",
             "qdr:m",
         ),
         (
             "Salons, Gyms & Studios (Mindbody)",
-            'site:reddit.com ("Mindbody" OR "Vagaro" OR "Zenoti" OR "ADT Commercial") ("cancel" OR "auto-renew" OR "stuck in a contract" OR "notice")',
+            "reddit mindbody OR adt commercial cancel contract auto renew locked in",
             "qdr:m",
         ),
         (
             "B2B SaaS & VoIP Lock-Ins",
-            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur) ("RingCentral" OR "ZoomInfo" OR "DocuSign" OR "HubSpot" OR "Adobe") ("auto-renew" OR "cancel" OR "locked in")',
+            "reddit smallbusiness ringcentral OR zoominfo OR docusign auto renew cancel",
             "qdr:m",
         ),
         (
             "Fresh Weekly Contract Venting",
-            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur OR site:reddit.com/r/msp OR site:reddit.com/r/PropertyManagement) ("60 days notice" OR "90 days notice" OR "missed the cancellation" OR "auto renewed")',
+            "reddit smallbusiness 60 days notice OR 90 days notice cancel vendor contract",
             "qdr:w",
         ),
         (
             "Elevator & Commercial Security",
-            'site:reddit.com ("Otis elevator" OR "Kone" OR "Schindler" OR "ADT Commercial" OR "TELUS Business Security") ("contract" OR "auto-renew" OR "cancel" OR "5 year")',
+            "reddit PropertyManagement otis elevator OR alarm monitoring contract auto renew",
             "qdr:y",
         ),
         (
             "General SMB Vendor Renewal Pain",
-            '(site:reddit.com/r/smallbusiness OR site:reddit.com/r/Entrepreneur) ("vendor contract" OR "service agreement") ("cancel" OR "auto-renew" OR "trapped" OR "termination fee")',
+            "reddit smallbusiness forgot to cancel vendor contract evergreen renewal",
             "qdr:m",
         ),
     ]
 
     # Pick 8 queries per run: always include the fresh weekly venting query + 7 rotated/shuffled queries
-    pinned = [serper_query_pool[13]]
-    rest = [q for i, q in enumerate(serper_query_pool) if i != 13]
+    pinned = [serper_query_pool[0], serper_query_pool[13]]
+    rest = [q for i, q in enumerate(serper_query_pool) if i not in (0, 13)]
     random.shuffle(rest)
-    selected_queries = pinned + rest[:7]
+    selected_queries = pinned + rest[:6]
 
     def _run_serper_reddit_query(theme_name: str, q_str: str, tbs: str, page: int = 1) -> int:
         added = 0
         try:
-            payload: Dict[str, Any] = {"q": q_str, "num": 20, "tbs": tbs}
+            payload: Dict[str, Any] = {"q": q_str, "num": 10, "tbs": tbs}
             if page > 1:
                 payload["page"] = page
             body = json.dumps(payload).encode("utf-8")
