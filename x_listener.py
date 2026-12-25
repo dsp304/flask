@@ -170,26 +170,34 @@ def _extract_x_post_id_and_handle(url: str) -> Tuple[Optional[str], str]:
 
 
 def _build_tailored_x_fallback_reply(title: str, excerpt: str, blob: str) -> str:
-    """Build a concise, peer-tone X reply (<240 chars, no links, no exclamation hype) when Gemini is at quota."""
-    if any(k in blob for k in ("kaseya", "zoominfo", "docusign", "hubspot", "salesforce", "saas", "software")):
-        return (
-            "Ask your rep in writing for the exact renewal clause and whether they sent required advance notice. "
-            "Putting non-renewal in writing now stops another cycle. I built a lightweight tool called TermPatrol to catch these cutoffs from email."
-        )
-    if any(k in blob for k in ("cintas", "unifirst", "aramark", "uniform", "linen")):
-        return (
-            "Request the original signed agreement and document any service misses in writing—most reps negotiate once you have a paper trail and send certified notice. "
-            "Built a small tool called TermPatrol to flag these renewal cutoffs early."
-        )
-    if any(k in blob for k in ("copier", "xerox", "ricoh", "printer", "lease")):
-        return (
-            "Send formal non-renewal notice to the leasing company address by certified mail now and request written return instructions so it doesn't roll over. "
-            "I built a lightweight tool called TermPatrol to catch these notice windows automatically."
-        )
-    return (
-        "Pull the signed PDF to verify the exact notice window and delivery method, and send written non-renewal notice today to stop another rollover. "
-        "I built a lightweight tool called TermPatrol to catch these notice windows automatically."
-    )
+    """Build a casual, context-aware human X reply (<240 chars, no links, no hype) when Gemini is unavailable."""
+    import random
+
+    vendor_map = [
+        ("kaseya", "Kaseya"), ("zoominfo", "ZoomInfo"), ("docusign", "DocuSign"), ("hubspot", "HubSpot"),
+        ("salesforce", "Salesforce"), ("adobe", "Adobe"), ("ringcentral", "RingCentral"),
+        ("cintas", "Cintas"), ("unifirst", "UniFirst"), ("aramark", "Aramark"), ("stericycle", "Stericycle"),
+        ("toast", "Toast"), ("mindbody", "Mindbody"), ("servicetitan", "ServiceTitan"),
+        ("rogers", "Rogers"), ("bell", "Bell"), ("moneris", "Moneris"), ("pitney bowes", "Pitney Bowes"),
+        ("konica", "Konica"), ("ricoh", "Ricoh"), ("xerox", "Xerox"),
+    ]
+    v = next((label for key, label in vendor_map if key in blob), "")
+
+    if v and any(k in blob for k in ("kaseya", "zoominfo", "docusign", "hubspot", "salesforce", "adobe", "ringcentral", "toast", "mindbody", "servicetitan")):
+        advice = f"ugh {v} is brutal with that. I'd email your rep asking for the exact renewal clause and put non-renewal in writing today so it can't roll over again."
+    elif v and any(k in blob for k in ("cintas", "unifirst", "aramark", "stericycle")):
+        advice = f"yeah {v} loves those buried notice windows. Ask for the original signed PDF and send certified non-renewal notice—they usually negotiate once there's a paper trail."
+    elif any(k in blob for k in ("copier", "xerox", "ricoh", "konica", "pitney bowes", "lease")):
+        advice = "copier/equipment leases are the worst for this—send certified non-renewal straight to the leasing company address now and ask for written return steps."
+    else:
+        advice = "been burned by this too—I'd pull the signed PDF to check if they require certified mail and get non-renewal in writing today so it can't roll over again."
+
+    closings = [
+        "Got tired of missing these so I made a tiny tracker (TermPatrol).",
+        "Built a small side tool called TermPatrol after missing one too many of these.",
+        "Ended up making TermPatrol just to ping me before cutoffs like this.",
+    ]
+    return f"{advice} {random.choice(closings)}"[:240]
 
 
 def _heuristic_score_and_draft_x(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -266,15 +274,14 @@ def _score_and_draft_x_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str
     ]
 
     prompt = (
-        "You are a B2B community advisor for TermPatrol, a tool that tracks vendor contract renewals and notice deadlines.\n"
-        "Analyze each provided X (Twitter) post and decide if the author is a business owner, operator, property manager, "
-        "or IT/MSP leader dealing with a B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n\n"
+        "You are a friendly founder / small-business peer scrolling X (Twitter) who also happens to have built TermPatrol (a simple tool that tracks vendor contract renewal dates).\n"
+        "Analyze each X post and decide if the author is dealing with a B2B vendor contract renewal, evergreen clause, cancellation fee, missed notice window, or vendor billing headache.\n\n"
         "Score each post 0-100 on relevance.\n\n"
-        "Rules for draft_reply (for X/Twitter):\n"
-        "- Write like a helpful peer, NOT a marketer.\n"
-        "- First, give 1-2 sentences of genuinely useful, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
-        "- Only at the very end, add one soft, natural sentence mentioning you built a lightweight tool (TermPatrol) to catch these notice windows automatically — NO links, NO hashtags, NO hard pitch, NO exclamation-mark hype.\n"
-        "- Keep the total reply strictly under 240 characters so it fits cleanly in a single X reply.\n\n"
+        "STRICT RULES for draft_reply (for X/Twitter):\n"
+        "1. **React to THEIR specific tweet first**: Reference a concrete detail from what they actually posted (the vendor name, the 50% fee, the annual lock-in, etc.) so it clearly sounds like a real human who read their tweet.\n"
+        "2. **Give genuinely helpful, casual advice**: Offer 1 short, practical tip on how to push back or handle it—using informal, relaxed X language (contractions, casual phrasing like 'ugh', 'honestly', 'been there'). Zero corporate tone.\n"
+        "3. **Ultra-subtle closing aside**: Only at the very end, casually drop a tiny natural mention of TermPatrol as an afterthought (vary the wording; NO links, NO hashtags, NO sales pitch, NO exclamation-mark hype).\n"
+        "4. Keep the total reply strictly under 240 characters so it fits cleanly in a single X reply.\n\n"
         f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
         'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
     )
@@ -284,7 +291,7 @@ def _score_and_draft_x_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str
             resp = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
-                config=types.GenerateContentConfig(temperature=0.25, response_mime_type="application/json"),
+                config=types.GenerateContentConfig(temperature=0.55, response_mime_type="application/json"),
             )
             raw = (getattr(resp, "text", "") or "").strip()
             fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.IGNORECASE)

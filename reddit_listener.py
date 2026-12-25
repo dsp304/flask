@@ -371,46 +371,67 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
 
 
 def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blob: str) -> str:
-    """Build a topic-specific, peer-tone reply (<100 words, no links, no exclamation hype) when Gemini is unavailable."""
-    if any(k in blob for k in ("cintas", "unifirst", "aramark", "uniform", "linen", "towel")):
+    """Build an informal, context-aware human reply (<100 words, no links, no hype) when Gemini is unavailable."""
+    import random
+
+    vendor_map = [
+        ("cintas", "Cintas"), ("unifirst", "UniFirst"), ("aramark", "Aramark"), ("vestis", "Vestis"),
+        ("stericycle", "Stericycle"), ("shred-it", "Shred-it"), ("waste management", "Waste Management"),
+        ("republic services", "Republic Services"), ("gfl", "GFL"), ("kaseya", "Kaseya"), ("datto", "Datto"),
+        ("zoominfo", "ZoomInfo"), ("docusign", "DocuSign"), ("ringcentral", "RingCentral"),
+        ("servicetitan", "ServiceTitan"), ("mindbody", "Mindbody"), ("toast", "Toast"), ("moneris", "Moneris"),
+        ("rogers", "Rogers"), ("bell", "Bell"), ("pitney bowes", "Pitney Bowes"), ("konica", "Konica Minolta"),
+        ("ricoh", "Ricoh"), ("xerox", "Xerox"), ("otis", "Otis"), ("adt", "ADT"),
+    ]
+    mentioned_vendor = next((label for key, label in vendor_map if key in blob), "")
+
+    if any(k in blob for k in ("cintas", "unifirst", "aramark", "vestis", "uniform", "linen", "towel")):
+        v = mentioned_vendor or "uniform/linen vendors"
         advice = (
-            "Uniform and linen agreements are notorious for buried 60-to-90-day certified-mail cancellation windows and automatic multi-year rollovers. "
-            "Ask your rep for the original signed agreement and document every service miss or billing discrepancy in writing—most reps will negotiate an early exit or rate freeze once they see you have a paper trail and are ready to send formal non-renewal notice."
+            f"Ugh, {v} is notorious for sneaking those 60-to-90-day certified mail clauses into multi-year agreements. "
+            "Honestly, I'd ask your rep for a copy of the original signed contract and start logging any missed pickups or billing errors in writing—once they see a paper trail and a formal non-renewal letter, they usually get way more flexible."
         )
-    elif any(k in blob for k in ("copier", "printer", "xerox", "ricoh", "konica")):
+    elif any(k in blob for k in ("copier", "printer", "xerox", "ricoh", "konica", "pitney bowes")):
+        v = mentioned_vendor or "copier lease companies"
         advice = (
-            "Commercial copier leases almost always separate the equipment lease from the maintenance/click-charge agreement, and both can auto-renew if written notice isn't sent 60–90 days ahead. "
-            "Send formal non-renewal notice to the exact leasing company address on the contract via certified mail now, and request the written buyout and return-shipping instructions so you aren't hit with evergreen billing."
+            f"Yeah, {v} leases are such a headache because the finance company and the maintenance dealer are usually two separate contracts. "
+            "I'd send a certified letter of non-renewal straight to the leasing company address on the agreement right now and ask for written return instructions so it doesn't quietly roll over another year."
         )
     elif sub_lower == "msp" or any(k in blob for k in ("kaseya", "connectwise", "datto", "rmm", "psa", "pax8", "msp")):
+        v = mentioned_vendor or "MSP vendors"
         advice = (
-            "MSP vendor contracts are tough once a renewal window slips, especially when they tie multi-year seat minimums to an evergreen clause. "
-            "Pull the original order form and MSA to verify whether they sent any required advance renewal notice, then escalate in writing to your account director with a clear cancellation date for the end of the current term so it doesn't roll over again."
+            f"Man, getting stuck in a {v} rollover is brutal, especially when they lock in seat minimums. "
+            "Pull the original order form and check if they actually sent any required renewal reminder—even if you're stuck this cycle, put non-renewal in writing to your account director today so it can't auto-renew again."
         )
-    elif sub_lower in ("propertymanagement", "landlord") or any(k in blob for k in ("landscaping", "snow", "elevator", "hvac", "waste", "dumpster", "hoa")):
+    elif sub_lower in ("propertymanagement", "landlord") or any(k in blob for k in ("stericycle", "waste", "gfl", "dumpster", "elevator", "otis", "landscaping", "snow", "adt")):
+        v = mentioned_vendor or "service vendors"
         advice = (
-            "Property vendor agreements often hide 60-day written notice clauses and automatic 12-month extensions in the fine print. "
-            "Check whether your state or province requires the vendor to send advance written notice before enforcing an auto-renewal, and send a dated non-renewal letter now so you have leverage to renegotiate or switch at term end."
+            f"Yeah, {v} contracts love burying 60-to-90-day certified mail windows in the fine print. "
+            "Check if your state or province requires vendors to send an advance reminder before enforcing an auto-renewal, and mail a dated non-renewal notice right away so you have leverage to renegotiate."
         )
-    elif any(k in blob for k in ("servicetitan", "mindbody", "idexx", "antech", "software", "saas", "crm", "pos")):
+    elif any(k in blob for k in ("servicetitan", "mindbody", "idexx", "toast", "zoominfo", "docusign", "ringcentral", "rogers", "bell", "moneris", "software", "saas")):
+        v = mentioned_vendor or "software vendors"
         advice = (
-            "B2B software vendors rely heavily on 30-to-60-day pre-renewal notice windows and quiet seat or price uplifts. "
-            "Reply directly to your account rep and billing email in writing today to put them on formal notice of non-renewal, and ask for the exact clause they're relying on—many will waive a rollover if you push back firmly in writing."
+            f"Been burned by {v} on that exact thing. "
+            "Email your rep and billing in writing today asking for the exact renewal clause they're relying on—half the time if you push back calmly and put non-renewal on record, they'll either waive the rollover or meet you halfway."
         )
     else:
         advice = (
-            "First step is pulling the original signed agreement to check the exact notice window and required delivery method, since many B2B vendors reject emailed notices if the clause specifies certified mail. "
-            "Send written non-renewal notice right away to stop another cycle from locking in, and check if local commercial auto-renewal laws required them to remind you beforehand."
+            "Ugh, been there—first thing I'd do is pull the original signed PDF and check the exact notice window and whether they require certified mail instead of email. "
+            "Send written non-renewal notice right away so another term can't lock in while you push back on billing."
         )
-    return (
-        f"{advice} "
-        "I got burned by these cutoffs enough times that I built a lightweight tool called TermPatrol to catch vendor notice windows automatically from email."
-    )
+
+    subtle_closings = [
+        "Got burned by this enough times myself that I ended up building a little tracker (TermPatrol) to ping me before cutoffs, hope you get out of it cleanly.",
+        "I actually put together a small side tool called TermPatrol after missing one too many of these deadlines myself—either way, definitely get that notice in writing asap.",
+        "After getting caught by a 60-day window myself, I ended up making a lightweight tool (TermPatrol) just to watch these dates—good luck pushing back on them.",
+    ]
+    return f"{advice} {random.choice(subtle_closings)}"
 
 
 def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """
-    Score Reddit candidates (0-100) and draft customized peer-tone HITL replies via Gemini,
+    Score Reddit candidates (0-100) and draft customized, informal peer-tone HITL replies via Gemini,
     automatically falling back to tailored keyword scoring/replies if Gemini hits quota (429).
     """
     if not candidates:
@@ -435,15 +456,15 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
         })
 
     prompt = (
-        "You are a B2B community advisor for TermPatrol, a tool that tracks vendor contract renewals and notice deadlines.\n"
-        "Analyze each provided forum post and decide if the author is a business owner, operator, property manager, or IT/MSP leader "
-        "dealing with a B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n\n"
+        "You are a friendly small-business owner / ops peer browsing Reddit who also happens to have built TermPatrol (a simple tool that tracks vendor contract renewal deadlines).\n"
+        "Analyze each Reddit post and decide if the author is dealing with a B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n\n"
         "Score each post 0-100 on relevance.\n\n"
-        "Rules for draft_reply (for every post):\n"
-        "- Write like a helpful peer, NOT a marketer.\n"
-        "- First, give 2-3 sentences of genuinely useful, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
-        "- Only at the very end, add one soft, natural sentence mentioning you built a lightweight tool (TermPatrol) to catch these notice windows automatically — NO links, NO hard pitch, NO exclamation-mark hype.\n"
-        "- Keep the total reply under 100 words.\n\n"
+        "STRICT RULES for draft_reply:\n"
+        "1. **React to THEIR specific post first**: Explicitly reference the concrete detail from their post (e.g., the specific vendor they named, the fee/penalty, the notice period, or the exact situation they're asking about). Never write a generic canned response.\n"
+        "2. **Give genuinely helpful, practical advice**: Spend ~80% of the reply actually answering their question or giving a real tactic to push back on the vendor.\n"
+        "3. **Informal, natural human voice**: Write like a real person typing a quick helpful Reddit comment—use contractions (I'd, don't, they'll, it's) and casual phrasing ('ugh, been there', 'honestly', 'yeah, super frustrating'). Avoid stiff corporate or legal-sounding language.\n"
+        "4. **Ultra-subtle closing mention**: Only in the very last sentence, casually mention as an afterthought that you got burned by this too and put together a tiny tool (TermPatrol) to flag these dates—vary the wording naturally, NO links, NO sales pitch, NO exclamation-mark hype.\n"
+        "5. Keep the total reply under 95 words.\n\n"
         f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
         'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
     )
@@ -453,7 +474,7 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
             resp = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
-                config=types.GenerateContentConfig(temperature=0.25, response_mime_type="application/json"),
+                config=types.GenerateContentConfig(temperature=0.55, response_mime_type="application/json"),
             )
             raw = (getattr(resp, "text", "") or "").strip()
             fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.IGNORECASE)
