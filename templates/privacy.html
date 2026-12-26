@@ -14,7 +14,7 @@
       Privacy Policy
     </h1>
     <p class="text-xs text-slate-500 dark:text-slate-400">
-      Effective Date: January 1, 2026 &middot; Last Updated: December 21, 2026
+      Effective Date: January 1, 2026 &middot; Last Updated: December 26, 2026
     </p>
     <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed pt-1">
       TermPatrol ("we," "our," or "us") is committed to protecting your privacy and safeguarding your organization's contract data. This Privacy Policy explains what information we collect when you use <strong>termpatrol.com</strong>, how we process and protect it, and the controls available to you.
@@ -34,14 +34,19 @@
     </section>
 
     <section class="space-y-2">
-      <h2 class="text-base font-bold text-slate-900 dark:text-white">2. How We Use Google &amp; Microsoft User Data</h2>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">2. How We Use Google &amp; Microsoft User Data (Limited Use Disclosure)</h2>
       <p>
-        TermPatrol's use and transfer of information received from Google APIs adheres to the <strong>Google API Services User Data Policy</strong>, including the Limited Use requirements, as well as Microsoft Graph data protection standards:
+        TermPatrol's use and transfer to any other app of information received from Google APIs will adhere to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 dark:text-indigo-400 underline hover:text-indigo-700">Google API Services User Data Policy</a>,
+        including the Limited Use requirements, as well as Microsoft Graph data protection standards.
       </p>
+      <p class="pt-1 font-semibold text-slate-900 dark:text-white">Google OAuth Permissions Requested &amp; Why:</p>
       <ul class="list-disc pl-5 space-y-1.5">
-        <li><strong>Non-Destructive Mailbox Access:</strong> TermPatrol never deletes, archives, or alters original emails in your inbox. Forwarding filters created through TermPatrol forward a copy of matching contract messages while leaving every original email untouched in your mailbox.</li>
-        <li><strong>Excluded Non-Contract Mail:</strong> Promotional newsletters and non-contract marketing messages are automatically filtered out, and you may permanently mark any item as rejected so future scans skip it automatically.</li>
-        <li><strong>No Sale or Advertising Use:</strong> We never sell, rent, or share your mailbox or contract data with advertisers, data brokers, or unrelated third parties, and we never use your private contract documents to train public machine-learning models.</li>
+        <li><strong>Gmail Read Access (<code>gmail.readonly</code>):</strong> Used strictly to scan your mailbox for vendor contract emails and PDF/DOCX attachments during user-initiated scans, processing content transiently in memory to extract renewal dates, notice periods, spend, and cancellation steps. Raw email bodies and PDF attachments are not saved to our database.</li>
+        <li><strong>Gmail Filter Settings (<code>gmail.settings.basic</code>):</strong> Used strictly when you choose to configure or verify an automated forwarding filter for contract-related keywords to your unique TermPatrol workspace address. TermPatrol never deletes, archives, or alters original emails in your inbox.</li>
+        <li><strong>Google Calendar Events (<code>calendar.events</code>):</strong> Used strictly to create and update renewal and cancellation-cutoff reminder events on your connected calendar so your team never misses a notice deadline.</li>
+        <li><strong>AI / Machine Learning Non-Training Guarantee:</strong> TermPatrol does <strong>not</strong> use Google Workspace API data to develop, improve, or train generalized artificial intelligence (AI) and/or machine learning (ML) models. Contract text is processed transiently in memory via Google's Gemini API solely to provide the user-facing contract extraction feature you requested.</li>
+        <li><strong>No Sale or Advertising Use:</strong> We never sell, rent, or transfer your mailbox or contract data to advertisers, data brokers, or unrelated third parties, and humans never read your email data except with your explicit consent for support or where required by law.</li>
       </ul>
     </section>
 
@@ -60,9 +65,9 @@
     </section>
 
     <section class="space-y-2">
-      <h2 class="text-base font-bold text-slate-900 dark:text-white">5. Cookies &amp; Session Management</h2>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">5. Cookies, Analytics &amp; Support Chat</h2>
       <p>
-        TermPatrol uses strictly necessary first-party cookies to maintain your authenticated session and detect your local timezone for accurate deadline calculations. We do not use invasive third-party advertising trackers.
+        TermPatrol uses strictly necessary first-party cookies to maintain your authenticated session and detect your local timezone for accurate deadline calculations. On public website pages, we also use <strong>Google Analytics 4</strong> to understand aggregate site traffic and <strong>Crisp</strong> to provide optional live customer support chat. Neither analytics nor chat tools ever receive your Gmail, Microsoft 365, or contract contents, and we do not use third-party advertising trackers.
       </p>
     </section>
 
