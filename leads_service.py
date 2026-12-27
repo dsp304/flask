@@ -366,7 +366,7 @@ def draft_and_review_outreach_email(
         "nonprofits_worship": "Copier & cleaning renewals?",
         "funeral_homes": "Facility & fleet renewal dates?",
         "law_offices": "Copier & storage renewal cutoffs?",
-        "accounting_cpa": "Tax software & copier renewals?",
+        "accounting_cpa": "Vendor renewals for your QBO clients?",
         "msp_it": "Vendor cutoffs at {business_name}?",
         "auto_dealerships": "Shop uniform & DMS renewals?",
         "print_photo": "Printer lease renewal cutoffs?",
@@ -384,22 +384,43 @@ def draft_and_review_outreach_email(
         return s[:72]
 
     fb_subject = _format_outreach_subject(fb_subject, "Quiet vendor renewals?")
-    fb_body = (
-        f"Hi {{business_name}} Team,\n\n"
-        "Quick question — how does your office currently keep track of vendor cancellation dates so agreements don't quietly renew without your approval?\n\n"
-        f"We built TermPatrol (https://termpatrol.com) to make this effortless for busy {v_name} offices. Just forward vendor emails (or let TermPatrol watch your inbox), and it puts a reminder on your calendar before any deadline passes—for example:\n"
-        f"{fb_ex}\n\n"
-        "Would you like a quick 10-minute look this week? Just reply to this email.\n\n"
-        "If this isn't relevant for you, just reply 'no thanks' and I won't follow up.\n\n"
-        "Best regards,\nTermPatrol Team\nhello@termpatrol.com"
-    )
+    if clean_v == "accounting_cpa":
+        fb_body = (
+            "Hi {business_name} Team,\n\n"
+            "I'm a founder building TermPatrol (https://termpatrol.com), a lightweight tool that catches 60- and 90-day vendor auto-renewal cutoffs "
+            "(like copier leases, Cintas, Stericycle, Rogers/Bell, or software) directly from a business's inbox or last 3 months of credit card statements.\n\n"
+            "Not asking your firm to add any new service—just wanted to share our beta invite code (TP-BETA-2026, starter tier up to 5 contracts at no cost) "
+            "in case it's ever handy for your own office or for a QuickBooks client during year-round planning who gets burned by a surprise renewal.\n\n"
+            "Happy to share a quick 10-minute look if you're ever curious—just reply to this email.\n\n"
+            "If this isn't relevant for you, just reply 'no thanks' and I won't follow up.\n\n"
+            "Best regards,\nDishant\nTermPatrol Team\nhello@termpatrol.com"
+        )
+    else:
+        fb_body = (
+            f"Hi {{business_name}} Team,\n\n"
+            "Quick question — how does your office currently keep track of vendor cancellation dates so agreements don't quietly renew without your approval?\n\n"
+            f"We built TermPatrol (https://termpatrol.com) to make this effortless for busy {v_name} offices. Just forward vendor emails (or let TermPatrol watch your inbox), and it puts a reminder on your calendar before any deadline passes—for example:\n"
+            f"{fb_ex}\n\n"
+            "Would you like a quick 10-minute look this week? Just reply to this email.\n\n"
+            "If this isn't relevant for you, just reply 'no thanks' and I won't follow up.\n\n"
+            "Best regards,\nTermPatrol Team\nhello@termpatrol.com"
+        )
+
+    cpa_angle_instruction = ""
+    if clean_v == "accounting_cpa":
+        cpa_angle_instruction = (
+            "\nSPECIAL CPA / BOOKKEEPER PARTNER ANGLE: Most CPAs do NOT sell contract management—they do QuickBooks bookkeeping and year-round planning. "
+            "Frame the email warmly around TWO angles: (1) we are NOT asking their firm to add a new service, just sharing a beta invite code (TP-BETA-2026, starter tier up to 5 contracts at no cost) "
+            "they can pass along as a value-add to QuickBooks clients who get burned by 60/90-day vendor renewals (copier leases, Cintas, Stericycle, Rogers/Bell, software), "
+            "and (2) it's also handy for their own firm's vendor renewals—working from either their inbox or last 3 months of credit card statements. Sign off from Dishant / TermPatrol Team / hello@termpatrol.com.\n"
+        )
 
     # Agent 1: Initial Drafting Agent
     draft_prompt = f"""You are Agent 1 (Outreach Drafting Agent) for TermPatrol (https://termpatrol.com).
 Write a concise, friendly cold outreach email for businesses in the "{v_name}" industry.
 Target categories: {cats}
 Sample businesses selected: {sample_names or v_name}
-
+{cpa_angle_instruction}
 SUBJECT LINE RULES:
 - Keep the subject SHORT, catchy, and curiosity-driven: 3 to 6 words max (under 45 characters).
 - Always capitalize the first letter of the subject (clean sentence case, e.g. "Caught by a 60-day renewal?" or "{fb_subject}").
@@ -612,24 +633,58 @@ def _generate_leads_via_serper_places(
                 website = str(pl.get("website") or "").strip()
                 if not bname or not website or bname.lower() in excl_set:
                     continue
+                if vertical_id == "accounting_cpa":
+                    bn_low = bname.lower()
+                    cpa_chains = (
+                        "deloitte", "pwc", "pricewaterhouse", "ernst & young", "kpmg",
+                        "bdo ", "bdo canada", "mnp ", "mnp llp", "grant thornton",
+                        "rsm ", "h&r block", "hrblock", "liberty tax", "turbotax", "baker tilly",
+                    )
+                    if any(ch in bn_low for ch in cpa_chains):
+                        continue
                 try:
                     host = (urllib.parse.urlparse(website).netloc or "").lower().lstrip("www.")
                 except Exception:
                     host = ""
                 if not host or host in seen_domains or any(bad in host for bad in ("facebook.com", "instagram.com", "yelp.com", "google.com")):
                     continue
+                if vertical_id == "accounting_cpa" and any(ch in host for ch in ("deloitte.", "pwc.", "ey.", "kpmg.", "bdo.", "mnp.", "grantthornton.", "hrblock.", "libertytax.")):
+                    continue
                 seen_domains.add(host)
                 excl_set.add(bname.lower())
+
+                # Try lightweight homepage email lookup for CPA firms (2.5s cap), fallback to info@host
+                emails_found = [f"info@{host}"]
+                if vertical_id == "accounting_cpa":
+                    try:
+                        site_req = urllib.request.Request(website, headers={"User-Agent": "Mozilla/5.0 (compatible; TermPatrol/1.0)"})
+                        with urllib.request.urlopen(site_req, timeout=2.5) as sresp:
+                            page_html = sresp.read(120000).decode("utf-8", errors="ignore")
+                        raw_emails = re.findall(r"[A-Za-z0-9._%+\-]+@" + re.escape(host), page_html, re.IGNORECASE)
+                        clean_emails = []
+                        for em in raw_emails:
+                            em_l = em.lower().strip(".")
+                            if em_l not in clean_emails and not any(bad in em_l for bad in ("noreply", "no-reply", "example", ".png", ".jpg")):
+                                clean_emails.append(em_l)
+                        if clean_emails:
+                            emails_found = clean_emails[:2]
+                    except Exception:
+                        pass
+
                 found.append({
                     "business_name": bname,
                     "industry_subsegment": str(pl.get("category") or v_name),
                     "address": str(pl.get("address") or fallback_loc),
                     "website": website,
-                    "email_addresses": [f"info@{host}"],
+                    "email_addresses": emails_found,
                     "phone": str(pl.get("phoneNumber") or ""),
                     "social_media": {"linkedin": "", "twitter": "", "facebook": "", "instagram": ""},
-                    "key_decision_maker": "Office Manager",
-                    "why_termpatrol_fits": f"Independent {v_name} location with recurring software, equipment, and supply vendor renewal deadlines.",
+                    "key_decision_maker": "Partner / Principal CPA" if vertical_id == "accounting_cpa" else "Office Manager",
+                    "why_termpatrol_fits": (
+                        "Independent CPA/bookkeeping firm — great fit for own office renewals and as a zero-work value-add for QuickBooks clients."
+                        if vertical_id == "accounting_cpa"
+                        else f"Independent {v_name} location with recurring software, equipment, and supply vendor renewal deadlines."
+                    ),
                     "website_verified": True,
                 })
                 if len(found) >= count:
