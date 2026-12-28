@@ -894,7 +894,7 @@
 <script>
   (function() {
     const VERTICAL_ORDER = {{ vertical_order|tojson }};
-    const STATIC_IMG_BASE = "{{ url_for('static', filename='images/verticals/') }}";
+    const STATIC_IMG_BASE = "/static/" + "images/verticals/";
     const VERTICAL_DATA = {
       {% for vid in vertical_order %}
       {% set v = all_verticals[vid] %}
