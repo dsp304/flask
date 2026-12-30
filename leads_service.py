@@ -393,7 +393,7 @@ def draft_and_review_outreach_email(
             "in case it's ever handy for your own office or for a QuickBooks client during year-round planning who gets burned by a surprise renewal.\n\n"
             "Happy to share a quick 10-minute look if you're ever curious—just reply to this email.\n\n"
             "If this isn't relevant for you, just reply 'no thanks' and I won't follow up.\n\n"
-            "Best regards,\nDishant\nTermPatrol Team\nhello@termpatrol.com"
+            "Best regards,\nTermPatrol Team\nhello@termpatrol.com"
         )
     else:
         fb_body = (
@@ -412,7 +412,7 @@ def draft_and_review_outreach_email(
             "\nSPECIAL CPA / BOOKKEEPER PARTNER ANGLE: Most CPAs do NOT sell contract management—they do QuickBooks bookkeeping and year-round planning. "
             "Frame the email warmly around TWO angles: (1) we are NOT asking their firm to add a new service, just sharing a beta invite code (TP-BETA-2026, starter tier up to 5 contracts at no cost) "
             "they can pass along as a value-add to QuickBooks clients who get burned by 60/90-day vendor renewals (copier leases, Cintas, Stericycle, Rogers/Bell, software), "
-            "and (2) it's also handy for their own firm's vendor renewals—working from either their inbox or last 3 months of credit card statements. Sign off from Dishant / TermPatrol Team / hello@termpatrol.com.\n"
+            "and (2) it's also handy for their own firm's vendor renewals—working from either their inbox or last 3 months of credit card statements. Sign off from TermPatrol Team / hello@termpatrol.com.\n"
         )
 
     # Agent 1: Initial Drafting Agent
