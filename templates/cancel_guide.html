@@ -10,6 +10,7 @@
   {
     "@context": "https://schema.org",
     "@type": "FAQPage",
+    "dateModified": {{ last_revised_iso|tojson }},
     "mainEntity": [
       {% for faq in guide.faqs %}
       {
@@ -28,10 +29,15 @@
   <!-- Hero Band -->
   <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-12 sm:py-16">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-      <div class="flex items-center space-x-2 text-xs text-indigo-200 font-semibold">
-        <a href="/cancel" class="hover:text-white transition">&larr; All Vendor Cancellation Guides</a>
-        <span>/</span>
-        <span class="text-amber-300">{{ guide.category }}</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-200 font-semibold">
+        <div class="flex items-center space-x-2">
+          <a href="/cancel" class="hover:text-white transition">&larr; All Vendor Cancellation Guides</a>
+          <span>/</span>
+          <span class="text-amber-300">{{ guide.category }}</span>
+        </div>
+        <time datetime="{{ last_revised_iso }}" class="inline-flex items-center px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-indigo-100">
+          Last revised: {{ last_revised }}
+        </time>
       </div>
       <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
         How to Cancel a <span class="text-amber-300">{{ guide.vendor_name }}</span> Contract Without Getting Auto-Renewed
@@ -166,7 +172,7 @@
       </div>
 
       <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-        <strong>Note:</strong> Contract terms, notice periods, and mailing addresses vary by agreement version, region, and negotiated addenda. This guide is general educational information—not legal advice. Always verify your own executed PDF before sending notice.
+        <strong>Note (Last revised {{ last_revised }}):</strong> Contract terms, notice periods, and mailing addresses vary by agreement version, region, and negotiated addenda. This guide is general educational information—not legal advice. Always verify your own executed PDF before sending notice.
       </p>
 
     </div>

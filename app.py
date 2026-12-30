@@ -862,21 +862,35 @@ def api_public_check_contract():
 @app.route("/cancel", methods=["GET"])
 def cancel_directory_page():
     """SEO Vendor Cancellation Directory."""
-    from cancellation_guides import VENDOR_GUIDES
-    return render_template("cancel_directory.html", active_nav="cancel", guides=VENDOR_GUIDES)
+    from cancellation_guides import VENDOR_GUIDES, GUIDES_LAST_REVISED, GUIDES_LAST_REVISED_ISO
+    return render_template(
+        "cancel_directory.html",
+        active_nav="cancel",
+        guides=VENDOR_GUIDES,
+        last_revised=GUIDES_LAST_REVISED,
+        last_revised_iso=GUIDES_LAST_REVISED_ISO,
+    )
 
 
 @app.route("/cancel/<slug>", methods=["GET"])
 def cancel_guide_detail_page(slug: str):
     """Individual SEO Vendor Cancellation Guide."""
-    from cancellation_guides import get_vendor_guide
+    from cancellation_guides import get_vendor_guide, GUIDES_LAST_REVISED, GUIDES_LAST_REVISED_ISO
     guide = get_vendor_guide(slug)
     if not guide:
         return redirect("/cancel", code=302)
     guide_ctx = dict(guide)
     m_days = re.search(r"\b(\d{2,3})\b", guide_ctx.get("typical_notice_window") or "")
     guide_ctx["default_notice_days"] = int(m_days.group(1)) if m_days else 60
-    return render_template("cancel_guide.html", active_nav="cancel", guide=guide_ctx)
+    last_revised = guide_ctx.get("last_revised") or GUIDES_LAST_REVISED
+    last_revised_iso = guide_ctx.get("last_revised_iso") or GUIDES_LAST_REVISED_ISO
+    return render_template(
+        "cancel_guide.html",
+        active_nav="cancel",
+        guide=guide_ctx,
+        last_revised=last_revised,
+        last_revised_iso=last_revised_iso,
+    )
 
 
 @app.route("/compare", methods=["GET"])

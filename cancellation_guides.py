@@ -10,6 +10,9 @@ Powers:
 import re
 from typing import Dict, Any, List, Optional
 
+GUIDES_LAST_REVISED = "December 30, 2026"
+GUIDES_LAST_REVISED_ISO = "2026-12-30"
+
 
 VENDOR_GUIDES: List[Dict[str, Any]] = [
     {
