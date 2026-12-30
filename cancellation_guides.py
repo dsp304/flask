@@ -17,16 +17,16 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vendor_name": "Cintas",
         "category": "Uniforms, Linens & Facility Services",
         "vertical_id": "restaurants",
-        "typical_term": "36 to 60 months",
-        "typical_auto_renew": "Commonly auto-renews for an additional 36–60 month term unless written non-renewal notice is sent in time.",
+        "typical_term": "60 months (standard initial term; some agreements 36–60 months)",
+        "typical_auto_renew": "Commonly auto-renews for an additional equal term (typically 60 months) unless written non-renewal notice is sent inside the exact window.",
         "typical_notice_window": "90 to 180 days prior to expiration (commonly 'not more than 180 days and not less than 90 days')",
-        "cancellation_method": "Written notice via Certified Mail (Return Receipt Requested) to the local branch and corporate headquarters",
+        "cancellation_method": "Written notice via Certified Mail (Return Receipt Requested), Registered Mail, or national overnight courier to the General Manager at the local branch and corporate headquarters",
         "risk_level": "High",
-        "summary": "Cintas uniform, mat, and facility agreements frequently include multi-year evergreen auto-renewal clauses, a strict 90-to-180-day cancellation window, and liquidated damages for early termination. Always verify your exact signed agreement's notice window well before the 90-day cutoff.",
+        "summary": "Cintas uniform, mat, and facility agreements frequently include 60-month evergreen auto-renewal clauses, a strict 90-to-180-day cancellation window, and liquidated damages equal to 50% of remaining weekly charges for early termination. Always verify your exact signed agreement's notice window well before the 90-day cutoff.",
         "watch_outs": [
-            "Strict 'not more than 180 days and not less than 90 days' cancellation window—sending notice too late (or too early) can fail to stop a full 36–60 month renewal.",
-            "Liquidated damages clauses that can charge a percentage of the remaining weekly billing.",
-            "Notice must typically be sent via Certified Mail—telling your route driver or calling support rarely counts as valid legal notice.",
+            "Strict 'not more than 180 days and not less than 90 days' cancellation window—sending notice too late (or too early) can fail to stop a full 60-month renewal.",
+            "Standard liquidated damages clause charging 50% of the average weekly invoice total multiplied by the remaining weeks in the unexpired term (plus buyout of specialty/allocated garments).",
+            "Notice must typically be sent via Certified Mail, Registered Mail, or overnight courier—telling your route driver or calling support rarely counts as valid legal notice.",
             "Adding new garments or mats mid-term can sometimes trigger an amendment that extends the master term."
         ],
         "steps": [
@@ -162,7 +162,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "summary": "Commercial Waste Management agreements frequently include both a 90–180 day non-renewal window and liquidated damages equal to 6 months of average billing. Property managers and restaurants should calendar the exact window months in advance.",
         "watch_outs": [
             "Strict 'between 90 and 180 days' notice window—notices sent too late (or sometimes too early) can be rejected.",
-            "Liquidated damages commonly equal to 6 months of average monthly charges for early termination.",
+            "Liquidated damages commonly equal to the average of your last 6 monthly invoices multiplied by 6 (or by the exact remaining months if fewer than 6 months remain).",
             "Fuel, environmental, and administrative surcharges that increase total monthly spend over time."
         ],
         "steps": [
@@ -202,7 +202,8 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "risk_level": "High",
         "summary": "Republic Services commercial hauling contracts often carry multi-year auto-renewals, annual rate escalators, and early termination liquidated damages. Sending certified notice inside your window is the cleanest exit.",
         "watch_outs": [
-            "Narrow notice window (often at least 60 days, and sometimes between 60 and 180 days prior to term end).",
+            "Narrow notice window (at least 60 days, and not more than 180 days prior to term end via Certified Mail).",
+            "Standard liquidated damages equal to the average of the last 6 monthly invoices multiplied by the lesser of 6 months or the number of months remaining in the term.",
             "Right-of-first-refusal clauses in certain commercial agreements requiring you to share competing bids.",
             "Container removal and administrative closeout fees."
         ],
@@ -239,7 +240,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Often transitions into automatic 12-month renewal terms if notice isn't received before the cutoff.",
         "typical_notice_window": "30 to 120 days prior to lease expiration",
-        "cancellation_method": "Written notice / lease termination request + physical equipment return via approved carrier",
+        "cancellation_method": "Written notice / online portal cancellation case (My Account) + physical equipment return via approved carrier (RMA)",
         "risk_level": "High",
         "summary": "Law offices, CPA firms, and medical offices frequently overlook postage meter leases that auto-renew for another full year even when the machine is barely used. Equipment must also be returned promptly to stop billing.",
         "watch_outs": [
@@ -290,7 +291,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         ],
         "steps": [
             "Identify BOTH the hardware finance lessor and the local service/maintenance vendor on your invoices.",
-            "Check the exact 'End of Term Notice' window on the finance lease (often 60–90 days prior).",
+            "Check the exact 'End of Term Notice' window on the finance lease (commonly 60–120 days prior, up to 150 days on some master leases).",
             "Send separate written Non-Renewal / Letter of Intent notices via Certified Mail to BOTH the finance company and the service dealer.",
             "Request written return shipping instructions and keep the signed Bill of Lading when the copier is picked up."
         ],
@@ -534,7 +535,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "steps": [
             "Review your Master Customer Agreement and active Service Schedules for notice windows and permanent withdrawal fee schedules.",
             "Request a complete box inventory report so you know exact retrieval or destruction costs.",
-            "Send written Notice of Non-Renewal via Certified Mail ahead of the 30–90 day window.",
+            "Send written Notice of Non-Renewal via Certified Mail at least 30 days prior to expiration (or up to 90 days on enterprise schedules).",
             "Obtain Certificates of Destruction (if shredding) or signed transfer manifests (if retrieving boxes)."
         ],
         "notice_template": (
@@ -566,7 +567,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "typical_notice_window": "At least 30 days prior to the end of the Committed Service Term (check your Order Form)",
         "cancellation_method": "Written non-renewal notice via KaseyaOne portal ticket AND written notice per Master Agreement",
         "risk_level": "High",
-        "summary": "MSPs and IT service providers frequently manage multiple Kaseya/Datto modules (RMM, PSA, Backup, IT Glue) with staggered renewal dates and strict 30–60 day notice cutoffs.",
+        "summary": "MSPs and IT service providers frequently manage multiple Kaseya/Datto modules (RMM, PSA, Backup, IT Glue) with staggered renewal dates and strict 30-day advance notice cutoffs.",
         "watch_outs": [
             "Co-terming or adding seats mid-contract can sometimes reset or extend the renewal term.",
             "Separate SKU renewal dates across Datto, IT Glue, Autotask, and VSA.",
@@ -574,7 +575,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         ],
         "steps": [
             "Review every active Kaseya/Datto SKU and Order Form for its individual renewal date.",
-            "Submit written non-renewal notice both through your KaseyaOne portal AND to the legal notice address in your Master Agreement at least 45–60 days before expiration.",
+            "Submit written non-renewal notice both through KaseyaOne's digital auto-renewal opt-out / support portal AND to the legal notice address in your Master Agreement at least 30 days (ideally 45 days) before expiration.",
             "Save timestamped screenshots and confirmation emails of every non-renewal ticket.",
             "Verify final invoice accuracy and disable autopay once confirmed closed."
         ],
@@ -606,7 +607,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "typical_notice_window": "At least 30 days prior to expiration (check Order Form; renewal notices often sent 90 days prior)",
         "cancellation_method": "Written notice sent to the designated legal/notices email specified in your Order Form",
         "risk_level": "Medium",
-        "summary": "HVAC, plumbing, and electrical contractors pay significant monthly per-technician fees on ServiceTitan. Catching the 30–60 day notice cutoff early lets you renegotiate technician minimums or switch cleanly.",
+        "summary": "HVAC, plumbing, and electrical contractors pay significant monthly per-technician fees on ServiceTitan. Catching the 30-day notice cutoff (and checking any 90-day renewal notices) lets you renegotiate technician minimums or switch cleanly.",
         "watch_outs": [
             "Minimum technician seat commitments that stay locked in for the full renewal cycle.",
             "Annual subscription price uplifts (often 5%–10%) upon auto-renewal.",
@@ -614,7 +615,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         ],
         "steps": [
             "Locate your signed ServiceTitan Order Form and Master Subscription Agreement.",
-            "Check your exact renewal date and required advance notice period (typically 30–60 days).",
+            "Check your exact renewal date and required advance notice period (typically at least 30 days; check your Order Form).",
             "Send written non-renewal notice to the official notices email listed in your agreement (and copy your CSM).",
             "Export customer history, job records, and active membership lists before the final day."
         ],
@@ -632,7 +633,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "faqs": [
             {
                 "q": "Can I reduce my ServiceTitan technician seats mid-contract?",
-                "a": "Most ServiceTitan agreements lock in a minimum seat count for the duration of the term. Your best leverage to adjust seat minimums is during the 30–60 day pre-renewal window."
+                "a": "Most ServiceTitan agreements lock in a minimum seat count for the duration of the term. Your best leverage to adjust seat minimums is during the 30-to-90 day pre-renewal window."
             }
         ]
     },
@@ -659,7 +660,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "steps": [
             "Review your Rogers Business Service Agreement and latest invoice to confirm the exact end date for each service (Internet, Mobility, VoIP).",
             "If switching phone providers, initiate the number port-out with your new carrier FIRST before canceling the Rogers voice lines.",
-            "Submit written Notice of Non-Renewal / Cancellation at least 30–60 days before expiration and save your interaction/case ID.",
+            "Submit written Notice of Non-Renewal / Cancellation at least 60 days before expiration for fixed-term agreements (30 days for month-to-month) and save your interaction/case ID.",
             "Return all Rogers-owned modems or gateways via tracked courier/drop-off and keep the serial number return receipt."
         ],
         "notice_template": (
@@ -743,7 +744,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "steps": [
             "Check your TELUS Business portal and original Service Agreement for each service's exact end date.",
             "Port any active phone numbers to your new carrier before requesting cancellation.",
-            "Submit written non-renewal notice at least 30–60 days before expiration and record your confirmation number.",
+            "Submit written non-renewal notice at least 30 days (ideally 45 days) before expiration and record your confirmation number.",
             "Return any TELUS-owned modems or network hardware via the provided return shipping label."
         ],
         "notice_template": (
@@ -854,15 +855,15 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "typical_notice_window": "30 to 90 days prior to expiration (varies by Merchant Agreement)",
         "cancellation_method": "Written notice via email/Certified Mail to Global Payments Canada + terminal return",
         "risk_level": "High",
-        "summary": "Global Payments Canada merchant agreements frequently pair 3-year processing terms with automatic renewals and separate hardware rental schedules. Sending written non-renewal notice 60–90 days early protects you from another multi-year lock-in.",
+        "summary": "Global Payments Canada merchant agreements frequently pair 3-year processing terms with automatic renewals and separate hardware rental schedules. Sending written non-renewal notice inside your 30–90 day window protects you from another multi-year lock-in.",
         "watch_outs": [
-            "Early termination / liquidated damages fees if closed outside the renewal window (unless triggered by an unaccepted fee increase).",
+            "Early termination / liquidated damages fees if closed outside the renewal window (unless triggered by an unaccepted fee increase—Canada's updated Payment Card Code of Conduct gives merchants 70 calendar days to cancel without penalty after a fee-increase notice).",
             "Separate hardware lease or rental contract that continues billing if equipment is not returned with tracking.",
             "Monthly PCI non-compliance or statement fees continuing if account closure isn't confirmed in writing."
         ],
         "steps": [
             "Review your Global Payments Merchant Application & Terms for the exact expiration date and notice period.",
-            "Submit written Notice of Non-Renewal at least 60–90 days before maturity and request a written closure reference number.",
+            "Submit written Notice of Non-Renewal inside your agreement's 30–90 day notice window before maturity and request a written closure reference number.",
             "Return all leased/rented POS terminals using tracked shipping and keep proof of delivery.",
             "Monitor your business bank account for 60 days post-closure to confirm monthly debits have stopped."
         ],
@@ -1065,7 +1066,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         ],
         "steps": [
             "Identify every active Ecolab agreement (dishmachine rental, sanitation chemicals, pest control) and its end date.",
-            "Send written Notice of Non-Renewal at least 45–60 days before expiration covering each specific account/agreement number.",
+            "Send written Notice of Non-Renewal at least 30 days (ideally 45 days) before expiration covering each specific account/agreement number.",
             "Schedule Ecolab's technician for equipment de-installation and pickup, and obtain a signed removal receipt.",
             "Confirm replacement dishmachine installation timing so your kitchen has zero downtime."
         ],
@@ -1106,7 +1107,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "steps": [
             "Locate your original ADT Canada or TELUS Business Security agreement to verify the exact end date and renewal clause.",
             "Confirm whether fire monitoring and intrusion monitoring share the same contract number.",
-            "Send written Notice of Non-Renewal at least 45–60 days before expiration via Registered Mail and email/portal ticket.",
+            "Send written Notice of Non-Renewal at least 30 days before expiration (or 60 days on legacy ADT Canada agreements) via Registered Mail and email/portal ticket.",
             "Activate your replacement monitoring service prior to the final termination date to avoid any insurance compliance gap."
         ],
         "notice_template": (
@@ -1206,7 +1207,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "faqs": [
             {
                 "q": "Why did my copier lease renew after I emailed my account rep?",
-                "a": "In Canada, copier leases are usually held by a separate financial services entity that requires formal written notice (often Registered Mail) inside a 60–120 day window."
+                "a": "In Canada, copier leases are usually held by a separate financial services entity that requires formal written notice (often Registered Mail) inside a strict window—commonly 30–120 days for Ricoh or 60–150 days for Xerox Financial Services."
             }
         ]
     },
@@ -1246,7 +1247,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "faqs": [
             {
                 "q": "What is the cleanest time of year to cancel ADP Canada?",
-                "a": "Starting a new payroll provider on January 1 (after year-end T4s are finalized) is cleanest—just make sure your written non-renewal notice meets your contract's 30–90 day cutoff."
+                "a": "Starting a new payroll provider on January 1 (after year-end T4s are finalized) is cleanest—just make sure your written non-renewal notice meets your contract's 60–90 day cutoff (or 30 days on small-business plans)."
             }
         ]
     },
