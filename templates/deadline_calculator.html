@@ -16,7 +16,7 @@
         "name": "How do I calculate a 60-day or 90-day contract cancellation notice deadline?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Start from your contract expiration or renewal date and count backward by the required notice period (commonly 30, 60, or 90 calendar or business days). If the cutoff lands on a weekend or statutory holiday, move it to the prior business day—and subtract an extra 5 to 7 business days if your agreement requires Certified or Registered Mail."
+          "text": "Start from your contract expiration or renewal date and count backward by the required notice period (commonly 30, 60, or 90 calendar or business days). If the deadline lands on a weekend or statutory holiday, move it to the prior business day—and subtract an extra 5 to 7 business days if your agreement requires Certified or Registered Mail."
         }
       },
       {
@@ -24,7 +24,7 @@
         "name": "Does this notice deadline calculator exclude Canadian and US statutory holidays?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. You can switch between Calendar Days and Business Days and optionally exclude Canadian (Federal/Ontario) or US Federal statutory holidays, plus automatically roll weekend or holiday cutoffs back to the preceding business day."
+          "text": "Yes. You can switch between Calendar Days and Business Days and optionally exclude Canadian provincial (ON, BC, AB, MB, SK) or US Federal statutory holidays, plus automatically roll weekend or holiday deadlines back to the preceding business day."
         }
       }
     ]
@@ -41,7 +41,7 @@
         Contract Notice <span class="text-amber-300">Deadline Calculator</span>
       </h1>
       <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
-        Enter your contract expiration date and notice window to get your exact legal cutoff and recommended <strong>Send-By Date</strong>—with options to exclude weekends, Canadian/US holidays, and add a Certified Mail buffer.
+        Enter your contract expiration date and notice window to get your <strong>estimated notice deadline</strong> and recommended <strong>Send-By Date</strong>—with options to exclude weekends, Canadian/US holidays, and add a Certified Mail buffer.
       </p>
     </div>
   </section>
@@ -138,7 +138,11 @@
                 id="calc-holiday-region"
                 onchange="calculateDeadline()"
                 class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                <option value="CA" selected>Exclude Canada (Federal / ON)</option>
+                <option value="CA_ON" selected>Exclude Canada / Ontario (ON)</option>
+                <option value="CA_BC">Exclude Canada / British Columbia (BC)</option>
+                <option value="CA_AB">Exclude Canada / Alberta (AB)</option>
+                <option value="CA_MB">Exclude Canada / Manitoba (MB)</option>
+                <option value="CA_SK">Exclude Canada / Saskatchewan (SK)</option>
                 <option value="US">Exclude US Federal Holidays</option>
                 <option value="NONE">Include All Holidays</option>
               </select>
@@ -188,12 +192,12 @@
             </div>
 
             <div class="p-6 space-y-5">
-              <!-- Legal Cutoff vs Expiry -->
+              <!-- Estimated Notice Deadline vs Expiry -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div class="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Hard Legal Notice Cutoff</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Estimated Notice Deadline</div>
                   <div id="res-legal-cutoff" class="text-base sm:text-lg font-extrabold text-rose-700 dark:text-rose-300 mt-1">—</div>
-                  <div id="res-legal-note" class="text-[11px] text-rose-600/90 dark:text-rose-300/80 mt-0.5">Must be received on or before this date</div>
+                  <div id="res-legal-note" class="text-[11px] text-rose-600/90 dark:text-rose-300/80 mt-0.5">Estimated date notice must be received by</div>
                 </div>
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                   <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Contract Expiration</div>
@@ -307,22 +311,43 @@
   function getHolidaysForYear(year, region) {
     const map = {};
     if (region === 'NONE') return map;
-    if (region === 'CA') {
+    if (region.startsWith('CA_')) {
+      // Common Canadian statutory holidays
       map[toIso(new Date(year, 0, 1))] = "New Year's Day";
-      map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (ON)";
       map[toIso(addDays(easterSunday(year), -2))] = "Good Friday";
       // Victoria Day: Monday preceding May 25
       let may24 = new Date(year, 4, 24);
       while (may24.getDay() !== 1) may24 = addDays(may24, -1);
       map[toIso(may24)] = "Victoria Day";
       map[toIso(new Date(year, 6, 1))] = "Canada Day";
-      map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Civic Holiday (ON)";
       map[toIso(nthWeekdayOfMonth(year, 8, 1, 1))] = "Labour Day";
-      map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
-      map[toIso(nthWeekdayOfMonth(year, 9, 1, 2))] = "Thanksgiving (CA)";
+      map[toIso(nthWeekdayOfMonth(year, 9, 1, 2))] = "Thanksgiving";
       map[toIso(new Date(year, 10, 11))] = "Remembrance Day";
       map[toIso(new Date(year, 11, 25))] = "Christmas Day";
-      map[toIso(new Date(year, 11, 26))] = "Boxing Day";
+
+      // Province-specific holidays
+      if (region === 'CA_ON') {
+        map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (ON)";
+        map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Civic Holiday (ON)";
+        map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
+        map[toIso(new Date(year, 11, 26))] = "Boxing Day";
+      } else if (region === 'CA_BC') {
+        map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (BC)";
+        map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "B.C. Day";
+        map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
+      } else if (region === 'CA_AB') {
+        map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (AB)";
+        map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Heritage Day (AB)";
+        map[toIso(new Date(year, 11, 26))] = "Boxing Day";
+      } else if (region === 'CA_MB') {
+        map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Louis Riel Day (MB)";
+        map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Terry Fox Day (MB)";
+        map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
+      } else if (region === 'CA_SK') {
+        map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (SK)";
+        map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Saskatchewan Day";
+        map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
+      }
     } else if (region === 'US') {
       map[toIso(new Date(year, 0, 1))] = "New Year's Day";
       map[toIso(nthWeekdayOfMonth(year, 0, 1, 3))] = "MLK Jr. Day";
@@ -429,13 +454,23 @@
     const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const diffDays = Math.round((sendBy - todayMid) / 86400000);
 
+    const regionLabels = {
+      CA_ON: 'Canada/ON',
+      CA_BC: 'Canada/BC',
+      CA_AB: 'Canada/AB',
+      CA_MB: 'Canada/MB',
+      CA_SK: 'Canada/SK',
+      US: 'US Federal',
+      NONE: 'Holidays included'
+    };
+
     document.getElementById('res-send-by-date').textContent = formatNiceDate(sendBy);
     document.getElementById('res-send-by-sub').textContent = mailBuffer > 0
       ? `Includes ${mailBuffer}-business-day mail delivery buffer`
-      : 'Matches hard legal cutoff (no mail buffer)';
+      : 'Matches estimated notice deadline (no mail buffer)';
     document.getElementById('res-legal-cutoff').textContent = formatNiceDate(cutoff);
     document.getElementById('res-expiry-display').textContent = formatNiceDate(expDate);
-    document.getElementById('res-rule-summary').textContent = `${noticeDays} ${dayType} days · ${holidayRegion === 'NONE' ? 'Holidays included' : holidayRegion + ' holidays excluded'}`;
+    document.getElementById('res-rule-summary').textContent = `${noticeDays} ${dayType} days · ${holidayRegion === 'NONE' ? 'Holidays included' : (regionLabels[holidayRegion] || holidayRegion) + ' holidays excluded'}`;
 
     const pill = document.getElementById('res-days-away-pill');
     if (diffDays < 0) {
@@ -463,7 +498,7 @@
     const titleEnc = encodeURIComponent(`Send Non-Renewal Notice: ${vendorName}`);
     const detailsEnc = encodeURIComponent(
       `Recommended Send-By Date: ${formatNiceDate(sendBy)}\n` +
-      `Hard Legal Cutoff: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)})\n` +
+      `Estimated Notice Deadline: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)})\n` +
       `Calculated via TermPatrol (https://termpatrol.com/deadline-calculator)`
     );
     document.getElementById('res-gcal-link').href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titleEnc}&dates=${ymd}T090000/${ymd}T093000&details=${detailsEnc}`;
@@ -483,7 +518,7 @@
       `DTSTART:${ymd}T090000`,
       `DTEND:${ymd}T093000`,
       `SUMMARY:Send Non-Renewal Notice: ${vendorName}`,
-      `DESCRIPTION:Hard Legal Cutoff: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)}). Calculated at https://termpatrol.com/deadline-calculator`,
+      `DESCRIPTION:Estimated Notice Deadline: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)}). Calculated at https://termpatrol.com/deadline-calculator`,
       'END:VEVENT',
       'END:VCALENDAR'
     ].join('\r\n');
