@@ -39,7 +39,7 @@
       <p class="text-sm sm:text-lg text-indigo-100/90 max-w-3xl leading-relaxed">
         {{ guide.summary }}
       </p>
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+      <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-2">
         <a
           href="/check-contract?vendor={{ guide.vendor_name|urlencode }}"
           class="inline-flex items-center justify-center space-x-2 px-6 py-3 rounded-full font-extrabold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition">
@@ -47,9 +47,14 @@
           <span>&rarr;</span>
         </a>
         <a
+          href="/deadline-calculator?vendor={{ guide.vendor_name|urlencode }}&notice={{ guide.default_notice_days or 60 }}"
+          class="inline-flex items-center justify-center px-6 py-3 rounded-full font-bold text-sm bg-white/15 hover:bg-white/25 text-white border border-white/25 transition">
+          Calculate Send-By Date
+        </a>
+        <a
           href="/auth/login?vertical={{ guide.vertical_id }}"
           class="inline-flex items-center justify-center px-6 py-3 rounded-full font-bold text-sm bg-white/10 hover:bg-white/20 text-white border border-white/25 transition">
-          Track Your Renewal Deadline Automatically
+          Track Deadline Automatically
         </a>
       </div>
     </div>

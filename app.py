@@ -752,6 +752,22 @@ def public_clause_checker_page():
     )
 
 
+@app.route("/deadline-calculator", methods=["GET"])
+def public_deadline_calculator_page():
+    """Free Contract Notice Deadline Calculator (Canada/US holidays, business days & mail buffer)."""
+    prefill_vendor = (request.args.get("vendor") or "").strip()[:80]
+    try:
+        prefill_notice = max(1, min(365, int(request.args.get("notice") or 60)))
+    except ValueError:
+        prefill_notice = 60
+    return render_template(
+        "deadline_calculator.html",
+        active_nav="deadline_calculator",
+        prefill_vendor=prefill_vendor,
+        prefill_notice=prefill_notice,
+    )
+
+
 @app.route("/api/public/check-contract", methods=["POST"])
 def api_public_check_contract():
     """
@@ -857,7 +873,10 @@ def cancel_guide_detail_page(slug: str):
     guide = get_vendor_guide(slug)
     if not guide:
         return redirect("/cancel", code=302)
-    return render_template("cancel_guide.html", active_nav="cancel", guide=guide)
+    guide_ctx = dict(guide)
+    m_days = re.search(r"\b(\d{2,3})\b", guide_ctx.get("typical_notice_window") or "")
+    guide_ctx["default_notice_days"] = int(m_days.group(1)) if m_days else 60
+    return render_template("cancel_guide.html", active_nav="cancel", guide=guide_ctx)
 
 
 @app.route("/compare", methods=["GET"])
@@ -897,6 +916,7 @@ def sitemap_xml():
     urls = [
         f"{base_url}/",
         f"{base_url}/check-contract",
+        f"{base_url}/deadline-calculator",
         f"{base_url}/cancel",
         f"{base_url}/compare",
         f"{base_url}/demo",

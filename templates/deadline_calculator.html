@@ -1,0 +1,510 @@
+{% extends "base.html" %}
+
+{% block title %}Free Contract Cancellation Notice Deadline Calculator (Canada &amp; US Holidays) | TermPatrol{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1 w-full">
+
+  <!-- Structured Data (FAQPage JSON-LD for Google Rich Results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do I calculate a 60-day or 90-day contract cancellation notice deadline?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Start from your contract expiration or renewal date and count backward by the required notice period (commonly 30, 60, or 90 calendar or business days). If the cutoff lands on a weekend or statutory holiday, move it to the prior business day—and subtract an extra 5 to 7 business days if your agreement requires Certified or Registered Mail."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does this notice deadline calculator exclude Canadian and US statutory holidays?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. You can switch between Calendar Days and Business Days and optionally exclude Canadian (Federal/Ontario) or US Federal statutory holidays, plus automatically roll weekend or holiday cutoffs back to the preceding business day."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Hero Header -->
+  <section class="bg-gradient-to-br from-[#071547] via-[#0e2269] to-[#1a2f82] text-white py-12 sm:py-16">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
+      <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-amber-300">
+        <span>Free Tool &middot; Canada &amp; US Holidays Supported</span>
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Contract Notice <span class="text-amber-300">Deadline Calculator</span>
+      </h1>
+      <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
+        Enter your contract expiration date and notice window to get your exact legal cutoff and recommended <strong>Send-By Date</strong>—with options to exclude weekends, Canadian/US holidays, and add a Certified Mail buffer.
+      </p>
+    </div>
+  </section>
+
+  <!-- Calculator Workspace -->
+  <section class="bg-slate-50 dark:bg-slate-950 py-12 sm:py-16">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+        <!-- Left Column: Calculator Controls -->
+        <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 sm:p-8 space-y-5">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Contract Details</h2>
+            {% if prefill_vendor %}
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+              {{ prefill_vendor }}
+            </span>
+            {% endif %}
+          </div>
+
+          <!-- Optional Vendor Name (for calendar export) -->
+          <div>
+            <label for="calc-vendor" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+              Vendor / Contract Name (optional)
+            </label>
+            <input
+              id="calc-vendor"
+              type="text"
+              value="{{ prefill_vendor or '' }}"
+              oninput="calculateDeadline()"
+              placeholder="e.g., Cintas, Stericycle, Rogers Business, Copier Lease"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <!-- Expiration / Renewal Date -->
+          <div>
+            <label for="calc-expiry" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+              Contract Expiration / Renewal Date *
+            </label>
+            <input
+              id="calc-expiry"
+              type="date"
+              onchange="calculateDeadline()"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <!-- Notice Window + Quick Presets -->
+          <div class="space-y-2">
+            <label for="calc-notice-days" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Notice Window (Days Prior to Expiration) *
+            </label>
+            <div class="flex flex-wrap gap-1.5">
+              {% for preset in [30, 45, 60, 90, 120] %}
+              <button
+                type="button"
+                onclick="setNoticePreset({{ preset }})"
+                class="notice-preset-btn px-3 py-1 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition"
+                data-days="{{ preset }}">
+                {{ preset }} days
+              </button>
+              {% endfor %}
+            </div>
+            <input
+              id="calc-notice-days"
+              type="number"
+              min="1"
+              max="365"
+              value="{{ prefill_notice or 60 }}"
+              oninput="calculateDeadline()"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <!-- Counting Mode (Calendar vs Business Days) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="calc-day-type" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Day Counting Rule
+              </label>
+              <select
+                id="calc-day-type"
+                onchange="calculateDeadline()"
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="calendar">Calendar Days (Include Weekends)</option>
+                <option value="business">Business Days (Exclude Weekends)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="calc-holiday-region" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Statutory Holidays
+              </label>
+              <select
+                id="calc-holiday-region"
+                onchange="calculateDeadline()"
+                class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="CA" selected>Exclude Canada (Federal / ON)</option>
+                <option value="US">Exclude US Federal Holidays</option>
+                <option value="NONE">Include All Holidays</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Certified Mail Buffer -->
+          <div>
+            <label for="calc-mail-buffer" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+              Delivery Safety Buffer (Certified / Registered Mail)
+            </label>
+            <select
+              id="calc-mail-buffer"
+              onchange="calculateDeadline()"
+              class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="0">No extra buffer (Email / Online Portal)</option>
+              <option value="5">5 business days early (Standard Mail buffer)</option>
+              <option value="7" selected>7 business days early (Recommended for Certified Mail)</option>
+              <option value="14">14 business days early (High-value / Multi-year contract)</option>
+            </select>
+          </div>
+
+          <!-- Roll back weekend/holiday toggle -->
+          <label class="flex items-start space-x-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer pt-1">
+            <input
+              id="calc-rollback-nonbiz"
+              type="checkbox"
+              checked
+              onchange="calculateDeadline()"
+              class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>If the cutoff lands on a weekend or selected holiday, automatically roll back to the preceding business day.</span>
+          </label>
+        </div>
+
+        <!-- Right Column: Instant Result Card -->
+        <div class="lg:col-span-6 space-y-5">
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border-2 border-indigo-200 dark:border-indigo-900 shadow-2xl overflow-hidden">
+            <div class="px-6 py-5 bg-[#0e2269] text-white flex items-center justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Recommended Send-By Date</div>
+                <div id="res-send-by-date" class="text-2xl sm:text-3xl font-extrabold mt-0.5">—</div>
+                <div id="res-send-by-sub" class="text-xs text-indigo-200 mt-1">Includes delivery safety buffer</div>
+              </div>
+              <span id="res-days-away-pill" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-400 text-slate-950 shrink-0">
+                — days left
+              </span>
+            </div>
+
+            <div class="p-6 space-y-5">
+              <!-- Legal Cutoff vs Expiry -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div class="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Hard Legal Notice Cutoff</div>
+                  <div id="res-legal-cutoff" class="text-base sm:text-lg font-extrabold text-rose-700 dark:text-rose-300 mt-1">—</div>
+                  <div id="res-legal-note" class="text-[11px] text-rose-600/90 dark:text-rose-300/80 mt-0.5">Must be received on or before this date</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Contract Expiration</div>
+                  <div id="res-expiry-display" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-1">—</div>
+                  <div id="res-rule-summary" class="text-[11px] text-slate-500 mt-0.5">—</div>
+                </div>
+              </div>
+
+              <!-- Holidays / Weekends Adjusted Note -->
+              <div id="res-holidays-box" class="hidden p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                <div class="font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider text-[10px]">Holidays &amp; Non-Business Days Accounted For</div>
+                <div id="res-holidays-text"></div>
+              </div>
+
+              <!-- Calendar Action Buttons -->
+              <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <a
+                  id="res-gcal-link"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex-1 inline-flex items-center justify-center space-x-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+                  <span>Add Send-By to Google Calendar</span>
+                </a>
+                <button
+                  type="button"
+                  onclick="downloadReminderIcs()"
+                  class="flex-1 inline-flex items-center justify-center space-x-2 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition">
+                  <span>Download .ICS (Outlook / Apple)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Conversion Card -->
+          <div class="rounded-3xl bg-gradient-to-r from-[#0a1a56] to-[#243996] text-white p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
+            <div class="space-y-1">
+              <div class="text-sm sm:text-base font-extrabold">Managing more than 1 vendor contract?</div>
+              <p class="text-xs text-indigo-100/90 leading-relaxed">
+                TermPatrol automatically extracts renewal dates &amp; notice cutoffs from your inbox, PDFs, or 3-month credit card statements—free forever up to 5 contracts.
+              </p>
+            </div>
+            <a
+              href="/auth/login"
+              class="shrink-0 inline-flex items-center space-x-2 px-5 py-3 rounded-full font-extrabold text-xs sm:text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition">
+              <span>Track Free</span>
+              <span>&rarr;</span>
+            </a>
+          </div>
+
+          <!-- Cross-links -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 px-1">
+            <a href="/check-contract" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Need to find the notice window in your PDF? Try Clause Checker &rarr;</a>
+            <a href="/cancel" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">32 Vendor Cancel Guides &rarr;</a>
+          </div>
+        </div>
+
+      </div>
+
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center max-w-3xl mx-auto leading-relaxed">
+        <strong>Note:</strong> This calculator is provided for informational planning only and does not constitute legal advice. Provincial, state, and contract-specific counting rules vary—always verify exact notice deadlines directly against your signed agreement.
+      </p>
+
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // Dynamic Statutory Holiday Generator (Canada Federal/Ontario + US Federal) for any year
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toIso(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+  function parseIso(str) {
+    const p = (str || '').split('-').map(Number);
+    if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function nthWeekdayOfMonth(year, monthIdx, weekday, nth) {
+    // nth > 0: 1st, 2nd, 3rd... ; nth === -1: last weekday of month
+    if (nth > 0) {
+      const first = new Date(year, monthIdx, 1);
+      const offset = (weekday - first.getDay() + 7) % 7;
+      return new Date(year, monthIdx, 1 + offset + (nth - 1) * 7);
+    }
+    const last = new Date(year, monthIdx + 1, 0);
+    const offset = (last.getDay() - weekday + 7) % 7;
+    return new Date(year, monthIdx, last.getDate() - offset);
+  }
+  function easterSunday(year) {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month, day);
+  }
+  function addDays(d, delta) {
+    const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    nd.setDate(nd.getDate() + delta);
+    return nd;
+  }
+  function getHolidaysForYear(year, region) {
+    const map = {};
+    if (region === 'NONE') return map;
+    if (region === 'CA') {
+      map[toIso(new Date(year, 0, 1))] = "New Year's Day";
+      map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Family Day (ON)";
+      map[toIso(addDays(easterSunday(year), -2))] = "Good Friday";
+      // Victoria Day: Monday preceding May 25
+      let may24 = new Date(year, 4, 24);
+      while (may24.getDay() !== 1) may24 = addDays(may24, -1);
+      map[toIso(may24)] = "Victoria Day";
+      map[toIso(new Date(year, 6, 1))] = "Canada Day";
+      map[toIso(nthWeekdayOfMonth(year, 7, 1, 1))] = "Civic Holiday (ON)";
+      map[toIso(nthWeekdayOfMonth(year, 8, 1, 1))] = "Labour Day";
+      map[toIso(new Date(year, 8, 30))] = "National Day for Truth & Reconciliation";
+      map[toIso(nthWeekdayOfMonth(year, 9, 1, 2))] = "Thanksgiving (CA)";
+      map[toIso(new Date(year, 10, 11))] = "Remembrance Day";
+      map[toIso(new Date(year, 11, 25))] = "Christmas Day";
+      map[toIso(new Date(year, 11, 26))] = "Boxing Day";
+    } else if (region === 'US') {
+      map[toIso(new Date(year, 0, 1))] = "New Year's Day";
+      map[toIso(nthWeekdayOfMonth(year, 0, 1, 3))] = "MLK Jr. Day";
+      map[toIso(nthWeekdayOfMonth(year, 1, 1, 3))] = "Presidents' Day";
+      map[toIso(nthWeekdayOfMonth(year, 4, 1, -1))] = "Memorial Day";
+      map[toIso(new Date(year, 5, 19))] = "Juneteenth";
+      map[toIso(new Date(year, 6, 4))] = "Independence Day";
+      map[toIso(nthWeekdayOfMonth(year, 8, 1, 1))] = "Labor Day";
+      map[toIso(nthWeekdayOfMonth(year, 9, 1, 2))] = "Columbus / Indigenous Peoples' Day";
+      map[toIso(new Date(year, 10, 11))] = "Veterans Day";
+      map[toIso(nthWeekdayOfMonth(year, 10, 4, 4))] = "Thanksgiving (US)";
+      map[toIso(new Date(year, 11, 25))] = "Christmas Day";
+    }
+    return map;
+  }
+
+  let lastResult = null;
+
+  function setNoticePreset(days) {
+    document.getElementById('calc-notice-days').value = days;
+    calculateDeadline();
+  }
+
+  function formatNiceDate(d) {
+    return d.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  function calculateDeadline() {
+    const expStr = document.getElementById('calc-expiry').value;
+    const expDate = parseIso(expStr);
+    const noticeDays = Math.max(1, Math.min(365, parseInt(document.getElementById('calc-notice-days').value || '60', 10) || 60));
+    const dayType = document.getElementById('calc-day-type').value;
+    const holidayRegion = document.getElementById('calc-holiday-region').value;
+    const mailBuffer = parseInt(document.getElementById('calc-mail-buffer').value || '0', 10) || 0;
+    const rollbackNonBiz = document.getElementById('calc-rollback-nonbiz').checked;
+    const vendorName = (document.getElementById('calc-vendor').value || '').trim() || 'Vendor Contract';
+
+    // Highlight active preset button
+    document.querySelectorAll('.notice-preset-btn').forEach(btn => {
+      const active = parseInt(btn.getAttribute('data-days'), 10) === noticeDays;
+      btn.className = active
+        ? 'notice-preset-btn px-3 py-1 rounded-full text-xs font-bold border border-indigo-600 bg-indigo-600 text-white transition'
+        : 'notice-preset-btn px-3 py-1 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition';
+    });
+
+    if (!expDate) return;
+
+    const holidayCache = {};
+    function getHolidayName(d) {
+      const yr = d.getFullYear();
+      if (!holidayCache[yr]) holidayCache[yr] = getHolidaysForYear(yr, holidayRegion);
+      return holidayCache[yr][toIso(d)] || null;
+    }
+    function isNonBusiness(d) {
+      const wd = d.getDay();
+      if (wd === 0 || wd === 6) return 'Weekend';
+      return getHolidayName(d);
+    }
+
+    const skippedHolidays = new Set();
+    let cutoff = new Date(expDate.getFullYear(), expDate.getMonth(), expDate.getDate());
+
+    if (dayType === 'business') {
+      let remaining = noticeDays;
+      while (remaining > 0) {
+        cutoff = addDays(cutoff, -1);
+        const hName = getHolidayName(cutoff);
+        const wd = cutoff.getDay();
+        if (wd === 0 || wd === 6) continue;
+        if (hName) {
+          skippedHolidays.add(`${hName} (${toIso(cutoff)})`);
+          continue;
+        }
+        remaining--;
+      }
+    } else {
+      cutoff = addDays(cutoff, -noticeDays);
+      if (rollbackNonBiz) {
+        while (true) {
+          const reason = isNonBusiness(cutoff);
+          if (!reason) break;
+          if (reason !== 'Weekend') skippedHolidays.add(`${reason} (${toIso(cutoff)})`);
+          cutoff = addDays(cutoff, -1);
+        }
+      }
+    }
+
+    // Apply Certified / Registered Mail safety buffer (business days)
+    let sendBy = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate());
+    let bufLeft = mailBuffer;
+    while (bufLeft > 0) {
+      sendBy = addDays(sendBy, -1);
+      const hName = getHolidayName(sendBy);
+      const wd = sendBy.getDay();
+      if (wd === 0 || wd === 6) continue;
+      if (hName) {
+        skippedHolidays.add(`${hName} (${toIso(sendBy)})`);
+        continue;
+      }
+      bufLeft--;
+    }
+
+    const today = new Date();
+    const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const diffDays = Math.round((sendBy - todayMid) / 86400000);
+
+    document.getElementById('res-send-by-date').textContent = formatNiceDate(sendBy);
+    document.getElementById('res-send-by-sub').textContent = mailBuffer > 0
+      ? `Includes ${mailBuffer}-business-day mail delivery buffer`
+      : 'Matches hard legal cutoff (no mail buffer)';
+    document.getElementById('res-legal-cutoff').textContent = formatNiceDate(cutoff);
+    document.getElementById('res-expiry-display').textContent = formatNiceDate(expDate);
+    document.getElementById('res-rule-summary').textContent = `${noticeDays} ${dayType} days · ${holidayRegion === 'NONE' ? 'Holidays included' : holidayRegion + ' holidays excluded'}`;
+
+    const pill = document.getElementById('res-days-away-pill');
+    if (diffDays < 0) {
+      pill.textContent = `${Math.abs(diffDays)}d past cutoff`;
+      pill.className = 'px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-rose-500 text-white shrink-0';
+    } else if (diffDays <= 14) {
+      pill.textContent = `${diffDays} days left`;
+      pill.className = 'px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-amber-400 text-slate-950 shrink-0';
+    } else {
+      pill.textContent = `${diffDays} days left`;
+      pill.className = 'px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-400 text-slate-950 shrink-0';
+    }
+
+    const holBox = document.getElementById('res-holidays-box');
+    const holTxt = document.getElementById('res-holidays-text');
+    if (skippedHolidays.size > 0) {
+      holTxt.textContent = Array.from(skippedHolidays).join(' · ');
+      holBox.classList.remove('hidden');
+    } else {
+      holBox.classList.add('hidden');
+    }
+
+    // Build Google Calendar link
+    const ymd = `${sendBy.getFullYear()}${pad2(sendBy.getMonth() + 1)}${pad2(sendBy.getDate())}`;
+    const titleEnc = encodeURIComponent(`Send Non-Renewal Notice: ${vendorName}`);
+    const detailsEnc = encodeURIComponent(
+      `Recommended Send-By Date: ${formatNiceDate(sendBy)}\n` +
+      `Hard Legal Cutoff: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)})\n` +
+      `Calculated via TermPatrol (https://termpatrol.com/deadline-calculator)`
+    );
+    document.getElementById('res-gcal-link').href = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titleEnc}&dates=${ymd}T090000/${ymd}T093000&details=${detailsEnc}`;
+
+    lastResult = { vendorName, sendBy, cutoff, expDate, noticeDays, dayType };
+  }
+
+  function downloadReminderIcs() {
+    if (!lastResult) return;
+    const { vendorName, sendBy, cutoff, expDate, noticeDays, dayType } = lastResult;
+    const ymd = `${sendBy.getFullYear()}${pad2(sendBy.getMonth() + 1)}${pad2(sendBy.getDate())}`;
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//TermPatrol//Deadline Calculator//EN',
+      'BEGIN:VEVENT',
+      `DTSTART:${ymd}T090000`,
+      `DTEND:${ymd}T093000`,
+      `SUMMARY:Send Non-Renewal Notice: ${vendorName}`,
+      `DESCRIPTION:Hard Legal Cutoff: ${formatNiceDate(cutoff)} (${noticeDays} ${dayType} days before ${formatNiceDate(expDate)}). Calculated at https://termpatrol.com/deadline-calculator`,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `termpatrol-notice-${ymd}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    const expInput = document.getElementById('calc-expiry');
+    if (expInput && !expInput.value) {
+      const defDate = addDays(new Date(), 120);
+      expInput.value = toIso(defDate);
+    }
+    calculateDeadline();
+  });
+</script>
+{% endblock %}
