@@ -19,19 +19,19 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Commonly auto-renews for an additional 36–60 month term unless written non-renewal notice is sent in time.",
-        "typical_notice_window": "90 to 120 days prior to expiration (varies by agreement)",
+        "typical_notice_window": "90 to 180 days prior to expiration (commonly 'not more than 180 days and not less than 90 days')",
         "cancellation_method": "Written notice via Certified Mail (Return Receipt Requested) to the local branch and corporate headquarters",
         "risk_level": "High",
-        "summary": "Cintas uniform, mat, and facility agreements frequently include multi-year evergreen auto-renewal clauses and liquidated damages for early termination. Always verify your exact signed agreement's notice window before the 90-day mark.",
+        "summary": "Cintas uniform, mat, and facility agreements frequently include multi-year evergreen auto-renewal clauses, a strict 90-to-180-day cancellation window, and liquidated damages for early termination. Always verify your exact signed agreement's notice window well before the 90-day cutoff.",
         "watch_outs": [
-            "Long evergreen renewal cycles (often another full 36–60 months) if notice arrives even 1 day late.",
+            "Strict 'not more than 180 days and not less than 90 days' cancellation window—sending notice too late (or too early) can fail to stop a full 36–60 month renewal.",
             "Liquidated damages clauses that can charge a percentage of the remaining weekly billing.",
             "Notice must typically be sent via Certified Mail—telling your route driver or calling support rarely counts as valid legal notice.",
             "Adding new garments or mats mid-term can sometimes trigger an amendment that extends the master term."
         ],
         "steps": [
             "Locate your original signed Service Agreement (and any later addenda) to confirm the exact expiration date and notice window.",
-            "Calculate your notice cutoff date (commonly 90–120 days before expiration) and send notice at least 2 weeks earlier.",
+            "Calculate your notice window (commonly between 90 and 180 days before expiration) and send notice safely inside that window.",
             "Draft a clear written Notice of Non-Renewal citing your customer account number, service address, and exact end date.",
             "Send via Certified Mail with Return Receipt Requested to both the local Cintas branch listed on your contract and Cintas Corporate Headquarters, and keep the green receipt.",
             "Schedule final garment/mat pickup and obtain a signed return receipt for all inventory to avoid replacement charges."
@@ -56,7 +56,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
             },
             {
                 "q": "How far in advance do I need to notify Cintas of non-renewal?",
-                "a": "Many Cintas contracts require 90 to 120 days' advance written notice before the end of the current term, though exact windows vary by contract version and state/province."
+                "a": "Standard Cintas service agreements commonly require written notice 'no more than 180 days, but no less than 90 days' prior to the expiration of the current term, though exact windows vary by contract version and state/province."
             }
         ]
     },
@@ -67,20 +67,20 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "dental_medical",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Frequently auto-renews for successive 36–60 month periods with annual price escalators.",
-        "typical_notice_window": "60 to 90 days before expiration (check your specific service schedule)",
+        "typical_notice_window": "60 to 180 days prior to expiration (commonly at least 90 days, not more than 180 days on standard multi-year schedules)",
         "cancellation_method": "Written notice sent to the designated notice address in your agreement (Certified Mail recommended)",
         "risk_level": "High",
         "summary": "Medical, dental, and veterinary clinics often get locked into multi-year Stericycle or Shred-it renewals accompanied by steep annual fee increases. Checking your notice window early gives you leverage to exit or renegotiate rates.",
         "watch_outs": [
             "Annual price increases (sometimes 10–18%+) that compound automatically if not capped or renegotiated.",
-            "Strict notice windows (often 60–90 days prior to the term end date) that trigger a full multi-year renewal if missed.",
+            "Strict notice windows (commonly 90–180 days, or 60–90 days on older/regional schedules) that trigger a full multi-year renewal if missed.",
             "Separate agreements for Regulated Medical Waste vs. Shred-it paper shredding—each may have a different end date.",
             "Early termination fees often tied to a percentage of remaining scheduled pickups."
         ],
         "steps": [
             "Pull every active Stericycle and Shred-it agreement (waste pickup and shredding are often separate contracts).",
             "Verify the original start date, initial term length, and any previous auto-renewal dates.",
-            "Send written Notice of Non-Renewal via Certified Mail (and email your account rep as a backup) well ahead of the 60–90 day cutoff.",
+            "Send written Notice of Non-Renewal via Certified Mail (and email your account rep as a backup) safely inside your contract's notice window (commonly 90–180 days prior).",
             "Request written confirmation of your final pickup date and container/bin retrieval.",
             "Confirm zero balance and removal of recurring autopay once final containers are collected."
         ],
@@ -115,7 +115,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Standard agreements often auto-renew for a full 36–60 month cycle if notice is not sent within the window.",
-        "typical_notice_window": "60 to 90 days before expiration",
+        "typical_notice_window": "60 to 120 days prior to expiration (commonly not more than 120 days and not less than 60 days)",
         "cancellation_method": "Written notice via Certified Mail to the branch and corporate address specified in the agreement",
         "risk_level": "High",
         "summary": "Aramark Uniform Services (now Vestis) contracts commonly use multi-year evergreen clauses similar to other linen and uniform providers. Sending certified written notice inside the designated window is essential to avoid another 3–5 year lock-in.",
@@ -156,7 +156,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "property_mgmt",
         "typical_term": "36 months",
         "typical_auto_renew": "Typically auto-renews for successive 12- to 36-month terms if written notice is missed.",
-        "typical_notice_window": "90 to 180 days before expiration (often a specific window like 90–180 days prior)",
+        "typical_notice_window": "At least 90 days, not more than 180 days prior to expiration (for terms 12+ months; at least 30 days for <12 months)",
         "cancellation_method": "Written notice via Certified Mail to the WM district office listed on the Service Agreement",
         "risk_level": "High",
         "summary": "Commercial Waste Management agreements frequently include both a 90–180 day non-renewal window and liquidated damages equal to 6 months of average billing. Property managers and restaurants should calendar the exact window months in advance.",
@@ -197,7 +197,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "property_mgmt",
         "typical_term": "36 months",
         "typical_auto_renew": "Commonly auto-renews for 12–36 months unless written non-renewal notice is sent on time.",
-        "typical_notice_window": "60 to 180 days prior to expiration (varies by contract)",
+        "typical_notice_window": "At least 60 days, not more than 180 days prior to expiration (via Certified Mail)",
         "cancellation_method": "Written notice via Certified Mail to the local Republic Services division address",
         "risk_level": "High",
         "summary": "Republic Services commercial hauling contracts often carry multi-year auto-renewals, annual rate escalators, and early termination liquidated damages. Sending certified notice inside your window is the cleanest exit.",
@@ -238,7 +238,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "law_offices",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Often transitions into automatic 12-month renewal terms if notice isn't received before the cutoff.",
-        "typical_notice_window": "30 to 90 days before lease expiration",
+        "typical_notice_window": "30 to 120 days prior to lease expiration",
         "cancellation_method": "Written notice / lease termination request + physical equipment return via approved carrier",
         "risk_level": "High",
         "summary": "Law offices, CPA firms, and medical offices frequently overlook postage meter leases that auto-renew for another full year even when the machine is barely used. Equipment must also be returned promptly to stop billing.",
@@ -248,7 +248,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
             "Property tax, ValueMAX insurance, and ink/supply auto-shipments may be billed separately."
         ],
         "steps": [
-            "Check your Pitney Bowes Lease Agreement for the exact maturity date and non-renewal notice period (commonly 30–90 days).",
+            "Check your Pitney Bowes Lease Agreement for the exact maturity date and non-renewal notice period (commonly 30–120 days).",
             "Submit written notice of non-renewal (Certified Mail + online account ticket) and request a Return Merchandise Authorization (RMA).",
             "Cancel any linked ink/supply auto-ship plans or ValueMAX add-ons in the same notice.",
             "Ship the equipment back using trackable insured shipping and keep the delivery confirmation permanently."
@@ -279,7 +279,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "accounting_cpa",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Copier leases frequently auto-renew for 12-month periods unless written notice is sent to the leasing finance company.",
-        "typical_notice_window": "60 to 90 days (sometimes 90–150 days) prior to lease end",
+        "typical_notice_window": "60 to 120 days prior to lease end (up to 150 days on some master lease agreements)",
         "cancellation_method": "Written notice (Certified Mail) to the financing lessor (often a third-party finance company) + separate notice for maintenance",
         "risk_level": "High",
         "summary": "Office copier leases are notorious for splitting into two separate contracts: the hardware finance lease and the dealer maintenance/toner agreement. Missing the 60–90 day window can lock your office into another year of lease payments.",
@@ -361,7 +361,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "24 to 36 months",
         "typical_auto_renew": "SaaS subscriptions commonly auto-renew for successive 12-month periods unless canceled before the notice cutoff.",
-        "typical_notice_window": "30 days prior to the end of the current term",
+        "typical_notice_window": "At least 30 days prior to the end of the current term",
         "cancellation_method": "Written notice via Toast Support / designated notice email in your Merchant Agreement",
         "risk_level": "Medium",
         "summary": "Independent restaurants using Toast POS often face multi-year SaaS commitments, hardware financing balances, and automatic 12-month renewals across add-on modules (online ordering, loyalty, payroll).",
@@ -401,7 +401,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "salons_spas",
         "typical_term": "12 months",
         "typical_auto_renew": "Annual subscriptions typically auto-renew for another 12 months unless notice is submitted in time.",
-        "typical_notice_window": "30 days prior to renewal date",
+        "typical_notice_window": "At least 30 days prior to renewal date",
         "cancellation_method": "Written cancellation request through Mindbody Support / account owner verification",
         "risk_level": "Medium",
         "summary": "Salons, spas, and boutique gyms frequently get caught by Mindbody's 30-day advance cancellation notice and data-migration lead times. Planning your exit 60 days ahead protects your client and autopay records.",
@@ -441,7 +441,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "dental_medical",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Software support plans (Customer Service Plans) and eServices commonly auto-renew annually.",
-        "typical_notice_window": "30 to 60 days before renewal date",
+        "typical_notice_window": "60 to 90 days prior to renewal date (commonly 60 days on standard support agreements)",
         "cancellation_method": "Written notice via email or Certified Mail per your Customer Service Plan / eServices terms",
         "risk_level": "Medium",
         "summary": "Dental practices often carry multiple overlapping Henry Schein One agreements—Dentrix support, eClaims, eReminders, and equipment maintenance—each with its own renewal window.",
@@ -452,7 +452,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         ],
         "steps": [
             "List every active Henry Schein One / Dentrix subscription and equipment maintenance plan.",
-            "Check each Order Form for its exact notice cutoff (commonly 30–60 days).",
+            "Check each Order Form for its exact notice cutoff (commonly 60–90 days).",
             "Send written non-renewal notice citing your practice account number and each specific module.",
             "Request written confirmation so individual eServices don't keep billing after core cancellation."
         ],
@@ -481,7 +481,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "property_mgmt",
         "typical_term": "60 months (5 years)",
         "typical_auto_renew": "Elevator maintenance contracts are famous for 5-year evergreen auto-renewals if the 90-day window is missed.",
-        "typical_notice_window": "90 to 120 days prior to expiration",
+        "typical_notice_window": "90 to 180 days prior to expiration (commonly 90–120 days; varies by executed agreement)",
         "cancellation_method": "Written notice via Certified Mail (Return Receipt Requested) to the Otis office specified in the contract",
         "risk_level": "High",
         "summary": "Commercial elevator maintenance agreements are one of the costliest evergreen traps in property management—missing a 90-day notice window can lock a building into another 5-year contract worth tens of thousands of dollars.",
@@ -511,7 +511,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "faqs": [
             {
                 "q": "How long do commercial elevator contracts typically auto-renew for?",
-                "a": "Many OEM elevator maintenance agreements auto-renew for an additional 5 years (60 months) unless written notice is received 90–120 days before expiration."
+                "a": "Many OEM elevator maintenance agreements auto-renew for an additional 5 years (60 months) unless written notice is received inside the 90–120 day (or 90–180 day) window before expiration."
             }
         ]
     },
@@ -522,7 +522,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "law_offices",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Storage and shredding schedules commonly auto-renew annually unless written notice is sent in advance.",
-        "typical_notice_window": "30 to 90 days prior to expiration",
+        "typical_notice_window": "At least 30 days prior to expiration (up to 90 days on some enterprise schedules)",
         "cancellation_method": "Written notice via Certified Mail / designated legal notice address",
         "risk_level": "High",
         "summary": "Law offices, clinics, and accounting firms often discover that canceling Iron Mountain storage requires not only timely written notice, but also budgeting for permanent withdrawal (box retrieval) fees.",
@@ -563,7 +563,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "msp_it",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Multi-year MSP platform contracts frequently auto-renew for full 12- or 36-month terms if the notice cutoff is missed.",
-        "typical_notice_window": "30 to 60 days prior to expiration (check your Master Agreement)",
+        "typical_notice_window": "At least 30 days prior to the end of the Committed Service Term (check your Order Form)",
         "cancellation_method": "Written non-renewal notice via KaseyaOne portal ticket AND written notice per Master Agreement",
         "risk_level": "High",
         "summary": "MSPs and IT service providers frequently manage multiple Kaseya/Datto modules (RMM, PSA, Backup, IT Glue) with staggered renewal dates and strict 30–60 day notice cutoffs.",
@@ -603,7 +603,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "home_services",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Typically auto-renews for successive 12-month periods with annual price escalators unless notice is sent on time.",
-        "typical_notice_window": "30 to 60 days prior to expiration",
+        "typical_notice_window": "At least 30 days prior to expiration (check Order Form; renewal notices often sent 90 days prior)",
         "cancellation_method": "Written notice sent to the designated legal/notices email specified in your Order Form",
         "risk_level": "Medium",
         "summary": "HVAC, plumbing, and electrical contractors pay significant monthly per-technician fees on ServiceTitan. Catching the 30–60 day notice cutoff early lets you renegotiate technician minimums or switch cleanly.",
@@ -646,7 +646,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "msp_it",
         "typical_term": "24 to 36 months",
         "typical_auto_renew": "Business wireline, fiber, and phone bundles often auto-renew or jump to high month-to-month rack rates if not renegotiated or canceled in writing.",
-        "typical_notice_window": "30 to 60 days prior to expiration (varies by Business Service Agreement)",
+        "typical_notice_window": "60 days prior to expiration for fixed-term agreements (30 days for month-to-month)",
         "cancellation_method": "Written notice via Rogers Business Support / Account Manager + port-out coordination",
         "risk_level": "High",
         "summary": "Canadian businesses on Rogers Business fiber, internet, mobility, or VoIP bundles frequently face steep early cancellation fees (ECFs) and automatic rate increases at contract maturity. Coordinating your written notice and number port-out avoids service drops and extra billing cycles.",
@@ -691,7 +691,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "msp_it",
         "typical_term": "36 months",
         "typical_auto_renew": "Many Bell Business fiber and Total Connect agreements auto-renew for successive 12–36 month periods or revert to much higher standard tariff rates.",
-        "typical_notice_window": "30 to 60 days prior to expiration",
+        "typical_notice_window": "30 to 60 days prior to expiration (30 days for month-to-month)",
         "cancellation_method": "Written non-renewal notice to Bell Business Account Management / designated legal notice address",
         "risk_level": "High",
         "summary": "Bell Canada commercial fiber, Total Connect VoIP, and business mobility contracts often carry 36-month commitments with strict written notice windows and early termination charges. Tracking your exact contract end date gives you leverage to renegotiate or switch cleanly.",
@@ -731,7 +731,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "msp_it",
         "typical_term": "24 to 36 months",
         "typical_auto_renew": "Business Connect, PureFibre, and commercial mobility plans frequently auto-renew or step up to full non-discounted rates upon expiration.",
-        "typical_notice_window": "30 to 60 days prior to expiration",
+        "typical_notice_window": "At least 30 days prior to expiration",
         "cancellation_method": "Written notice via TELUS Business support / Account Manager (with port-out coordination for voice)",
         "risk_level": "Medium",
         "summary": "TELUS Business agreements across Western Canada and Ontario often bundle PureFibre internet, TELUS Business Connect VoIP, and mobile devices under staggered end dates. Reviewing every schedule 60 days early prevents unwanted renewals and device balance surprises.",
@@ -771,7 +771,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "msp_it",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Notorious for automatic 12- to 36-month renewals if written notice is not submitted at least 30 days prior to expiration.",
-        "typical_notice_window": "30 to 60 days prior to renewal date",
+        "typical_notice_window": "At least 30 days prior to renewal date (up to 60 days on some enterprise agreements)",
         "cancellation_method": "Written notice via RingCentral Account Support / designated legal notice email before the cutoff",
         "risk_level": "High",
         "summary": "Small offices across Canada using RingCentral VoIP frequently get locked into another full multi-year commitment by missing the 30-day advance notice window. Always confirm your renewal cutoff and port out your phone numbers before canceling.",
@@ -811,12 +811,12 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "36 months",
         "typical_auto_renew": "Merchant processing agreements commonly auto-renew for successive 12- to 36-month terms unless written notice is received on time.",
-        "typical_notice_window": "30 to 90 days prior to expiration (check your Merchant Agreement)",
+        "typical_notice_window": "At least 45 calendar days prior to expiration (70-day penalty-free window after fee-increase notices under the Canadian Payment Card Code of Conduct)",
         "cancellation_method": "Written notice to Moneris Merchant Services + physical return of rented POS terminals",
         "risk_level": "High",
-        "summary": "As Canada's largest payment processor, Moneris is used by thousands of clinics, restaurants, and retail shops. Missing the non-renewal window—or forgetting to return rented terminals—can trigger early termination fees and steep unreturned-equipment charges.",
+        "summary": "As Canada's largest payment processor, Moneris is used by thousands of clinics, restaurants, and retail shops. Missing the 45-day non-renewal window—or forgetting to return rented terminals—can trigger early termination fees and steep unreturned-equipment charges.",
         "watch_outs": [
-            "Under Canada's Code of Conduct for the Payment Card Industry, certain fee increases give you a 90-day right to cancel without penalty—watch your merchant statements for rate-change notices.",
+            "Under Canada's updated Code of Conduct for the Payment Card Industry, certain fee increases give you a 70-calendar-day right to cancel without penalty—watch your merchant statements for rate-change notices.",
             "Early termination fees can apply per merchant ID (MID) if canceled before the 3-year term matures.",
             "Rented debit/credit terminals must be returned via Moneris's RMA process to stop monthly terminal rental fees and avoid $300–$800+ non-return charges."
         ],
@@ -840,7 +840,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "faqs": [
             {
                 "q": "Can I cancel Moneris without penalty if they raise my processing rates?",
-                "a": "Under Canada's Code of Conduct for the Credit and Debit Card Industry, merchants generally have 90 days after receiving notice of a fee increase or new fee to cancel without early termination penalty. Check your statement notices carefully."
+                "a": "Under Canada's updated Code of Conduct for the Payment Card Industry (and Moneris's Merchant Agreement), merchants generally have 70 calendar days after receiving notice of a fee increase or new fee to cancel without early termination penalty. Check your statement notices carefully."
             }
         ]
     },
@@ -851,7 +851,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "36 months",
         "typical_auto_renew": "Standard commercial merchant agreements often auto-renew for successive 1- to 3-year terms unless written notice is sent in advance.",
-        "typical_notice_window": "60 to 90 days prior to expiration",
+        "typical_notice_window": "30 to 90 days prior to expiration (varies by Merchant Agreement)",
         "cancellation_method": "Written notice via email/Certified Mail to Global Payments Canada + terminal return",
         "risk_level": "High",
         "summary": "Global Payments Canada merchant agreements frequently pair 3-year processing terms with automatic renewals and separate hardware rental schedules. Sending written non-renewal notice 60–90 days early protects you from another multi-year lock-in.",
@@ -931,7 +931,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "12 to 24 months",
         "typical_auto_renew": "Annual Lightspeed Retail and Restaurant subscriptions typically auto-renew for another full 12 months unless notice is submitted in time.",
-        "typical_notice_window": "30 to 60 days prior to renewal date",
+        "typical_notice_window": "At least 30 days prior to next billing / renewal date",
         "cancellation_method": "Written non-renewal request via Lightspeed Support / Account Manager from the account owner",
         "risk_level": "Medium",
         "summary": "Montreal-based Lightspeed powers thousands of Canadian restaurants, golf courses, and retail boutiques. Annual SaaS plans and Lightspeed Payments commitments require advance written notice to prevent automatic 12-month renewals.",
@@ -971,7 +971,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "property_mgmt",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Commercial hauling contracts frequently auto-renew for successive 36–60 month terms unless written notice is sent inside the exact window.",
-        "typical_notice_window": "90 to 180 days prior to expiration (check your Service Agreement)",
+        "typical_notice_window": "At least 90 days, not more than 180 days prior to expiration (check your Service Agreement)",
         "cancellation_method": "Written notice via Registered / Certified Mail to the GFL branch and legal notice address on your contract",
         "risk_level": "High",
         "summary": "Headquartered in the GTA and operating across Canada, GFL Environmental commercial waste and recycling contracts commonly feature multi-year evergreen clauses, strict 90–180 day notice windows, and liquidated damages.",
@@ -1013,7 +1013,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Standard agreements commonly auto-renew for another full 36–60 month term if written notice is not received in time.",
-        "typical_notice_window": "60 to 120 days prior to expiration",
+        "typical_notice_window": "60 to 120 days prior to expiration (commonly 60–90 days; check your Service Agreement)",
         "cancellation_method": "Written notice via Registered / Certified Mail to the local branch and corporate office listed on the agreement",
         "risk_level": "High",
         "summary": "Canadian Linen & Uniform Service (Alsco Canada) supplies uniforms, floor mats, and kitchen linens to Canadian restaurants, auto shops, and clinics under multi-year evergreen agreements with strict written notice windows.",
@@ -1054,7 +1054,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "restaurants",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Commercial dishmachine leases, sanitation programs, and pest-elimination agreements frequently auto-renew annually unless canceled in writing.",
-        "typical_notice_window": "30 to 60 days prior to expiration",
+        "typical_notice_window": "At least 30 days prior to expiration",
         "cancellation_method": "Written notice to Ecolab Canada Customer Service / Account Rep + scheduled equipment removal",
         "risk_level": "Medium",
         "summary": "Canadian restaurants, hotels, motels, and care facilities rely on Ecolab for dishmachine rentals, chemical dispensers, and pest control—often across separate agreements with automatic renewals and equipment retrieval rules.",
@@ -1094,7 +1094,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "property_mgmt",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Legacy ADT Canada and TELUS Business Security monitoring agreements commonly auto-renew annually or for multi-year periods if written notice is missed.",
-        "typical_notice_window": "30 to 60 days prior to expiration",
+        "typical_notice_window": "At least 30 days prior to expiration (30–60 days on some legacy ADT Canada agreements)",
         "cancellation_method": "Written notice via Registered Mail / TELUS Business Security Cancellations (account verification required)",
         "risk_level": "High",
         "summary": "Following TELUS's acquisition of ADT Canada, thousands of Canadian offices, clinics, and commercial properties hold 36–60 month alarm and fire monitoring agreements with steep early buyouts and automatic renewals.",
@@ -1176,18 +1176,18 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "accounting_cpa",
         "typical_term": "36 to 60 months",
         "typical_auto_renew": "Office copier leases frequently auto-renew for 12-month periods unless a formal Letter of Intent is mailed to the leasing finance company inside the notice window.",
-        "typical_notice_window": "60 to 120 days prior to lease maturity",
+        "typical_notice_window": "Ricoh: 30 to 120 days prior; Xerox Financial Services: 60 to 150 days prior to lease maturity",
         "cancellation_method": "Written Letter of Intent via Registered Mail to BOTH the leasing finance company and the maintenance/toner dealer",
         "risk_level": "High",
         "summary": "Canadian law firms, CPA offices, and clinics routinely get caught by the two-contract copier trap: notifying your Ricoh or Xerox sales rep does NOT cancel the underlying 60-month finance lease.",
         "watch_outs": [
             "Two separate contracts: hardware finance lease (e.g., Ricoh Canada Financial Services, Xerox Financial Services, RCAP, or DLL) AND the local service/toner click-charge agreement.",
-            "Strict 60–120 day 'End of Term Letter of Intent' window—missing it triggers an automatic 12-month lease extension.",
+            "Strict 'End of Term Letter of Intent' window (Ricoh commonly 30–120 days prior; Xerox Financial Services commonly 60–150 days prior)—missing it triggers an automatic renewal.",
             "End-of-lease return shipping, hard-drive wipe/data sanitization, and inspection fees."
         ],
         "steps": [
             "Locate both your Equipment Lease Agreement and your Maintenance/Supplies Agreement.",
-            "Calendar your exact Letter of Intent window (typically 60–120 days before maturity).",
+            "Calendar your exact Letter of Intent window (commonly 30–120 days for Ricoh leases or 60–150 days for Xerox Financial Services).",
             "Send formal written Non-Renewal / Return Intent letters via Canada Post Registered Mail to BOTH the finance lessor and the service vendor.",
             "Request written return authorization, wipe the copier hard drive before pickup, and keep the signed Bill of Lading."
         ],
@@ -1217,7 +1217,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "accounting_cpa",
         "typical_term": "12 to 36 months",
         "typical_auto_renew": "Commercial payroll and HR agreements (TeamPay / Workforce Now) commonly auto-renew annually unless written notice is provided ahead of cutoff.",
-        "typical_notice_window": "30 to 90 days prior to expiration (check your Master Services Agreement)",
+        "typical_notice_window": "60 to 90 days prior to anniversary / expiration (30 days on some small-business plans)",
         "cancellation_method": "Written notice sent to ADP Canada Legal / Account Management per the Notices clause",
         "risk_level": "Medium",
         "summary": "Canadian businesses running payroll on ADP Canada should time any switch carefully around calendar year-end (T4 / ROE filings) and send written non-renewal notice 60–90 days before the contract anniversary.",
@@ -1298,10 +1298,10 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "vertical_id": "home_services",
         "typical_term": "12 months",
         "typical_auto_renew": "YP digital advertising, website, and directory packages commonly auto-renew for another full 12-month term unless canceled in writing before the cutoff.",
-        "typical_notice_window": "30 to 60 days prior to expiration (check your Advertising Order)",
+        "typical_notice_window": "30 to 90 days (up to 3 months) prior to expiration (check your Advertising Order)",
         "cancellation_method": "Written notice via email/Registered Mail to Yellow Pages Customer Care before the renewal cutoff",
         "risk_level": "High",
-        "summary": "Canadian tradespeople, clinics, salons, and local shops frequently get locked into another 12 months of Yellow Pages (YP) digital advertising or hosted websites after missing a 30–60 day written notice window.",
+        "summary": "Canadian tradespeople, clinics, salons, and local shops frequently get locked into another 12 months of Yellow Pages (YP) digital advertising or hosted websites after missing a 30–90 day (up to 3 months) written notice window.",
         "watch_outs": [
             "Automatic 12-month renewal across bundled digital products (YP listings, SEM/Google Ads management, and hosted websites).",
             "If YP registered your domain name or hosts your website, transfer your domain out BEFORE canceling so your site doesn't go offline.",
@@ -1310,7 +1310,7 @@ VENDOR_GUIDES: List[Dict[str, Any]] = [
         "steps": [
             "Check your Yellow Pages Advertising Order and latest invoice for your exact contract end date and bundled products.",
             "If YP controls your business domain or website, secure your domain transfer/EPP code first.",
-            "Send written Notice of Non-Renewal at least 45–60 days before expiration and request a written cancellation confirmation email.",
+            "Send written Notice of Non-Renewal well ahead of your cutoff (up to 90 days / 3 months before expiration on many orders) and request a written cancellation confirmation email.",
             "Verify recurring credit card or pre-authorized bank debits stop after your final billing cycle."
         ],
         "notice_template": (
