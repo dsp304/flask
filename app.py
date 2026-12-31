@@ -856,7 +856,55 @@ def api_public_check_contract():
         logger.warning(f"Public clause checker falling back to keyword analyzer: {e}")
         result_dict = analyze_contract_text_fallback(trimmed_text, filename=filename)
 
+    # Record anonymous non-PII usage metadata (zero files or contract text stored)
+    try:
+        from db import record_public_tool_usage
+        if uploaded and uploaded.filename:
+            ext = os.path.splitext(uploaded.filename.strip().lower())[1].lstrip(".") or "file"
+            in_mode = ext[:16]
+        else:
+            in_mode = "pasted_text"
+        record_public_tool_usage(
+            tool_name="clause_checker",
+            input_mode=in_mode,
+            vendor_name=str((result_dict or {}).get("vendor_name") or "")[:160],
+            category=str((result_dict or {}).get("category") or "")[:100],
+            notice_days=(result_dict or {}).get("notice_period_days"),
+            auto_renew=(result_dict or {}).get("auto_renewal_detected"),
+            risk_level=str((result_dict or {}).get("risk_level") or "")[:24],
+            action_type="analyze",
+        )
+    except Exception:
+        pass
+
     return jsonify({"ok": True, "result": result_dict}), 200
+
+
+@app.route("/api/public/track-deadline-calc", methods=["POST"])
+def api_public_track_deadline_calc():
+    """Lightweight anonymous usage tracker for the Free Notice Deadline Calculator."""
+    try:
+        from db import record_public_tool_usage
+        payload = request.get_json(silent=True) or {}
+        vendor_name = str(payload.get("vendor_name") or "").strip()[:160]
+        if vendor_name.lower() in ("vendor contract", "your vendor"):
+            vendor_name = ""
+        notice_days = payload.get("notice_days")
+        region_code = str(payload.get("region_code") or "").strip()[:24]
+        action_type = str(payload.get("action_type") or "calculate").strip().lower()[:32]
+        if action_type not in ("calculate", "gcal_click", "ics_download"):
+            action_type = "calculate"
+        record_public_tool_usage(
+            tool_name="deadline_calculator",
+            input_mode=str(payload.get("day_type") or "calendar")[:24],
+            vendor_name=vendor_name,
+            notice_days=notice_days,
+            region_code=region_code,
+            action_type=action_type,
+        )
+    except Exception:
+        pass
+    return jsonify({"ok": True}), 200
 
 
 @app.route("/cancel", methods=["GET"])
@@ -4307,7 +4355,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit", "x"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit", "x", "tools"):
         active_tab = "users"
 
     if active_tab == "leads":

@@ -5596,6 +5596,24 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS public_tool_usage (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    tool_name VARCHAR(32) NOT NULL,
+                    input_mode VARCHAR(24) NULL,
+                    vendor_name VARCHAR(160) NULL,
+                    category VARCHAR(100) NULL,
+                    notice_days INT NULL,
+                    auto_renew TINYINT(1) NULL,
+                    risk_level VARCHAR(24) NULL,
+                    region_code VARCHAR(24) NULL,
+                    action_type VARCHAR(32) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_ptu_tool_created (tool_name, created_at),
+                    INDEX idx_ptu_vendor (vendor_name)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -6555,6 +6573,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "visitor_analytics": get_visitor_analytics_snapshot(),
         "reddit_leads": list_reddit_leads(limit=120),
         "x_leads": list_x_leads(limit=120),
+        "free_tools": get_public_tool_usage_summary(),
     }
 
 
@@ -9118,3 +9137,159 @@ def update_daily_x_listener_run(run_date_ymd: str, posts_scanned: int, leads_sav
             })
     except Exception as e:
         logger.warning(f"Error updating X listener run stats: {e}")
+
+
+def record_public_tool_usage(
+    tool_name: str,
+    input_mode: str = "",
+    vendor_name: str = "",
+    category: str = "",
+    notice_days: Optional[int] = None,
+    auto_renew: Optional[bool] = None,
+    risk_level: str = "",
+    region_code: str = "",
+    action_type: str = "",
+) -> bool:
+    """
+    Log anonymous, non-PII usage metadata for public free tools (Clause Checker & Deadline Calculator).
+    Never stores uploaded file bytes, filenames with personal data, or raw contract text.
+    """
+    ensure_billing_and_admin_tables()
+    clean_tool = (tool_name or "").strip().lower()[:32]
+    if clean_tool not in ("clause_checker", "deadline_calculator"):
+        return False
+    try:
+        nd_val = int(notice_days) if notice_days is not None and str(notice_days).strip() != "" else None
+        if nd_val is not None and (nd_val < 0 or nd_val > 730):
+            nd_val = None
+    except (ValueError, TypeError):
+        nd_val = None
+    ar_val = None if auto_renew is None else (1 if auto_renew else 0)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO public_tool_usage
+                    (tool_name, input_mode, vendor_name, category, notice_days, auto_renew, risk_level, region_code, action_type)
+                VALUES
+                    (:tn, :im, :vn, :cat, :nd, :ar, :rl, :rc, :at)
+            """), {
+                "tn": clean_tool,
+                "im": (input_mode or "").strip()[:24] or None,
+                "vn": (vendor_name or "").strip()[:160] or None,
+                "cat": (category or "").strip()[:100] or None,
+                "nd": nd_val,
+                "ar": ar_val,
+                "rl": (risk_level or "").strip()[:24] or None,
+                "rc": (region_code or "").strip()[:24] or None,
+                "at": (action_type or "").strip()[:32] or None,
+            })
+        return True
+    except Exception as e:
+        logger.warning(f"Error recording public_tool_usage ({clean_tool}): {e}")
+        return False
+
+
+def get_public_tool_usage_summary(recent_limit: int = 40) -> Dict[str, Any]:
+    """Aggregate anonymous usage metrics for Clause Checker and Deadline Calculator for /admin."""
+    ensure_billing_and_admin_tables()
+    empty = {
+        "kpis": {
+            "total_runs": 0,
+            "clause_checker_total": 0,
+            "clause_checker_7d": 0,
+            "deadline_calc_total": 0,
+            "deadline_calc_7d": 0,
+        },
+        "top_vendors": [],
+        "top_regions": [],
+        "recent_clause_runs": [],
+        "recent_deadline_runs": [],
+    }
+    try:
+        with engine.connect() as conn:
+            kpi_row = conn.execute(text("""
+                SELECT
+                    COUNT(*) AS total_runs,
+                    SUM(CASE WHEN tool_name = 'clause_checker' THEN 1 ELSE 0 END) AS cc_total,
+                    SUM(CASE WHEN tool_name = 'clause_checker' AND created_at >= (NOW() - INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS cc_7d,
+                    SUM(CASE WHEN tool_name = 'deadline_calculator' THEN 1 ELSE 0 END) AS dc_total,
+                    SUM(CASE WHEN tool_name = 'deadline_calculator' AND created_at >= (NOW() - INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS dc_7d
+                FROM public_tool_usage
+            """)).mappings().first()
+
+            top_v_rows = conn.execute(text("""
+                SELECT vendor_name, COUNT(*) AS cnt
+                FROM public_tool_usage
+                WHERE tool_name = 'clause_checker'
+                  AND vendor_name IS NOT NULL
+                  AND vendor_name <> ''
+                GROUP BY vendor_name
+                ORDER BY cnt DESC, vendor_name ASC
+                LIMIT 10
+            """)).mappings().all()
+
+            top_r_rows = conn.execute(text("""
+                SELECT region_code, COUNT(*) AS cnt
+                FROM public_tool_usage
+                WHERE tool_name = 'deadline_calculator'
+                  AND region_code IS NOT NULL
+                  AND region_code <> ''
+                GROUP BY region_code
+                ORDER BY cnt DESC
+                LIMIT 10
+            """)).mappings().all()
+
+            cc_rows = conn.execute(text("""
+                SELECT id, input_mode, vendor_name, category, notice_days, auto_renew, risk_level, created_at
+                FROM public_tool_usage
+                WHERE tool_name = 'clause_checker'
+                ORDER BY created_at DESC, id DESC
+                LIMIT :lim
+            """), {"lim": int(recent_limit)}).mappings().all()
+
+            dc_rows = conn.execute(text("""
+                SELECT id, vendor_name, notice_days, region_code, action_type, created_at
+                FROM public_tool_usage
+                WHERE tool_name = 'deadline_calculator'
+                ORDER BY created_at DESC, id DESC
+                LIMIT :lim
+            """), {"lim": int(recent_limit)}).mappings().all()
+
+            return {
+                "kpis": {
+                    "total_runs": int((kpi_row or {}).get("total_runs") or 0),
+                    "clause_checker_total": int((kpi_row or {}).get("cc_total") or 0),
+                    "clause_checker_7d": int((kpi_row or {}).get("cc_7d") or 0),
+                    "deadline_calc_total": int((kpi_row or {}).get("dc_total") or 0),
+                    "deadline_calc_7d": int((kpi_row or {}).get("dc_7d") or 0),
+                },
+                "top_vendors": [{"vendor_name": r["vendor_name"], "count": int(r["cnt"])} for r in top_v_rows],
+                "top_regions": [{"region_code": r["region_code"], "count": int(r["cnt"])} for r in top_r_rows],
+                "recent_clause_runs": [
+                    {
+                        "id": int(r["id"]),
+                        "input_mode": r["input_mode"] or "file",
+                        "vendor_name": r["vendor_name"] or "Unknown Vendor",
+                        "category": r["category"] or "Vendor Contract",
+                        "notice_days": r["notice_days"],
+                        "auto_renew": bool(r["auto_renew"]) if r["auto_renew"] is not None else None,
+                        "risk_level": r["risk_level"] or "Standard",
+                        "created_at": str(r["created_at"])[:16] if r["created_at"] else "",
+                    }
+                    for r in cc_rows
+                ],
+                "recent_deadline_runs": [
+                    {
+                        "id": int(r["id"]),
+                        "vendor_name": r["vendor_name"] or "—",
+                        "notice_days": r["notice_days"],
+                        "region_code": r["region_code"] or "—",
+                        "action_type": r["action_type"] or "calculate",
+                        "created_at": str(r["created_at"])[:16] if r["created_at"] else "",
+                    }
+                    for r in dc_rows
+                ],
+            }
+    except Exception as e:
+        logger.warning(f"Error loading public_tool_usage summary: {e}")
+        return empty

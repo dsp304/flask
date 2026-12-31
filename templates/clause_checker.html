@@ -317,6 +317,13 @@
       }
 
       const r = data.result || {};
+      if (typeof window.gtag === 'function') {
+        window.gtag('event', 'clause_checker_used', {
+          vendor_name: r.vendor_name || 'Unknown',
+          risk_level: r.risk_level || 'Standard',
+          input_mode: checkerMode
+        });
+      }
       document.getElementById('res-vendor-name').textContent = r.vendor_name || 'Vendor Agreement';
 
       const risk = (r.risk_level || 'Standard').toUpperCase();
