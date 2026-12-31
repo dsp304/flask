@@ -206,11 +206,11 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
             "STRICT RULES:\n"
             "1. Every post_url MUST be a real Reddit thread URL returned by Google Search containing `/comments/` — NEVER invent a URL.\n"
             "2. Score each post 0-100 on genuine B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n"
-            "3. Rules for draft_reply:\n"
+            "3. Rules for draft_reply (ANTI-SPAM / BAN-SAFE):\n"
             "- Write like a helpful peer, NOT a marketer.\n"
-            "- First, give 2-3 sentences of genuinely useful, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
-            "- Only at the very end, add one soft, natural sentence mentioning you built a lightweight tool (TermPatrol) to catch these notice windows automatically — NO links, NO hard pitch, NO exclamation-mark hype.\n"
-            "- Keep the total reply under 100 words.\n\n"
+            "- Give 2-3 sentences of genuinely useful, informal, actionable advice tailored specifically to the post on how to push back on the vendor or handle the notice window.\n"
+            "- STRICTLY NO product names (do NOT mention TermPatrol), NO 'I built a tool', NO links/URLs, NO 'DM me', NO 'link in bio', NO hashtags, and NO exclamation-mark hype. Pure peer-to-peer advice only so Reddit's spam filter never flags the account.\n"
+            "- Keep the total reply under 90 words.\n\n"
             "Return ONLY a JSON array (no markdown fences):\n"
             '[{"subreddit": "smallbusiness", "title": "...", "post_url": "https://www.reddit.com/r/.../comments/.../", '
             '"post_excerpt": "1-2 sentence summary of the OP post", "matched_keyword": "auto-renew", '
@@ -247,7 +247,7 @@ def _discover_reddit_leads_via_gemini_search(min_save_score: int = 55) -> Dict[s
                         seen_urls.add(url)
                         sub = str(item.get("subreddit") or _extract_subreddit_from_url(url)).strip().lstrip("r/")
                         vid = SUBREDDIT_TO_VERTICAL.get(sub.lower(), "home_services")
-                        draft = str(item.get("draft_reply") or "").strip()
+                        draft = _sanitize_safe_reddit_reply(str(item.get("draft_reply") or ""))
                         discovered_items.append({
                             "reddit_post_id": pid,
                             "subreddit": sub[:80],
@@ -370,8 +370,19 @@ def _heuristic_score_and_draft(candidates: List[Dict[str, Any]]) -> Dict[str, Di
     return out
 
 
+def _sanitize_safe_reddit_reply(text: str) -> str:
+    """Strip URLs, hashtags, and accidental self-promo/brand mentions so replies stay Reddit-safe."""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"https?://\S+|www\.\S+|\btermpatrol(?:\.com)?\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"#\w+", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
+
+
 def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blob: str) -> str:
-    """Build an informal, context-aware human reply (<100 words, no links, no hype) when Gemini is unavailable."""
+    """Build a 100% peer-tone, zero-promo, zero-link human reply (<90 words) when Gemini is unavailable."""
     import random
 
     vendor_map = [
@@ -388,8 +399,8 @@ def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blo
     if any(k in blob for k in ("cintas", "unifirst", "aramark", "vestis", "uniform", "linen", "towel")):
         v = mentioned_vendor or "uniform/linen vendors"
         advice = (
-            f"Ugh, {v} is notorious for sneaking those 60-to-90-day certified mail clauses into multi-year agreements. "
-            "Honestly, I'd ask your rep for a copy of the original signed contract and start logging any missed pickups or billing errors in writing—once they see a paper trail and a formal non-renewal letter, they usually get way more flexible."
+            f"Ugh, {v} is notorious for those strict 90-to-180-day certified mail windows in multi-year agreements. "
+            "Honestly, I'd ask your rep for a copy of the original signed contract and start logging any missed pickups or billing errors in writing—once they see a dated paper trail and a formal non-renewal letter, they usually get way more flexible."
         )
     elif any(k in blob for k in ("copier", "printer", "xerox", "ricoh", "konica", "pitney bowes")):
         v = mentioned_vendor or "copier lease companies"
@@ -406,7 +417,7 @@ def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blo
     elif sub_lower in ("propertymanagement", "landlord") or any(k in blob for k in ("stericycle", "waste", "gfl", "dumpster", "elevator", "otis", "landscaping", "snow", "adt")):
         v = mentioned_vendor or "service vendors"
         advice = (
-            f"Yeah, {v} contracts love burying 60-to-90-day certified mail windows in the fine print. "
+            f"Yeah, {v} contracts love burying 60-to-180-day certified mail windows in the fine print. "
             "Check if your state or province requires vendors to send an advance reminder before enforcing an auto-renewal, and mail a dated non-renewal notice right away so you have leverage to renegotiate."
         )
     elif any(k in blob for k in ("servicetitan", "mindbody", "idexx", "toast", "zoominfo", "docusign", "ringcentral", "rogers", "bell", "moneris", "software", "saas")):
@@ -421,12 +432,12 @@ def _build_tailored_fallback_reply(title: str, excerpt: str, sub_lower: str, blo
             "Send written non-renewal notice right away so another term can't lock in while you push back on billing."
         )
 
-    subtle_closings = [
-        "Got burned by this enough times myself that I ended up building a little tracker (TermPatrol) to ping me before cutoffs, hope you get out of it cleanly.",
-        "I actually put together a small side tool called TermPatrol after missing one too many of these deadlines myself—either way, definitely get that notice in writing asap.",
-        "After getting caught by a 60-day window myself, I ended up making a lightweight tool (TermPatrol) just to watch these dates—good luck pushing back on them.",
+    closings = [
+        "Definitely keep a copy of the certified receipt or email timestamp in case they try to dispute it later.",
+        "Hope you get out of it cleanly—having everything timestamped in writing makes a huge difference.",
+        "Good luck pushing back on them, getting the signed original in front of you usually changes the tone fast.",
     ]
-    return f"{advice} {random.choice(subtle_closings)}"
+    return f"{advice} {random.choice(closings)}"
 
 
 def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -456,15 +467,15 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
         })
 
     prompt = (
-        "You are a friendly small-business owner / ops peer browsing Reddit who also happens to have built TermPatrol (a simple tool that tracks vendor contract renewal deadlines).\n"
+        "You are an experienced small-business owner / ops peer browsing Reddit who knows vendor contracts and auto-renewal traps inside out.\n"
         "Analyze each Reddit post and decide if the author is dealing with a B2B vendor contract renewal, evergreen clause, missed cancellation window, or vendor billing headache.\n\n"
         "Score each post 0-100 on relevance.\n\n"
-        "STRICT RULES for draft_reply:\n"
+        "STRICT RULES for draft_reply (REDDIT ANTI-SPAM SAFE):\n"
         "1. **React to THEIR specific post first**: Explicitly reference the concrete detail from their post (e.g., the specific vendor they named, the fee/penalty, the notice period, or the exact situation they're asking about). Never write a generic canned response.\n"
-        "2. **Give genuinely helpful, practical advice**: Spend ~80% of the reply actually answering their question or giving a real tactic to push back on the vendor.\n"
-        "3. **Informal, natural human voice**: Write like a real person typing a quick helpful Reddit comment—use contractions (I'd, don't, they'll, it's) and casual phrasing ('ugh, been there', 'honestly', 'yeah, super frustrating'). Avoid stiff corporate or legal-sounding language.\n"
-        "4. **Ultra-subtle closing mention**: Only in the very last sentence, casually mention as an afterthought that you got burned by this too and put together a tiny tool (TermPatrol) to flag these dates—vary the wording naturally, NO links, NO sales pitch, NO exclamation-mark hype.\n"
-        "5. Keep the total reply under 95 words.\n\n"
+        "2. **Give 100% genuinely helpful, practical advice**: Answer their question or share a real tactic to push back on the vendor (e.g., requesting the original signed PDF, checking state/provincial auto-renewal notice laws, sending certified mail, documenting service misses).\n"
+        "3. **Informal, natural human voice**: Write like a real person typing a quick helpful Reddit comment—use contractions (I'd, don't, they'll, it's) and casual phrasing. Avoid stiff corporate or legal-sounding language.\n"
+        "4. **ZERO self-promotion or spam triggers**: Do NOT mention any product, app, or brand name (never mention TermPatrol). Do NOT say 'I built a tool', 'check out', 'DM me', or 'link in bio'. NO URLs, NO hashtags, NO emojis, NO exclamation-mark hype. Let pure helpfulness build profile clicks naturally.\n"
+        "5. Keep the total reply under 90 words.\n\n"
         f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
         'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
     )
@@ -488,7 +499,7 @@ def _score_and_draft_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str, 
                     out[pid] = {
                         "relevance_score": max(0, min(100, int(item.get("relevance_score") or 0))),
                         "pain_summary": str(item.get("pain_summary") or "").strip(),
-                        "draft_reply": str(item.get("draft_reply") or "").strip(),
+                        "draft_reply": _sanitize_safe_reddit_reply(str(item.get("draft_reply") or "")),
                     }
             if out:
                 return out

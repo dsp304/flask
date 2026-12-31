@@ -169,6 +169,17 @@ def _extract_x_post_id_and_handle(url: str) -> Tuple[Optional[str], str]:
     return f"x_{status_id}", f"@{handle}"
 
 
+def _sanitize_safe_x_reply(text: str) -> str:
+    """Strip URLs, hashtags, and accidental self-promo/brand mentions so replies stay X anti-spam safe."""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"https?://\S+|www\.\S+|\btermpatrol(?:\.com)?\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"#\w+", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s[:240]
+
+
 def _build_tailored_x_fallback_reply(title: str, excerpt: str, blob: str) -> str:
     """Build a casual, context-aware human X reply (<240 chars, no links, no hype) when Gemini is unavailable."""
     import random
@@ -186,16 +197,16 @@ def _build_tailored_x_fallback_reply(title: str, excerpt: str, blob: str) -> str
     if v and any(k in blob for k in ("kaseya", "zoominfo", "docusign", "hubspot", "salesforce", "adobe", "ringcentral", "toast", "mindbody", "servicetitan")):
         advice = f"ugh {v} is brutal with that. I'd email your rep asking for the exact renewal clause and put non-renewal in writing today so it can't roll over again."
     elif v and any(k in blob for k in ("cintas", "unifirst", "aramark", "stericycle")):
-        advice = f"yeah {v} loves those buried notice windows. Ask for the original signed PDF and send certified non-renewal notice—they usually negotiate once there's a paper trail."
+        advice = f"yeah {v} loves those buried 90-to-180-day notice windows. Ask for the original signed PDF and send certified non-renewal notice—they usually negotiate once there's a paper trail."
     elif any(k in blob for k in ("copier", "xerox", "ricoh", "konica", "pitney bowes", "lease")):
         advice = "copier/equipment leases are the worst for this—send certified non-renewal straight to the leasing company address now and ask for written return steps."
     else:
         advice = "been burned by this too—I'd pull the signed PDF to check if they require certified mail and get non-renewal in writing today so it can't roll over again."
 
     closings = [
-        "Got tired of missing these so I made a tiny tracker (TermPatrol).",
-        "Built a small side tool called TermPatrol after missing one too many of these.",
-        "Ended up making TermPatrol just to ping me before cutoffs like this.",
+        "Keep the timestamp or receipt.",
+        "Having it in writing usually changes their tone fast.",
+        "Hope you get out of it cleanly.",
     ]
     return f"{advice} {random.choice(closings)}"[:240]
 
@@ -274,14 +285,14 @@ def _score_and_draft_x_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str
     ]
 
     prompt = (
-        "You are a friendly founder / small-business peer scrolling X (Twitter) who also happens to have built TermPatrol (a simple tool that tracks vendor contract renewal dates).\n"
+        "You are an experienced small-business owner / ops peer scrolling X (Twitter) who knows vendor contracts and auto-renewal traps inside out.\n"
         "Analyze each X post and decide if the author is dealing with a B2B vendor contract renewal, evergreen clause, cancellation fee, missed notice window, or vendor billing headache.\n\n"
         "Score each post 0-100 on relevance.\n\n"
-        "STRICT RULES for draft_reply (for X/Twitter):\n"
+        "STRICT RULES for draft_reply (X ANTI-SPAM / INAUTHENTIC-BEHAVIOR SAFE):\n"
         "1. **React to THEIR specific tweet first**: Reference a concrete detail from what they actually posted (the vendor name, the 50% fee, the annual lock-in, etc.) so it clearly sounds like a real human who read their tweet.\n"
-        "2. **Give genuinely helpful, casual advice**: Offer 1 short, practical tip on how to push back or handle it—using informal, relaxed X language (contractions, casual phrasing like 'ugh', 'honestly', 'been there'). Zero corporate tone.\n"
-        "3. **Ultra-subtle closing aside**: Only at the very end, casually drop a tiny natural mention of TermPatrol as an afterthought (vary the wording; NO links, NO hashtags, NO sales pitch, NO exclamation-mark hype).\n"
-        "4. Keep the total reply strictly under 240 characters so it fits cleanly in a single X reply.\n\n"
+        "2. **Give 100% pure, genuinely helpful casual advice**: Offer 1 short, practical tip on how to push back or handle it—using informal, relaxed X language (contractions, natural phrasing). Zero corporate tone.\n"
+        "3. **ZERO self-promotion or spam triggers**: Do NOT mention any product, app, or brand name (never mention TermPatrol). Do NOT say 'I built a tool', 'check out', 'DM me', or 'link in bio'. NO links/URLs, NO hashtags, NO emojis, NO repetitive phrasing, NO exclamation-mark hype. Let your X bio do the work passively.\n"
+        "4. Keep the total reply strictly under 220 characters so it reads like a natural human reply.\n\n"
         f"POSTS:\n{json.dumps(compact_posts, ensure_ascii=False)}\n\n"
         'Return STRICT JSON array: [{"id": "...", "relevance_score": 0, "pain_summary": "1 sentence summary", "draft_reply": "..."}]'
     )
@@ -305,7 +316,7 @@ def _score_and_draft_x_with_gemini(candidates: List[Dict[str, Any]]) -> Dict[str
                     out[pid] = {
                         "relevance_score": max(0, min(100, int(item.get("relevance_score") or 0))),
                         "pain_summary": str(item.get("pain_summary") or "").strip(),
-                        "draft_reply": str(item.get("draft_reply") or "").strip()[:275],
+                        "draft_reply": _sanitize_safe_x_reply(str(item.get("draft_reply") or "")),
                     }
             if out:
                 return out
