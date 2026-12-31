@@ -19,15 +19,18 @@ import json
 import logging
 import os
 import re
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from cancellation_guides import VENDOR_GUIDES
 from db import (
+    claim_daily_vendor_trend_sync_run,
     create_vendor_issue_trend,
     get_high_signal_unprocessed_social_posts,
     increment_vendor_issue_trend_mention,
     list_vendor_issue_trends,
     mark_vendor_trend_post_processed,
+    update_daily_vendor_trend_sync_run,
 )
 
 logger = logging.getLogger(__name__)
@@ -306,3 +309,28 @@ def get_grouped_published_vendor_trends() -> List[Dict[str, Any]]:
     grouped = list(by_slug.values())
     grouped.sort(key=lambda g: (-g["total_mentions"], g["vendor_name"].lower()))
     return grouped
+
+
+def run_daily_vendor_trends_sync_if_due() -> Optional[Dict[str, Any]]:
+    """
+    Runs automatically once per day at or after 08:00 right after the daily
+    Reddit & X listeners finish pulling fresh posts.
+    Atomic DB claim prevents duplicate runs across multi-worker Gunicorn.
+    """
+    now = datetime.now()
+    if now.hour < 8:
+        return None
+    today_ymd = now.strftime("%Y-%m-%d")
+    if not claim_daily_vendor_trend_sync_run(today_ymd):
+        return None
+    logger.info(f"Running daily Vendor Renewal Watch trend sync for {today_ymd}...")
+    res = sync_vendor_trends_from_social(min_score=70, max_posts=30)
+    update_daily_vendor_trend_sync_run(
+        run_date_ymd=today_ymd,
+        posts_reviewed=int(res.get("posts_reviewed") or 0),
+        new_drafts=int(res.get("new_drafts") or 0),
+        matched_existing=int(res.get("matched_existing") or 0),
+        skipped=int(res.get("skipped") or 0),
+    )
+    logger.info(f"Daily Vendor Watch sync complete: {res}")
+    return res

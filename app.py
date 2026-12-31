@@ -198,6 +198,11 @@ def _start_daily_billing_scheduler():
                 run_daily_x_listener_if_due()
             except Exception as exc:
                 logger.warning(f"Daily X listener loop notice: {exc}")
+            try:
+                from vendor_trends_service import run_daily_vendor_trends_sync_if_due
+                run_daily_vendor_trends_sync_if_due()
+            except Exception as exc:
+                logger.warning(f"Daily Vendor Watch sync loop notice: {exc}")
             time.sleep(60)
 
     t = threading.Thread(target=_loop, name="termpatrol-daily-billing-1am", daemon=True)
@@ -949,13 +954,19 @@ def public_vendor_watch_page():
     """Public, no-login Vendor Renewal Watch — anonymized community-reported contract friction trends."""
     from vendor_trends_service import get_grouped_published_vendor_trends
     from cancellation_guides import GUIDES_LAST_REVISED, GUIDES_LAST_REVISED_ISO
+    from db import get_latest_vendor_trend_sync_date
     grouped = get_grouped_published_vendor_trends()
+    latest_iso = get_latest_vendor_trend_sync_date() or GUIDES_LAST_REVISED_ISO
+    try:
+        latest_pretty = datetime.strptime(latest_iso, "%Y-%m-%d").strftime("%B %d, %Y").replace(" 0", " ")
+    except Exception:
+        latest_pretty = GUIDES_LAST_REVISED
     return render_template(
         "vendor_watch.html",
         active_nav="cancel",
         vendor_groups=grouped,
-        last_revised=GUIDES_LAST_REVISED,
-        last_revised_iso=GUIDES_LAST_REVISED_ISO,
+        last_revised=latest_pretty,
+        last_revised_iso=latest_iso,
     )
 
 

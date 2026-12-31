@@ -5642,6 +5642,17 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS vendor_trend_sync_runs (
+                    run_date DATE PRIMARY KEY,
+                    posts_reviewed INT NOT NULL DEFAULT 0,
+                    new_drafts INT NOT NULL DEFAULT 0,
+                    matched_existing INT NOT NULL DEFAULT 0,
+                    skipped INT NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -9555,3 +9566,57 @@ def get_high_signal_unprocessed_social_posts(min_score: int = 70, limit: int = 3
 
     candidates.sort(key=lambda c: c["score"], reverse=True)
     return candidates[:limit]
+
+
+def claim_daily_vendor_trend_sync_run(run_date_ymd: str) -> bool:
+    """Atomically claim today's daily Vendor Watch trend sync across multi-worker Gunicorn."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT IGNORE INTO vendor_trend_sync_runs
+                    (run_date, posts_reviewed, new_drafts, matched_existing, skipped)
+                VALUES (:rdate, 0, 0, 0, 0)
+            """), {"rdate": run_date_ymd})
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error claiming daily vendor trend sync run for {run_date_ymd}: {e}")
+        return False
+
+
+def update_daily_vendor_trend_sync_run(
+    run_date_ymd: str,
+    posts_reviewed: int,
+    new_drafts: int,
+    matched_existing: int,
+    skipped: int,
+) -> None:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                UPDATE vendor_trend_sync_runs
+                SET posts_reviewed = :pr, new_drafts = :nd, matched_existing = :me, skipped = :sk
+                WHERE run_date = :rdate
+            """), {
+                "pr": int(posts_reviewed),
+                "nd": int(new_drafts),
+                "me": int(matched_existing),
+                "sk": int(skipped),
+                "rdate": run_date_ymd,
+            })
+    except Exception as e:
+        logger.warning(f"Error updating daily vendor trend sync stats: {e}")
+
+
+def get_latest_vendor_trend_sync_date() -> Optional[str]:
+    """Return the most recent YYYY-MM-DD date from vendor_trend_sync_runs (or None)."""
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT MAX(run_date) FROM vendor_trend_sync_runs")).fetchone()
+            if row and row[0]:
+                return str(row[0])[:10]
+    except Exception:
+        pass
+    return None
