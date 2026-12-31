@@ -17,10 +17,13 @@
       <p class="text-sm sm:text-lg text-indigo-100/90 max-w-2xl mx-auto leading-relaxed">
         Typical notice windows, evergreen auto-renewal traps, and ready-to-send non-renewal letter templates for {{ guides|length }} common North American &amp; Canadian small-business vendors.
       </p>
-      <div class="flex justify-center">
+      <div class="flex flex-wrap justify-center items-center gap-2">
         <time datetime="{{ last_revised_iso }}" class="inline-flex items-center px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-indigo-100">
           Guides &amp; notice templates last revised: {{ last_revised }}
         </time>
+        <a href="/vendor-watch" class="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-[11px] font-bold text-amber-200 transition">
+          Vendor Renewal Watch (Community Trends) &rarr;
+        </a>
       </div>
 
       <!-- Live Search Input -->

@@ -125,6 +125,29 @@
       </div>
 
       <!-- Copy-Paste Non-Renewal Letter Template -->
+      {% if vendor_trends %}
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-amber-200 dark:border-amber-900/60 p-6 sm:p-8 space-y-4 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Community Trends &middot; Anonymized</div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">Commonly Reported {{ guide.vendor_name }} Renewal Friction</h2>
+          </div>
+          <a href="/vendor-watch" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0">View All Vendor Watch Trends &rarr;</a>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {% for vt in vendor_trends %}
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">{{ vt.issue_title }}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 shrink-0">{{ vt.mention_count }}x reported</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{{ vt.issue_summary }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-4 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

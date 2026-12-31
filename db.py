@@ -5614,6 +5614,34 @@ def ensure_billing_and_admin_tables() -> None:
                 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
             """))
 
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS vendor_issue_trends (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    vendor_slug VARCHAR(80) NOT NULL,
+                    vendor_name VARCHAR(160) NOT NULL,
+                    category VARCHAR(100) NULL,
+                    issue_title VARCHAR(220) NOT NULL,
+                    issue_summary TEXT NOT NULL,
+                    friction_type VARCHAR(64) NULL,
+                    mention_count INT NOT NULL DEFAULT 1,
+                    status VARCHAR(24) NOT NULL DEFAULT 'draft',
+                    last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_vit_status_vendor (status, vendor_slug),
+                    INDEX idx_vit_mentions (status, mention_count)
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS vendor_trend_processed_posts (
+                    post_key VARCHAR(120) PRIMARY KEY,
+                    source_platform VARCHAR(16) NOT NULL,
+                    decision VARCHAR(24) NOT NULL,
+                    matched_trend_id INT NULL,
+                    processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            """))
+
             bp_cols = [r[0].lower() for r in conn.execute(text("SHOW COLUMNS FROM billing_payments")).fetchall()]
             bp_stripe_cols = {
                 "stripe_payment_intent_id": "VARCHAR(128) NULL",
@@ -6574,6 +6602,7 @@ def get_admin_universal_snapshot() -> Dict[str, Any]:
         "reddit_leads": list_reddit_leads(limit=120),
         "x_leads": list_x_leads(limit=120),
         "free_tools": get_public_tool_usage_summary(),
+        "vendor_trends": list_vendor_issue_trends(status_filter=None, limit=150),
     }
 
 
@@ -9293,3 +9322,236 @@ def get_public_tool_usage_summary(recent_limit: int = 40) -> Dict[str, Any]:
     except Exception as e:
         logger.warning(f"Error loading public_tool_usage summary: {e}")
         return empty
+
+
+# ---------------------------------------------------------------------------
+# Vendor Renewal Watch / Anonymized Community Issue Trends (3-Gate HITL)
+# ---------------------------------------------------------------------------
+
+def get_processed_vendor_trend_post_keys() -> set:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT post_key FROM vendor_trend_processed_posts")).fetchall()
+            return {str(r[0]) for r in rows if r and r[0]}
+    except Exception as e:
+        logger.warning(f"Error reading vendor_trend_processed_posts: {e}")
+        return set()
+
+
+def mark_vendor_trend_post_processed(
+    post_key: str,
+    source_platform: str,
+    decision: str,
+    matched_trend_id: Optional[int] = None,
+) -> None:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO vendor_trend_processed_posts (post_key, source_platform, decision, matched_trend_id)
+                VALUES (:pk, :sp, :dec, :tid)
+                ON DUPLICATE KEY UPDATE decision = VALUES(decision), matched_trend_id = VALUES(matched_trend_id)
+            """), {
+                "pk": (post_key or "")[:120],
+                "sp": (source_platform or "reddit")[:16],
+                "dec": (decision or "SKIP")[:24],
+                "tid": int(matched_trend_id) if matched_trend_id else None,
+            })
+    except Exception as e:
+        logger.warning(f"Error marking vendor trend post processed ({post_key}): {e}")
+
+
+def list_vendor_issue_trends(
+    status_filter: Optional[str] = None,
+    vendor_slug: Optional[str] = None,
+    limit: int = 150,
+) -> List[Dict[str, Any]]:
+    ensure_billing_and_admin_tables()
+    where_clauses = []
+    params: Dict[str, Any] = {"lim": int(limit)}
+    if status_filter:
+        where_clauses.append("status = :st")
+        params["st"] = status_filter.strip().lower()
+    if vendor_slug:
+        where_clauses.append("vendor_slug = :vs")
+        params["vs"] = vendor_slug.strip().lower()
+    where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text(f"""
+                SELECT id, vendor_slug, vendor_name, category, issue_title, issue_summary,
+                       friction_type, mention_count, status, last_seen_at, created_at
+                FROM vendor_issue_trends
+                {where_sql}
+                ORDER BY
+                    CASE WHEN status = 'draft' THEN 0 ELSE 1 END ASC,
+                    mention_count DESC,
+                    last_seen_at DESC
+                LIMIT :lim
+            """), params).mappings().all()
+            return [
+                {
+                    "id": int(r["id"]),
+                    "vendor_slug": r["vendor_slug"] or "other",
+                    "vendor_name": r["vendor_name"] or "Vendor",
+                    "category": r["category"] or "Commercial Vendor",
+                    "issue_title": r["issue_title"] or "",
+                    "issue_summary": r["issue_summary"] or "",
+                    "friction_type": r["friction_type"] or "Auto-Renewal",
+                    "mention_count": int(r["mention_count"] or 1),
+                    "status": r["status"] or "draft",
+                    "last_seen_at": str(r["last_seen_at"])[:10] if r["last_seen_at"] else "",
+                    "created_at": str(r["created_at"])[:10] if r["created_at"] else "",
+                }
+                for r in rows
+            ]
+    except Exception as e:
+        logger.warning(f"Error listing vendor_issue_trends: {e}")
+        return []
+
+
+def create_vendor_issue_trend(
+    vendor_slug: str,
+    vendor_name: str,
+    category: str,
+    issue_title: str,
+    issue_summary: str,
+    friction_type: str = "Auto-Renewal",
+    status: str = "draft",
+) -> Optional[int]:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                INSERT INTO vendor_issue_trends
+                    (vendor_slug, vendor_name, category, issue_title, issue_summary, friction_type, mention_count, status)
+                VALUES
+                    (:vs, :vn, :cat, :it, :isum, :ft, 1, :st)
+            """), {
+                "vs": (vendor_slug or "other").strip().lower()[:80],
+                "vn": (vendor_name or "Vendor").strip()[:160],
+                "cat": (category or "Commercial Vendor").strip()[:100],
+                "it": (issue_title or "").strip()[:220],
+                "isum": (issue_summary or "").strip()[:1200],
+                "ft": (friction_type or "Auto-Renewal").strip()[:64],
+                "st": status if status in ("draft", "published") else "draft",
+            })
+            return int(res.lastrowid) if res.lastrowid else None
+    except Exception as e:
+        logger.warning(f"Error creating vendor_issue_trend: {e}")
+        return None
+
+
+def increment_vendor_issue_trend_mention(trend_id: int) -> bool:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("""
+                UPDATE vendor_issue_trends
+                SET mention_count = mention_count + 1, last_seen_at = CURRENT_TIMESTAMP
+                WHERE id = :tid
+            """), {"tid": int(trend_id)})
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error incrementing vendor_issue_trend {trend_id}: {e}")
+        return False
+
+
+def update_vendor_issue_trend(
+    trend_id: int,
+    issue_title: Optional[str] = None,
+    issue_summary: Optional[str] = None,
+    status: Optional[str] = None,
+) -> bool:
+    ensure_billing_and_admin_tables()
+    sets = []
+    params: Dict[str, Any] = {"tid": int(trend_id)}
+    if issue_title is not None:
+        sets.append("issue_title = :it")
+        params["it"] = issue_title.strip()[:220]
+    if issue_summary is not None:
+        sets.append("issue_summary = :isum")
+        params["isum"] = issue_summary.strip()[:1200]
+    if status is not None and status in ("draft", "published"):
+        sets.append("status = :st")
+        params["st"] = status
+    if not sets:
+        return False
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(
+                text(f"UPDATE vendor_issue_trends SET {', '.join(sets)} WHERE id = :tid"),
+                params,
+            )
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error updating vendor_issue_trend {trend_id}: {e}")
+        return False
+
+
+def delete_vendor_issue_trend(trend_id: int) -> bool:
+    ensure_billing_and_admin_tables()
+    try:
+        with engine.begin() as conn:
+            res = conn.execute(text("DELETE FROM vendor_issue_trends WHERE id = :tid"), {"tid": int(trend_id)})
+            return bool(res.rowcount and res.rowcount > 0)
+    except Exception as e:
+        logger.warning(f"Error deleting vendor_issue_trend {trend_id}: {e}")
+        return False
+
+
+def get_high_signal_unprocessed_social_posts(min_score: int = 70, limit: int = 35) -> List[Dict[str, Any]]:
+    """
+    Gate 1: Pull high-signal (relevance_score >= min_score, status != 'dismissed')
+    Reddit and X posts that have NOT yet been processed into vendor_issue_trends.
+    """
+    ensure_billing_and_admin_tables()
+    processed = get_processed_vendor_trend_post_keys()
+    candidates: List[Dict[str, Any]] = []
+    try:
+        with engine.connect() as conn:
+            r_rows = conn.execute(text("""
+                SELECT id, reddit_post_id, subreddit, title, post_excerpt, pain_summary, relevance_score
+                FROM reddit_community_leads
+                WHERE relevance_score >= :ms
+                  AND status <> 'dismissed'
+                ORDER BY relevance_score DESC, id DESC
+                LIMIT 80
+            """), {"ms": int(min_score)}).mappings().all()
+            for r in r_rows:
+                pkey = f"reddit:{r['reddit_post_id'] or r['id']}"
+                if pkey in processed:
+                    continue
+                candidates.append({
+                    "post_key": pkey,
+                    "source_platform": "reddit",
+                    "title": r["title"] or "",
+                    "excerpt": (r["post_excerpt"] or r["pain_summary"] or "")[:700],
+                    "score": int(r["relevance_score"] or 0),
+                })
+
+            x_rows = conn.execute(text("""
+                SELECT id, x_post_id, title, post_excerpt, pain_summary, relevance_score
+                FROM x_community_leads
+                WHERE relevance_score >= :ms
+                  AND status <> 'dismissed'
+                ORDER BY relevance_score DESC, id DESC
+                LIMIT 80
+            """), {"ms": int(min_score)}).mappings().all()
+            for x in x_rows:
+                pkey = f"x:{x['x_post_id'] or x['id']}"
+                if pkey in processed:
+                    continue
+                candidates.append({
+                    "post_key": pkey,
+                    "source_platform": "x",
+                    "title": x["title"] or "",
+                    "excerpt": (x["post_excerpt"] or x["pain_summary"] or "")[:700],
+                    "score": int(x["relevance_score"] or 0),
+                })
+    except Exception as e:
+        logger.warning(f"Error fetching unprocessed social posts for vendor trends: {e}")
+
+    candidates.sort(key=lambda c: c["score"], reverse=True)
+    return candidates[:limit]

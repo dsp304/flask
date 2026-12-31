@@ -924,6 +924,7 @@ def cancel_directory_page():
 def cancel_guide_detail_page(slug: str):
     """Individual SEO Vendor Cancellation Guide."""
     from cancellation_guides import get_vendor_guide, GUIDES_LAST_REVISED, GUIDES_LAST_REVISED_ISO
+    from db import list_vendor_issue_trends
     guide = get_vendor_guide(slug)
     if not guide:
         return redirect("/cancel", code=302)
@@ -932,12 +933,29 @@ def cancel_guide_detail_page(slug: str):
     guide_ctx["default_notice_days"] = int(m_days.group(1)) if m_days else 60
     last_revised = guide_ctx.get("last_revised") or GUIDES_LAST_REVISED
     last_revised_iso = guide_ctx.get("last_revised_iso") or GUIDES_LAST_REVISED_ISO
+    published_trends = list_vendor_issue_trends(status_filter="published", vendor_slug=slug, limit=12)
     return render_template(
         "cancel_guide.html",
         active_nav="cancel",
         guide=guide_ctx,
         last_revised=last_revised,
         last_revised_iso=last_revised_iso,
+        vendor_trends=published_trends,
+    )
+
+
+@app.route("/vendor-watch", methods=["GET"])
+def public_vendor_watch_page():
+    """Public, no-login Vendor Renewal Watch — anonymized community-reported contract friction trends."""
+    from vendor_trends_service import get_grouped_published_vendor_trends
+    from cancellation_guides import GUIDES_LAST_REVISED, GUIDES_LAST_REVISED_ISO
+    grouped = get_grouped_published_vendor_trends()
+    return render_template(
+        "vendor_watch.html",
+        active_nav="cancel",
+        vendor_groups=grouped,
+        last_revised=GUIDES_LAST_REVISED,
+        last_revised_iso=GUIDES_LAST_REVISED_ISO,
     )
 
 
@@ -980,6 +998,7 @@ def sitemap_xml():
         f"{base_url}/check-contract",
         f"{base_url}/deadline-calculator",
         f"{base_url}/cancel",
+        f"{base_url}/vendor-watch",
         f"{base_url}/compare",
         f"{base_url}/demo",
         f"{base_url}/privacy",
@@ -4355,7 +4374,7 @@ def admin_universal_view():
     active_tab = (request.args.get("tab") or "users").strip().lower()
     if active_tab == "workspaces":
         active_tab = "users"
-    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit", "x", "tools"):
+    if active_tab not in ("users", "contracts", "payments", "unpaid", "cancelled", "leads", "inquiries", "visitors", "reddit", "x", "tools", "trends"):
         active_tab = "users"
 
     if active_tab == "leads":
@@ -4983,6 +5002,50 @@ def admin_x_delete(lead_id: int):
     delete_x_lead(lead_id)
     flash("Removed X lead.", "info")
     return redirect(url_for("admin_universal_view", tab="x"))
+
+
+@app.route("/admin/trends/sync", methods=["POST"])
+def admin_trends_sync():
+    """Run 3-Gate deduplicated trend extraction from high-signal (score >= 70) Reddit & X leads."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    from vendor_trends_service import sync_vendor_trends_from_social
+    res = sync_vendor_trends_from_social(min_score=70, max_posts=25)
+    flash(res.get("message") or "Vendor trend sync completed.", "success" if res.get("ok") else "warning")
+    return redirect(url_for("admin_universal_view", tab="trends"))
+
+
+@app.route("/admin/trends/<int:trend_id>/update", methods=["POST"])
+def admin_trends_update(trend_id: int):
+    """Edit title/summary or publish/unpublish a Vendor Renewal Watch trend."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    from db import update_vendor_issue_trend
+    title = request.form.get("issue_title")
+    summary = request.form.get("issue_summary")
+    status = request.form.get("status")
+    update_vendor_issue_trend(trend_id, issue_title=title, issue_summary=summary, status=status)
+    if status == "published":
+        flash("Published trend live to /vendor-watch and matching cancel guide.", "success")
+    elif status == "draft":
+        flash("Moved trend back to draft (hidden from public pages).", "info")
+    else:
+        flash("Saved edits to vendor trend.", "success")
+    return redirect(url_for("admin_universal_view", tab="trends"))
+
+
+@app.route("/admin/trends/<int:trend_id>/delete", methods=["POST"])
+def admin_trends_delete(trend_id: int):
+    """Delete a Vendor Renewal Watch trend."""
+    denied = _guard_superuser()
+    if denied is not None:
+        return denied
+    from db import delete_vendor_issue_trend
+    delete_vendor_issue_trend(trend_id)
+    flash("Deleted vendor trend.", "info")
+    return redirect(url_for("admin_universal_view", tab="trends"))
 
 
 if __name__ == "__main__":
