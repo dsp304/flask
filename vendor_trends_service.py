@@ -35,7 +35,7 @@ from db import (
 
 logger = logging.getLogger(__name__)
 
-GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash")
+GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 
 # Canonical alias map -> (vendor_slug, vendor_name, category)
 _KNOWN_VENDOR_ALIASES: List[Tuple[Tuple[str, ...], str, str, str]] = [
@@ -107,7 +107,7 @@ def _sanitize_neutral_copy(text: str) -> str:
     return s
 
 
-def sync_vendor_trends_from_social(min_score: int = 70, max_posts: int = 25) -> Dict[str, Any]:
+def sync_vendor_trends_from_social(min_score: int = 65, max_posts: int = 25) -> Dict[str, Any]:
     """
     Execute Gate 1 (unprocessed high-score posts) + Gate 2 (Gemini quality filter &
     semantic deduplication against existing published + draft trends).
@@ -324,7 +324,7 @@ def run_daily_vendor_trends_sync_if_due() -> Optional[Dict[str, Any]]:
     if not claim_daily_vendor_trend_sync_run(today_ymd):
         return None
     logger.info(f"Running daily Vendor Renewal Watch trend sync for {today_ymd}...")
-    res = sync_vendor_trends_from_social(min_score=70, max_posts=30)
+    res = sync_vendor_trends_from_social(min_score=65, max_posts=30)
     update_daily_vendor_trend_sync_run(
         run_date_ymd=today_ymd,
         posts_reviewed=int(res.get("posts_reviewed") or 0),

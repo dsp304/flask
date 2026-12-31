@@ -5022,7 +5022,7 @@ def admin_trends_sync():
     if denied is not None:
         return denied
     from vendor_trends_service import sync_vendor_trends_from_social
-    res = sync_vendor_trends_from_social(min_score=70, max_posts=25)
+    res = sync_vendor_trends_from_social(min_score=65, max_posts=25)
     flash(res.get("message") or "Vendor trend sync completed.", "success" if res.get("ok") else "warning")
     return redirect(url_for("admin_universal_view", tab="trends"))
 
